@@ -29,7 +29,15 @@ que é.>
 
 <Decisões de implementação, cada uma com o porquê. Nomes de classes, rotas,
 tabelas e arquivos. Subseções por lado (Backend, Frontend) ou por peça. Código só
-quando a forma importa: assinatura, SQL, protocolo.>
+quando a forma importa: assinatura, SQL, protocolo. Diga a decisão (que tabela, que
+formato de rota, que componente), não o laço: spec que dita o código linha a linha
+fica velha antes do merge.>
+
+## Pontos de partida
+
+- `<caminho/arquivo.py:123>`: <por que olhar: o padrão a seguir ou o ponto que
+  muda. Caminho conferido no código. Ponto de partida, não a lista de arquivos
+  alterados, que é o `toca`.>
 
 ## Fora de escopo
 

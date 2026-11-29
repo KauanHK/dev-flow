@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
@@ -158,4 +158,78 @@ test("a linha de comando sai com 1 em erro e imprime as ondas em sucesso", () =>
     assert.match(e.stdout, /ERROS/);
     return true;
   });
+});
+
+const CORPO = [
+  "# Spec 01 — Algo",
+  "",
+  "## O problema",
+  "x",
+  "## Objetivo",
+  "x",
+  "## Desenho",
+  "```md",
+  "## Não é seção",
+  "```",
+  "## Pontos de partida",
+  "- `api/a.py:10`: x",
+  "## Fora de escopo",
+  "- x",
+  "## Critérios de aceite",
+  "- [ ] responde 422",
+  "",
+].join("\n");
+
+function comCorpo(pasta, arquivo, corpo) {
+  const caminho = join(pasta, arquivo);
+  const texto = readFileSync(caminho, "utf8").replace(/\n# Spec\n$/, `\n${corpo}`);
+  writeFileSync(caminho, texto);
+}
+
+test("corpo no modelo passa no modo estrito", () => {
+  const pasta = grupo("conta", "conta", { "01-a.md": { status: "rascunho", toca: "[a]" } });
+  comCorpo(pasta, "01-a.md", CORPO);
+  const r = checar(pasta, { estrito: true });
+  assert.deepEqual(r.erros, []);
+  assert.deepEqual(r.avisos, []);
+});
+
+test("corpo fora do modelo: erro no estrito em rascunho, aviso no resto", () => {
+  const pasta = grupo("conta", "conta", {
+    "01-a.md": { status: "rascunho", toca: "[a]" },
+    "02-b.md": { toca: "[b]" },
+  });
+  comCorpo(pasta, "02-b.md", "## Objetivo\nx\n");
+  comCorpo(pasta, "01-a.md", "## Desenho\nx\n## Objetivo\nx\n## Fora de escopo\n\n## Critérios de aceite\n- funciona\n");
+  const estrito = checar(pasta, { estrito: true }).erros.join("\n");
+  assert.match(estrito, /falta a seção "## Pontos de partida"/);
+  assert.match(estrito, /seção "## Fora de escopo" vazia/);
+  assert.match(estrito, /fora da ordem do modelo/);
+  assert.match(estrito, /sem nenhum item/);
+  assert.doesNotMatch(estrito, /02-b\.md/);
+  const brando = checar(pasta);
+  assert.deepEqual(brando.erros, []);
+  assert.ok(brando.avisos.some((a) => /Pontos de partida/.test(a)));
+});
+
+test("cancelada não tem o corpo conferido", () => {
+  const pasta = grupo("conta", "conta", { "01-a.md": { status: "cancelada" } });
+  assert.deepEqual(checar(pasta, { estrito: true }).erros, []);
+});
+
+test("aprovada com perguntas em aberto é erro mesmo sem estrito", () => {
+  const pasta = grupo("conta", "conta", {
+    "01-a.md": { toca: "[a]" },
+    "02-b.md": { status: "rascunho", toca: "[b]" },
+  });
+  comCorpo(pasta, "01-a.md", `${CORPO}## Perguntas em aberto\n- Qual?\n`);
+  comCorpo(pasta, "02-b.md", `${CORPO}## Perguntas em aberto\n- Qual?\n`);
+  const erros = checar(pasta).erros;
+  assert.equal(erros.length, 1);
+  assert.match(erros[0], /01-a\.md: aprovada com "## Perguntas em aberto"/);
+});
+
+test("--self-check passa", () => {
+  const saida = execFileSync("node", [SCRIPT, "--self-check"], { encoding: "utf8" });
+  assert.match(saida, /self-check: ok/);
 });

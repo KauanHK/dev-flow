@@ -41,7 +41,7 @@ instalação feita pelo `/plugin` é uma cópia: depois de editar as skills, sub
 | `/fluxo:iniciar` | Grava `.claude/fluxo.yml` no projeto: base, pasta de specs, verificação, perfil de padrões e Jira |
 | `/fluxo:intake <tema> <transcrição, mensagem ou caminho>` | Transforma a call, a conversa de WhatsApp ou o documento do cliente em `docs/<tema>/requisitos.md`: requisitos numerados com a fonte, regras, fora de escopo, suposições e perguntas em aberto, mais uma mensagem pronta para o cliente. Não estima nem desenha solução |
 | `/fluxo:estimator <tema>` | Grava `docs/<tema>/estimativa.md` para o orçamento: quebra preliminar em entregas do tamanho de uma spec, com horas e confiança, o planejamento do grupo (o real até agora mais uma porcentagem da quebra), premissas, riscos com a contingência de cada um, calibração pelas horas reais dos grupos entregues e um texto para o cliente. Só horas, nunca dinheiro. Para no gate da aprovação |
-| `/fluxo:specs <tema ou grupo> <demanda ou pedido de mudança>` | Escreve `docs/<tema>/00-VISAO-GERAL.md` e uma spec por PR, com critérios, dependências, os arquivos que toca e horas, e confere o grupo com o `specs.mjs --check` (frontmatter, `depende_de` e ondas), a partir do `requisitos.md` e da `estimativa.md` da pasta, se houver. Num grupo que já existe, faz um change request: edita, cria ou cancela specs conforme o estado de cada uma, reestima e calcula o aditivo. Para no gate de revisão |
+| `/fluxo:specs <tema ou grupo> <demanda ou pedido de mudança>` | Explora o código com subagentes `haiku` em paralelo, propõe a quebra e espera a sua aprovação; então escreve `docs/<tema>/00-VISAO-GERAL.md` e uma spec por PR, com desenho, pontos de partida (`caminho:linha`), critérios em checklist, dependências, os arquivos que toca e horas, e confere o grupo com o `specs.mjs --check --estrito` (frontmatter, corpo no modelo, `depende_de` e ondas), a partir do `requisitos.md` e da `estimativa.md` da pasta, se houver. Num grupo que já existe, faz um change request: edita, cria ou cancela specs conforme o estado de cada uma, reestima e calcula o aditivo. Para no gate de revisão |
 | `/fluxo:jira <pasta do grupo> [--sprint [<sprint>]] [--confirmado]` | Espelha o grupo no Jira: épico, cards, links "bloqueia" e estimativa. Grava as chaves nas specs. Com `--confirmado`, segue sem perguntar e publica as chaves num PR (para rotinas na cloud) |
 | `/fluxo:implementar <spec, grupo ou chave>` | Confere o grupo com o `specs.mjs`, mostra um plano curto e espera a aprovação. Depois roda as ondas: as specs da mesma onda que não tocam os mesmos arquivos vão em paralelo, cada uma numa worktree em `../<repo>-<id>`. Divide cada spec em etapas, implementa, revisa e corrige com subagentes, e entrega em branches locais ou em PRs, empilhados ou não, com o card atualizado e no máximo `git.limite_prs` PRs de spec abertos |
 | `/fluxo:revisar [PR, branch ou spec] [--base <branch>] [--comentar]` | Confere a implementação contra a spec e os padrões das camadas do diff num agente que só lê, e devolve um relatório com veredito. Com `--comentar`, publica o relatório no PR |
@@ -57,8 +57,9 @@ O caminho típico de uma demanda:
 2. `/fluxo:estimator` quebra os requisitos em entregas com horas. O orçamento em
    dinheiro é seu: você manda, troca o `status` da estimativa para `enviada` e,
    com a resposta do cliente, para `aprovada` ou `recusada`.
-3. Com a aprovação, `/fluxo:specs` escreve as specs a partir dos requisitos e da
-   quebra, e você revisa.
+3. Com a aprovação, `/fluxo:specs` propõe a quebra em specs, e você aprova ou
+   muda; então ele escreve as specs a partir dos requisitos e da estimativa, e
+   você revisa.
 4. As specs entram na base por um PR `docs(<sigla>): specs de …`.
 5. `/fluxo:jira` cria o épico e os cards.
 6. `/fluxo:implementar` recebe uma spec ou o grupo inteiro e mostra um plano curto:
@@ -233,6 +234,7 @@ esforço e, na dúvida, pergunta. Os testes ficam em `testes/`, com os do
 ```
 python3 -m unittest discover testes
 node --test testes/
+node plugins/fluxo/skills/specs/specs.mjs --self-check   # sem a suíte, onde o plugin está instalado
 ```
 
 ## Próximos passos
