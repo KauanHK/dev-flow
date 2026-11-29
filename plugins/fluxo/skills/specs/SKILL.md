@@ -55,7 +55,10 @@ Cada spec é **um PR revisável**:
 - Dependência só quando uma spec usa algo que a outra cria. Menos dependências
   significam mais specs em paralelo.
 - Duas specs que mexem nos mesmos arquivos não vão na mesma onda, mesmo sem
-  dependência lógica. Diga isso na visão geral.
+  dependência lógica. Diga isso na visão geral. O `toca` de cada spec lista os
+  arquivos e as pastas que ela muda, do Desenho: o check (passo 6) e o
+  `/fluxo:implementar` decidem o paralelismo por ele. Lockfile, numeração de
+  migração e registro ou tabela de rotas compartilhada entram no `toca`.
 - Com `requisitos.md`, toda spec diz no topo do corpo os requisitos que atende ou
   prepara (`Atende R2 e R5.`), sem campo novo no frontmatter. Requisito que nenhuma
   spec cobre fica fora com o porquê, no Contexto da visão geral.
@@ -85,12 +88,27 @@ aprovação é aditivo: diga as horas dele à parte, convertidas como na seção
 - Os metadados ficam no frontmatter YAML, nas chaves dos modelos; não os repita no
   corpo. Toda spec nasce com `status: rascunho` e `jira:` vazio. Quem preenche o
   `jira:` é o `/fluxo:jira`.
+- Pergunta em aberto que muda uma spec só vai na seção "Perguntas em aberto" dela;
+  a que muda o grupo, na da visão geral, citando as specs que afeta. O
+  `/fluxo:implementar` mostra essas perguntas quando a spec ainda está em rascunho
+  e oferece respondê-las ali.
 - Critérios de aceite verificáveis, um comportamento por item. "Funciona" não é
   critério; "responde `422` e não altera o hash" é.
 - Português correto, com acentos. Quebra de linha em torno de 85 colunas, como o
   resto da documentação.
 
 ## 6. Parar no gate
+
+Confira o grupo, da raiz do repositório:
+
+```bash
+node ${CLAUDE_PLUGIN_ROOT}/skills/specs/specs.mjs --check <specs.dir>/<tema> --raiz <specs.dir>
+```
+
+Ele valida o frontmatter, os `id`, o `depende_de` (que existe, sem ciclo e sem
+spec cancelada) e imprime as ondas pelo `depende_de` e pelo `toca`. Corrija os
+erros antes de seguir. A tabela de ondas da visão geral é a que ele imprime; se
+ele avisar que diverge, corrija a tabela.
 
 Termine com um resumo para o usuário: a tabela de specs (dependências e horas), o
 total, as ondas e as perguntas em aberto. Com `requisitos.md`, a cobertura:
@@ -130,8 +148,9 @@ a CR anterior ainda não foi decidida: pergunte se esta entra nela ou espera.
 ### Estado das specs afetadas
 
 Rode `git fetch origin`. Para cada spec que o pedido toca, procure a branch
-(`git branch -a --list '*/<id>-*'`) e o PR dela (`gh pr list --head <branch>
---state all`), como o `/fluxo:implementar`. Branch sem PR cuja ponta já está em
+(`git branch -a --list '*/<referência em minúsculas>-*'`, com a chave do card ou,
+sem ela, o `id`) e o PR dela (`gh pr list --head <branch> --state all`), como o
+`/fluxo:implementar`. Branch sem PR cuja ponta já está em
 `origin/<git.base>` conta como entregue.
 
 | Estado | O que a CR pode fazer |
@@ -194,7 +213,8 @@ soma o que estiver lá.
 
 ### Parar no gate da CR
 
-Como no passo 6: nada no Jira, e nenhuma spec aprovada por você. O resumo traz:
+Rode o check do passo 6 e corrija o que ele apontar, inclusive a tabela de ondas.
+Depois, como no passo 6: nada no Jira, e nenhuma spec aprovada por você. O resumo traz:
 
 - o que mudou por spec:
 

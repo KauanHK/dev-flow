@@ -158,7 +158,8 @@ chaves gravadas nos arquivos precisam ir para o repositório, num commit
 
 Com `--confirmado`, se alguma chave foi gravada, faça isso você mesmo:
 
-1. Commit só dos arquivos de spec alterados, com `docs(<sigla>): chaves do Jira`.
+1. Commit só dos arquivos de spec alterados, com `docs(<sigla>): chaves do Jira`,
+   sem `Co-Authored-By` nem outra atribuição (também no corpo do PR).
 2. Na `git.base` ou na `git.producao`, crie antes a branch `docs/<sigla>-jira`
    (com sufixo `-2`, `-3`… se já existir). Push nessas duas nunca.
 3. Push da branch e um PR para a `git.base`, com o título do commit e no corpo a

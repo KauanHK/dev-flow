@@ -7,7 +7,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 O plugin `fluxo` do Claude Code (entrega guiada por specs: conversa com o cliente →
 requisitos → estimativa → specs → Jira → PR → release → horas reais) e o
 marketplace local `kauan-plugins` que o instala. Quase tudo é Markdown que
-instrui o Claude; o único código executável é o hook `guarda-git.py`. O desenho do
+instrui o Claude; o código executável é o hook `guarda-git.py` e o validador de
+specs `plugins/fluxo/skills/specs/specs.mjs`. O desenho do
 processo completo, incluindo as etapas ainda não feitas, está em `fluxo.json`
 (Excalidraw).
 
@@ -15,12 +16,14 @@ processo completo, incluindo as etapas ainda não feitas, está em `fluxo.json`
 
 ```bash
 python3 -m unittest discover testes                      # todos os testes do hook
+node --test testes/                                      # testes do specs.mjs
 python3 -m unittest testes.test_guarda_git.GuardaGit.test_push_para_base_ou_producao_pergunta  # um teste
 claude --plugin-dir /home/kauan/Documentos/claude/agent/plugins/fluxo  # testar o plugin sem reinstalar
 ```
 
 Não há build nem lint. O hook usa só a biblioteca padrão do Python (de propósito:
-lê o `fluxo.yml` sem PyYAML).
+lê o `fluxo.yml` sem PyYAML), e o `specs.mjs` só a do Node (lê o frontmatter sem
+biblioteca de YAML).
 
 Instalação via `/plugin` é uma **cópia**: depois de editar skills, suba o `version`
 em `plugins/fluxo/.claude-plugin/plugin.json` e atualize pelo `/plugin`. O bump vai
@@ -62,7 +65,12 @@ gravam no repositório do projeto:
   de `skills/specs/modelos/`, partindo do `requisitos.md` e da `estimativa.md` da
   pasta, se houver (cada spec diz os `R*` que atende; o total é comparado com a
   `quebra_h`). Os metadados ficam no frontmatter YAML (`id`, `tipo`, `depende_de`,
-  `estimativa_h`, `status`, `jira`). Para no gate: só humano troca
+  `estimativa_h`, `status`, `jira`, `toca`, os arquivos que a spec muda), e a
+  pergunta em aberto de uma spec só fica numa seção dela. Antes do gate roda
+  `specs.mjs --check <grupo> --raiz <specs.dir>` (Node, só biblioteca padrão):
+  valida frontmatter, `id`, `depende_de` (existe, sem ciclo, sem cancelada) e
+  imprime as ondas pelo `depende_de` e pelo `toca` (spec que toca o arquivo de
+  outra da mesma onda desce uma onda); `--pular` tira as já entregues. Para no gate: só humano troca
   `status: rascunho` → `aprovada`. Num grupo que já existe (pasta, sigla ou
   épico), faz change request: pelo estado de cada spec (branch e PR) edita, cria
   spec nova ou marca `status: cancelada` (sem renumerar), reestima e registra a
@@ -75,30 +83,33 @@ gravam no repositório do projeto:
   `cancelada`, ou de spec que voltou para `rascunho`, não é mexido e vai para o
   relatório; `depende_de` numa cancelada para a sincronização.
 - `implementar` recebe uma spec ou um grupo e orquestra da sessão principal, sem
-  escrever código: pergunta a base (se não souber) e a entrega (branches locais ou
-  PRs; nos PRs, se empilha), divide cada spec em etapas e chama os subagentes
-  `agents/implementador.md` (uma etapa por vez), `revisor.md` e `corretor.md`, com
-  no máximo 2 ciclos de correção. Base pelas dependências (PR aberto → empilha ou,
-  sem empilhar, a spec aguarda; merge feito → `git.base`, com `rebase --onto` se a
-  branch carregava os commits dela), branch `<tipo>/<id>-<slug>`, commits
-  `<tipo>(<id>): …`. Push, PR e Jira ficam com a sessão principal. Modelo e esforço
-  padrão estão no frontmatter dos agentes; `agentes` no `fluxo.yml` sobrescreve.
-  Com PRs, respeita `git.limite_prs` (PRs de spec abertos no repositório, fora os
-  de specs canceladas): as specs que passam do limite aguardam vaga. Spec
-  `cancelada` nunca vira código.
-- `lote` implementa um grupo em ondas, com as specs de cada onda em paralelo. Não
-  duplica o `implementar`: manda ler o `SKILL.md` dele, que é o roteiro de cada
-  spec (passos 1 a 4 para preparar, 5 a 10 por spec, 11 para o relatório), e
-  descreve só o que muda. As ondas vêm da visão geral, conferidas contra o
-  `depende_de`, que vale mais; specs da mesma onda que tocam os mesmos arquivos vão
-  em sequência. Uma worktree por spec em `.claude/worktrees/<id>`, criada pelo
-  orquestrador (`git worktree add`, `.worktreeinclude`, dependências); um
-  implementador por worktree em paralelo, com as etapas de cada spec uma de cada
-  vez; verificação uma worktree de cada vez; revisores e corretores em paralelo, 2
-  ciclos por spec. Push, PR e Jira ficam com o orquestrador, uma spec de cada vez;
-  a worktree sai depois da entrega e fica se a spec parou. Os agentes aceitam uma
-  worktree no prompt (`cd <worktree> &&` em todo Bash, caminhos absolutos), e o
-  `implementar` e o `entregar` tratam a branch que ficou presa numa worktree.
+  escrever código e confiando no relato dos subagentes (não confere com git nem
+  roda a verificação de novo). Confere o grupo com o `specs.mjs --check` (erro →
+  para; ondas e sequência são as dele, com `--pular` as entregues) e apresenta
+  um plano curto numa mensagem, sem `AskUserQuestion`: specs por onda, branch ←
+  base, revisor, o que fica de fora e a pergunta da entrega (branches locais, PRs
+  empilhados ou independentes). Spec `rascunho` aparece com as perguntas em
+  aberto; respondidas no plano, o orquestrador atualiza a spec e a aprova. A
+  resposta autoriza os pushes e PRs do plano, e depois ele roda até o fim. Specs
+  da mesma onda rodam em paralelo, cada uma numa worktree em `../<repo>-<id>`
+  (na dúvida ou com testes que não rodam em paralelo, em sequência no checkout
+  principal); a worktree sai depois da entrega e, numa parada, depois de um
+  commit `wip:`. Divide cada spec em etapas e chama os subagentes
+  `agents/implementador.md` (uma etapa por vez; a última roda a `verificacao`),
+  `revisor.md` e `corretor.md`, com no máximo 2 ciclos de correção; a segunda
+  revisão é `--desde <commit>`, só da correção. O revisor é escolhido pela
+  complexidade (sonnet low|medium, opus low, sonnet high, opus medium; opus nunca
+  em high+ sem pedido), salvo `agentes.revisar`. Base pelas dependências (PR
+  aberto → empilha ou, sem empilhar, a spec aguarda; merge feito → `git.base`,
+  com `rebase --onto` se a branch carregava os commits dela), branch
+  `<tipo>/<chave>-<slug>` em minúsculas, commits e título do PR
+  `<tipo>: … [<CHAVE>]` (a chave do card; sem `jira`, o `id` da spec), sem
+  coautoria (confere com `git log` antes de entregar). Push, PR e Jira ficam com a
+  sessão principal, uma spec de cada vez. Com PRs, respeita `git.limite_prs` (PRs
+  de spec abertos no repositório, fora os de specs canceladas): as specs que
+  passam do limite aguardam vaga. Spec `cancelada` nunca vira código. Os agentes
+  aceitam uma worktree no prompt (`cd <worktree> &&` em todo Bash, caminhos
+  absolutos).
 - `revisar` roda com `context: fork` no agente `agents/revisor.md` (só leitura,
   `allowed-tools` de git/gh de leitura) e devolve um relatório com veredito. O
   `implementar` chama o mesmo agente pelo `Agent`, apontando para o `SKILL.md`, para
@@ -132,17 +143,19 @@ vale mais; `substitui: true` troca a camada) e as outras regras do projeto que
 cobrem a etapa. O `revisar` monta a mesma lista a partir do diff. Regra de negócio
 e histórico de um projeto não entram no perfil. Detalhes em `padroes/README.md`.
 
-`implementar`, `lote`, `jira` e `entregar` têm `disable-model-invocation: true`:
+`implementar`, `jira` e `entregar` têm `disable-model-invocation: true`:
 só rodam por comando explícito do usuário. `intake`, `estimator` e `reporter`
 podem ser chamadas pelo modelo: só gravam arquivo local ou leem o Jira.
 
 **Hook** `plugins/fluxo/hooks/guarda-git.py` (registrado em `hooks/hooks.json`
 como `PreToolUse` de `Bash`): só age se achar `.claude/fluxo.yml` (inclusive na
-worktree principal, para `claude --worktree` e as worktrees do `lote`). Devolve
+worktree principal, para `claude --worktree` e as worktrees do `implementar`). Devolve
 `permissionDecision: ask` para `gh pr merge`, push em `git.base`/`git.producao`
 (padrão `main`/`master`) ou numa das `git.protegidas` (lista inline, em bloco ou
 valor único; um item pode ser padrão `fnmatch`, como `release/*`), force push,
-`--all`/`--mirror`/`--prune`. Ele tokeniza o comando (heredocs,
+`--all`/`--mirror`/`--prune`, e `permissionDecision: deny` para `git commit` e
+`gh pr create`/`edit` com coautoria (`Co-Authored-By: Nome <e-mail>` ou
+"Generated with Claude Code"). Ele tokeniza o comando (heredocs,
 redirecionamentos, prefixos como `rtk`/`env`, `cd`, `git -C`, `bash -c`) e, em
 caso de erro de análise, pergunta. Os testes criam repositórios git temporários;
 um caso novo de comando vira um teste em `testes/test_guarda_git.py`.

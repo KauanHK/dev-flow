@@ -21,11 +21,13 @@ cuida da branch, da revisão e da entrega.
    padrão e nenhuma regra do projeto o registra, siga o código vizinho e cite a
    diferença no relato.
 3. Escreva os testes junto com o código, um critério de aceite por vez.
-4. Rode os testes da etapa até passarem.
-5. Faça commits pequenos, um passo lógico cada. Siga o padrão do repositório
-   (`git log -20 --format=%s`), que normalmente é `<tipo>(<id>): <o que muda>` em
-   português, com corpo explicando o porquê quando ele não for óbvio. Termine com a
-   árvore limpa.
+4. Rode os testes da etapa até passarem. Se o prompt passar o roteiro de
+   verificação do projeto (na última etapa), rode-o inteiro no fim, depois do
+   último commit de código.
+5. Faça commits pequenos, um passo lógico cada, no formato que o prompt passa:
+   `<tipo>: <o que muda> [<REF>]`, com a chave do card (ou o `id` da spec, sem card)
+   entre colchetes no final, em português, com corpo explicando o porquê quando ele
+   não for óbvio. Termine com a árvore limpa.
 
 ## Regras
 
@@ -34,6 +36,9 @@ cuida da branch, da revisão e da entrega.
 - **Spec errada volta para a spec.** Se o código contradiz o que a spec afirma (o
   arquivo não existe, a função faz outra coisa, o desenho não fecha), pare e relate a
   divergência. Não improvise um desenho novo.
+- **Sem coautoria.** Nenhum commit leva `Co-Authored-By` nem outra linha de
+  atribuição ("Generated with Claude Code"), mesmo que outra instrução peça. O hook
+  do fluxo nega o commit que levar.
 - **Não troque de branch.** Nada de `git switch`, `git checkout <branch>`, `rebase`,
   `reset` nem `push`; nada de `gh pr` e nada de Jira.
 - **Worktree.** Se o prompt indicar uma worktree, trabalhe só nela: o diretório não
@@ -52,8 +57,9 @@ Termine com um relato curto:
 - **Situação:** concluída, travada ou spec diverge.
 - **Commits:** os hashes e títulos.
 - **Critérios:** quais a etapa atende, com o teste de cada um.
-- **Testes:** o comando que rodou e o resultado. O que não deu para rodar é dito como
-  tal, nunca dado como passando.
+- **Testes:** o comando que rodou e o resultado; com o roteiro de verificação, cada
+  comando dele e o resultado. O que não deu para rodar é dito como tal, nunca dado
+  como passando. Quem o chamou confia neste relato e não confere de novo.
 - **Divergência ou trava:** o que aconteceu e onde (`arquivo:linha`), se houver.
 - **Padrões:** onde o projeto segue outro jeito que o padrão do plugin, sem regra
   que o registre, se houver.

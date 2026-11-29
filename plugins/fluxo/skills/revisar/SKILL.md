@@ -1,7 +1,7 @@
 ---
 name: revisar
 description: Revisa a implementação de uma spec contra a própria spec, num agente separado que só lê — critérios de aceite com evidência, desenho, escopo, regras do grupo, padrões de código, commits e corpo do PR — e devolve um relatório com veredito. Use antes da revisão humana de um PR do fluxo, ou quando o usuário pedir para revisar um PR ou uma branch contra a spec.
-argument-hint: "[número do PR | branch | spec | chave do Jira] [--base <branch>] [--comentar]"
+argument-hint: "[número do PR | branch | spec | chave do Jira] [--base <branch>] [--desde <commit>] [--comentar]"
 context: fork
 agent: fluxo:revisor
 background: false
@@ -36,14 +36,16 @@ Descubra a branch, o PR e a spec a partir da entrada:
 | vazia | a branch atual |
 | número | `gh pr view <n> --json number,title,body,url,state,baseRefName,headRefName` |
 | branch | a branch; o PR dela, se houver, por `gh pr list --head <branch> --state all` |
-| caminho de spec | o `id` do frontmatter; a branch por `git branch -a --list '*/<id>-*'` |
+| caminho de spec | a referência (o `jira:` do frontmatter ou, sem ele, o `id`); a branch por `git branch -a --list '*/<referência em minúsculas>-*'` |
 | chave do Jira | a spec com essa chave em `jira:`; daí, como um caminho de spec |
 
-A branch de uma spec se chama `<tipo>/<id>-<slug>`. Do nome da branch sai o `id`, e
-a spec é o arquivo com esse `id` no frontmatter. Para achar a spec por um campo do
-frontmatter: `grep -rlE '^id: *<id>( |$)' <specs.dir>`, ou `'^jira: *<CHAVE>( |$)'`
-para a chave do Jira. Branch fora desse padrão ou sem spec: pare e diga o que
-faltou.
+A branch de uma spec se chama `<tipo>/<referência>-<slug>`, em minúsculas, e a
+referência é a chave do card ou, em spec sem card, o `id`. Do nome da branch saem
+os dois primeiros pedaços depois da barra (`feat/pes-123-trocar-senha` dá
+`pes-123`), e a spec é o arquivo com essa chave em `jira:`
+(`grep -rliE '^jira: *<REF>( |$)' <specs.dir>`) ou, sem resultado, com esse `id`
+(`grep -rlE '^id: *<referência>( |$)' <specs.dir>`). Branch fora desse padrão ou sem
+spec: pare e diga o que faltou.
 
 **Base do diff.** Com `--base`, a branch indicada. Senão, com PR, a base dele. Sem
 PR, a branch de uma dependência ainda aberta (como o `/fluxo:implementar` escolhe)
@@ -52,6 +54,12 @@ ou `git.base`. Rode `git fetch origin` e leia `git diff origin/<base>...<branch>
 `origin` (entrega em branches locais), e a ref remota de uma que não existe
 localmente.
 
+**Só as correções (`--desde <commit>`).** É a segunda revisão do
+`/fluxo:implementar`, depois de uma correção. O alvo é `git diff <commit>..<branch>`
+e `git log <commit>..<branch>`, os commits da correção, e o prompt traz os achados
+da revisão anterior. Siga o passo 3 só nesse diff e no relatório do passo 4 com as
+mudanças de lá: não revise de novo o que já foi revisado.
+
 ## 2. Ler a spec
 
 - A visão geral do grupo **inteira**: decisões (pelos IDs), regras que valem para
@@ -59,7 +67,7 @@ localmente.
 - A spec: Desenho, Fora de escopo e Critérios de aceite.
 - As specs do `depende_de`, só o que elas entregam e esta usa.
 - O `CLAUDE.md` do projeto, pelas convenções.
-- Os padrões das camadas que o diff toca, montados como no passo 6 do
+- Os padrões das camadas que o diff toca, montados como no passo 8 do
   `implementar`, com os arquivos do diff no lugar dos da etapa:
   1. O perfil é `padroes` do `fluxo.yml`; sem a chave, ou `nenhum`, não há
      camadas do plugin. As camadas do perfil são os arquivos de
@@ -76,6 +84,11 @@ localmente.
      e as sem `paths:`.
 
 ## 3. Conferir
+
+Com `--desde`, confira só duas coisas: cada achado anterior, resolvido ou não (com
+a evidência no diff da correção), e o que os commits da correção quebraram ou
+fizeram fora do pedido. Um critério entra na conferência só se a correção mexeu
+nele.
 
 Leia o diff inteiro e, quando precisar de contexto, o arquivo em volta. Confira:
 
@@ -97,8 +110,10 @@ Leia o diff inteiro e, quando precisar de contexto, o arquivo em volta. Confira:
    invertida, erro não tratado num caminho que o critério cobre, rota sem a
    autorização que as vizinhas têm. Não é uma caça a bugs; para isso existe o
    `/code-review`.
-6. **Commits e versão.** Mensagens no padrão do repositório
-   (`<tipo>(<id>): …`), com um commit marcando os critérios. O changelog só muda se
+6. **Commits e versão.** Mensagens no formato `<tipo>: … [<REF>]`, com a
+   referência da spec no final, e um commit marcando os critérios. Nenhum commit
+   nem o corpo do PR leva `Co-Authored-By` ou "Generated with": isso é `bloqueia`. O título do PR
+   segue o mesmo formato. O changelog só muda se
    a seção de versões da visão geral disser que esta spec sai sozinha.
 7. **PR**, se houver. Base certa (empilhado sobre a dependência aberta, ou
    `git.base`; nunca a produção, a menos que `git.base` seja a própria produção),
@@ -147,6 +162,20 @@ não houver.>
 - O veredito é "volta para a spec" quando o problema está na spec, não no código.
 
 Sem achados, diga isso numa linha em vez de deixar a seção vazia.
+
+Com `--desde`, troque a tabela de critérios por esta, e em "Achados" ponha só os
+novos, dos commits da correção:
+
+```markdown
+### Achados anteriores
+
+| # | Achado | Situação | Evidência |
+|---|---|---|---|
+| 1 | <resumo> | resolvido | `api/conta.py:48`; `test_x` |
+| 2 | <resumo> | não resolvido | <o que falta> |
+```
+
+Achado anterior não resolvido mantém a classe que tinha.
 
 ## 5. Comentar no PR (só com `--comentar`)
 
