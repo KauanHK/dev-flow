@@ -1,6 +1,6 @@
 ---
 name: estimator
-description: Estima uma demanda em horas para o orçamento — quebra preliminar em entregas do tamanho de uma spec, com os requisitos que cada uma cobre, horas e confiança, mais premissas, riscos com a contingência de cada um e a calibração pelas horas reais dos grupos já entregues — e escreve um texto pronto para o orçamento. Use depois do intake, quando o usuário pedir para estimar, orçar ou dimensionar uma demanda antes da aprovação do cliente.
+description: Estima uma demanda em horas para o orçamento — quebra preliminar em entregas do tamanho de uma spec, com os requisitos que cada uma cobre, horas e confiança, mais o planejamento do grupo, premissas, riscos com a contingência de cada um e a calibração pelas horas reais dos grupos já entregues — e escreve um texto pronto para o orçamento. Use depois do intake, quando o usuário pedir para estimar, orçar ou dimensionar uma demanda antes da aprovação do cliente.
 argument-hint: <tema ou caminho do requisitos.md>
 ---
 
@@ -23,7 +23,7 @@ cliente.
   sem o `/fluxo:intake`, as suposições ficam todas na estimativa.
 - `estimativa.md` com `status: aprovada` não é reescrita: mudança depois da
   aprovação é change request no `/fluxo:specs`. Diga isso e pare. Com outro status,
-  é uma rodada nova (passo 5).
+  é uma rodada nova (passo 6).
 - Leia o `CLAUDE.md` e o código que a demanda toca: o que já existe, o que muda, o
   tamanho dos módulos, como são os testes e as migrações. Estimar sem olhar o
   código é chute: sem repositório, diga isso no Contexto e no resumo, e a entrega
@@ -61,7 +61,28 @@ quando um grupo é entregue. Os de `fechado_em:` vazio são parciais e não entr
   `/fluxo:specs` compara as specs com a `quebra_h` e usa a `calibracao` para
   converter o Δ de uma change request em aditivo.
 
-## 4. Premissas e riscos
+## 4. Planejamento
+
+O tempo de planejamento e gestão do grupo (intake, estimativa, specs, Jira,
+entrega, relatório) é lançado no épico pelo `/fluxo:apontar-horas` e entra no
+orçamento, numa linha à parte da quebra.
+
+- **Prévio**, o real até agora: `python3
+  ${CLAUDE_PLUGIN_ROOT}/skills/apontar-horas/horas.py planejamento <tema>`. O
+  `total_min` soma o registro de horas (lançado e pendente) e o que foi medido hoje
+  e ainda não foi apontado. Dias em que o `/fluxo:apontar-horas` não rodou não
+  entram: diga isso se o intake foi em outro dia e o registro não tem nada dele.
+- **O resto** (specs, Jira, change requests, entrega) é uma porcentagem da
+  `quebra_h`. Nos `horas.md` fechados com `planejamento_real_h`, a razão histórica é
+  a soma de `planejamento_real_h − planejamento_previo_h` sobre a soma de
+  `estimado_h`. Proponha essa razão; sem histórico, diga isso e proponha 10, 15 ou
+  20%. O número é decisão do usuário (`AskUserQuestion`).
+- `planejamento_previo_h` guarda o prévio em horas, `planejamento_pct` a
+  porcentagem escolhida (`0.15`) e `planejamento_h` o prévio mais `quebra_h` ×
+  porcentagem, arredondado para cima na meia hora. A calibração não se aplica a
+  ele: a razão já vem do real.
+
+## 5. Premissas e riscos
 
 - Premissa é o que, se mudar, muda o número. Cada pergunta em aberto e cada
   suposição do `requisitos.md` que pesa nas horas vira premissa, com a resposta
@@ -71,25 +92,27 @@ quando um grupo é entregue. Os de `fechado_em:` vazio são parciais e não entr
   motivo. Entrega de confiança baixa costuma ter um risco. Risco que o usuário
   prefere não cobrir sai da tabela e vira premissa que o cliente precisa saber.
 
-## 5. Escrever
+## 6. Escrever
 
 - Primeira rodada: `estimativa.md` a partir do modelo, com `status: rascunho` e
-  `total_h = base_h + contingencia_h`.
+  `total_h = base_h + planejamento_h + contingencia_h`.
 - Rodada nova, quando os requisitos mudam antes da aprovação (outra rodada do
-  intake, escopo renegociado depois de uma recusa): atualize no lugar e registre no
-  Histórico o total anterior → novo, com o motivo. O `status` não muda; se estava
+  intake, escopo renegociado depois de uma recusa): atualize no lugar, com o
+  prévio do planejamento medido de novo, e registre no Histórico o total anterior →
+  novo, com o motivo. O `status` não muda; se estava
   `enviada` ou `recusada`, lembre o usuário de que o orçamento precisa ir de novo.
 - O Fora do escopo junta o do `requisitos.md` e o que a quebra deixou de fora.
 - O texto para o orçamento é para o cliente: o que está incluso, em linguagem de
-  negócio, as horas totais, as premissas que ele precisa saber e o que não está
-  incluso. Sem nome de arquivo, sem jargão e sem dinheiro: o valor é o usuário que
+  negócio, as horas totais (com as de levantamento, especificação e
+  acompanhamento), as premissas que ele precisa saber e o que não está incluso. Sem nome de arquivo, sem jargão e sem dinheiro: o valor é o usuário que
   põe.
 - Português correto, com acentos. Quebra de linha em torno de 85 colunas.
 
-## 6. Parar no gate
+## 7. Parar no gate
 
 Termine com um resumo para o usuário: a tabela da quebra, o total (base +
-contingência), a calibração usada, as premissas e os riscos. O orçamento em
+planejamento + contingência), a calibração usada, o planejamento (prévio e
+porcentagem), as premissas e os riscos. O orçamento em
 dinheiro e a troca do `status` são do usuário: `enviada` quando o orçamento sai,
 `aprovada` ou `recusada` com a resposta do cliente. Nunca troque o `status` por
 conta própria.
