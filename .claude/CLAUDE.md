@@ -18,6 +18,7 @@ processo completo, incluindo as etapas ainda não feitas, está em `fluxo.json`
 ```bash
 python3 -m unittest discover testes                      # testes do hook e do horas.py
 node --test testes/                                      # testes do specs.mjs
+node plugins/fluxo/skills/specs/specs.mjs --self-check   # casos embutidos do specs.mjs
 python3 -m unittest testes.test_guarda_git.GuardaGit.test_push_para_base_ou_producao_pergunta  # um teste
 claude --plugin-dir /home/kauan/Documentos/claude/agent/plugins/fluxo  # testar o plugin sem reinstalar
 ```
@@ -69,10 +70,16 @@ gravam no repositório do projeto:
   pasta, se houver (cada spec diz os `R*` que atende; o total é comparado com a
   `quebra_h`). Os metadados ficam no frontmatter YAML (`id`, `tipo`, `depende_de`,
   `estimativa_h`, `status`, `jira`, `toca`, os arquivos que a spec muda), e a
-  pergunta em aberto de uma spec só fica numa seção dela. Antes do gate roda
-  `specs.mjs --check <grupo> --raiz <specs.dir>` (Node, só biblioteca padrão):
-  valida frontmatter, `id`, `depende_de` (existe, sem ciclo, sem cancelada) e
-  imprime as ondas pelo `depende_de` e pelo `toca` (spec que toca o arquivo de
+  pergunta em aberto de uma spec só fica numa seção dela. Explora o código com
+  subagentes `Explore` em `haiku`, em paralelo (confere os caminhos antes de
+  citá-los), e propõe a quebra numa mensagem, esperando a aprovação antes de gravar.
+  A spec tem "Pontos de partida" (`caminho:linha`) depois do Desenho e critérios em
+  checklist. Antes do gate roda
+  `specs.mjs --check <grupo> --raiz <specs.dir> --estrito` (Node, só biblioteca
+  padrão): valida frontmatter, `id`, `depende_de` (existe, sem ciclo, sem
+  cancelada), o corpo contra o modelo (seções, ordem, checklist; erro só em
+  `rascunho` com `--estrito`, aviso no resto, por causa das specs antigas; aprovada
+  com perguntas em aberto é erro sempre) e imprime as ondas pelo `depende_de` e pelo `toca` (spec que toca o arquivo de
   outra da mesma onda desce uma onda); `--pular` tira as já entregues. Para no gate: só humano troca
   `status: rascunho` → `aprovada`. Num grupo que já existe (pasta, sigla ou
   épico), faz change request: pelo estado de cada spec (branch e PR) edita, cria

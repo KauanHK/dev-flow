@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Valida um grupo de specs do fluxo e imprime as ondas de execução.
 //
-//   node specs.mjs --check <pasta do grupo> [--pular id1,id2] [--raiz <specs.dir>]
+//   node specs.mjs --check <pasta do grupo> [--pular id1,id2] [--raiz <specs.dir>] [--estrito]
+//   node specs.mjs --self-check
 //
 // A pasta tem `00-VISAO-GERAL.md` e um `NN-<slug>.md` por spec, com o frontmatter
 // dos modelos de `modelos/`. Sem `--raiz`, as specs de outros grupos (citadas no
@@ -10,10 +11,20 @@
 // `--pular` tira das ondas as specs já entregues ou com PR aberto: elas contam
 // como dependência satisfeita.
 //
+// O corpo de cada spec não cancelada é conferido contra `modelos/spec.md`: seções
+// obrigatórias, cheias, sem repetir e na ordem do modelo, critérios de aceite em
+// checklist. Com `--estrito` (a skill `specs`, ao escrever), é erro nas specs em
+// rascunho, as que estão sendo escritas ou editadas; no resto, e sem a opção, é
+// aviso, porque há specs escritas antes do modelo atual. Spec aprovada com
+// "Perguntas em aberto" é erro sempre.
+//
+// `--self-check` roda os casos embutidos num diretório temporário.
+//
 // Sai com 1 se houver erro, e não imprime ondas nesse caso. Só usa a biblioteca
 // padrão do Node.
 
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { argv, exit, stdout } from "node:process";
 
@@ -22,6 +33,18 @@ const STATUS = new Set(["rascunho", "aprovada", "cancelada"]);
 const ESCALA = new Set([1, 2, 4, 6, 8]);
 const ARQUIVO_SPEC = /^(\d{2})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$/;
 const CHAVE_JIRA = /^[A-Z][A-Z0-9]+-\d+$/;
+// Seções `##` do modelo, na ordem, e se são obrigatórias. Outras seções são do
+// estilo do projeto e passam.
+const SECOES = [
+  ["O problema", false],
+  ["Objetivo", true],
+  ["Desenho", true],
+  ["Pontos de partida", true],
+  ["Fora de escopo", true],
+  ["Critérios de aceite", true],
+  ["Perguntas em aberto", false],
+];
+const NOMES_SECOES = SECOES.map(([nome]) => nome);
 
 // Frontmatter YAML simples: `chave: valor`, listas inline `[a, b]` ou em bloco.
 export function lerFrontmatter(texto) {
@@ -110,12 +133,13 @@ function lerGrupo(pasta, erros) {
       erros.push(`${caminho}: nome fora do padrão NN-<slug>.md (kebab-case, sem acento)`);
       continue;
     }
-    const fm = lerFrontmatter(readFileSync(caminho, "utf8"));
+    const texto = readFileSync(caminho, "utf8");
+    const fm = lerFrontmatter(texto);
     if (!fm) {
       erros.push(`${caminho}: sem frontmatter YAML`);
       continue;
     }
-    specs.push({ caminho, nome, nn: achado[1], fm, sigla });
+    specs.push({ caminho, nome, nn: achado[1], fm, sigla, texto });
   }
   return { pasta, visao, textoVisao, sigla, specs };
 }
@@ -151,6 +175,56 @@ function validarSpec(spec, erros, avisos) {
   spec.toca = comoLista(fm.toca);
 }
 
+// Seções `##` do corpo, fora de blocos de código: [{ nome, linhas }].
+export function lerSecoes(texto) {
+  const corpo = texto.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "");
+  const secoes = [];
+  let cerca = false;
+  for (const linha of corpo.split(/\r?\n/)) {
+    if (/^\s*(```|~~~)/.test(linha)) cerca = !cerca;
+    const titulo = !cerca && linha.match(/^##\s+(.+?)\s*#*\s*$/);
+    if (titulo) secoes.push({ nome: titulo[1].normalize("NFC"), linhas: [] });
+    else if (secoes.length) secoes.at(-1).linhas.push(linha);
+  }
+  return secoes;
+}
+
+function validarCorpo(spec, erros, avisos, estrito) {
+  if (spec.status === "cancelada") return;
+  const { caminho } = spec;
+  const secoes = lerSecoes(spec.texto);
+  const problemas = [];
+  const vistas = [];
+  for (const s of secoes) {
+    if (!NOMES_SECOES.includes(s.nome)) continue;
+    if (vistas.includes(s.nome)) problemas.push(`seção "## ${s.nome}" repetida`);
+    else vistas.push(s.nome);
+  }
+  for (const [nome, obrigatoria] of SECOES) {
+    const secao = secoes.find((s) => s.nome === nome);
+    if (!secao) {
+      if (obrigatoria) problemas.push(`falta a seção "## ${nome}"`);
+    } else if (!secao.linhas.some((l) => l.trim())) {
+      problemas.push(`seção "## ${nome}" vazia`);
+    }
+  }
+  const ordem = NOMES_SECOES.filter((n) => vistas.includes(n));
+  if (vistas.join("|") !== ordem.join("|")) {
+    problemas.push(`seções fora da ordem do modelo: ${ordem.join(", ")}`);
+  }
+  const criterios = secoes.find((s) => s.nome === "Critérios de aceite");
+  if (criterios && !criterios.linhas.some((l) => /^\s*- \[[ xX]\] \S/.test(l))) {
+    problemas.push('"## Critérios de aceite" sem nenhum item "- [ ] …"');
+  }
+  const severo = estrito && spec.status === "rascunho";
+  for (const p of problemas) (severo ? erros : avisos).push(`${caminho}: ${p}`);
+
+  const perguntas = secoes.find((s) => s.nome === "Perguntas em aberto");
+  if (spec.status === "aprovada" && perguntas?.linhas.some((l) => l.trim())) {
+    erros.push(`${caminho}: aprovada com "## Perguntas em aberto": responda e tire a seção, ou volte para rascunho`);
+  }
+}
+
 // Dois caminhos se sobrepõem se um é o outro ou está dentro do outro. Um glob vale
 // pela parte antes do primeiro curinga.
 function base(caminho) {
@@ -180,7 +254,7 @@ function ondasDaVisao(texto) {
   return mapa.size ? mapa : null;
 }
 
-export function checar(pastaGrupo, { pular = [], raiz } = {}) {
+export function checar(pastaGrupo, { pular = [], raiz, estrito = false } = {}) {
   const erros = [];
   const avisos = [];
   const pasta = resolve(pastaGrupo);
@@ -198,6 +272,7 @@ export function checar(pastaGrupo, { pular = [], raiz } = {}) {
   for (const g of grupos) {
     for (const spec of g.specs) {
       validarSpec(spec, g === grupo ? erros : [], g === grupo ? avisos : []);
+      if (g === grupo) validarCorpo(spec, erros, avisos, estrito);
       if (!spec.id) continue;
       if (porId.has(spec.id)) {
         erros.push(`id "${spec.id}" repetido: ${porId.get(spec.id).caminho} e ${spec.caminho}`);
@@ -344,11 +419,97 @@ function imprimir(r, escrever) {
   if (r.canceladas.length) escrever(`CANCELADAS: ${r.canceladas.map((s) => s.id).join(", ")}\n`);
 }
 
+const USO =
+  "uso: node specs.mjs --check <pasta do grupo> [--pular id1,id2] [--raiz <specs.dir>] [--estrito]\n" +
+  "     node specs.mjs --self-check\n";
+
+// Casos embutidos: um grupo válido e um com um erro de cada tipo, num diretório
+// temporário. Confere o próprio validador onde não há a suíte de testes.
+function autoChecagem(escrever) {
+  const raiz = mkdtempSync(join(tmpdir(), "specs-self-"));
+  const corpo = [
+    "# Spec",
+    "",
+    "## Objetivo",
+    "x",
+    "## Desenho",
+    "x",
+    "## Pontos de partida",
+    "- `a.py:1`: x",
+    "## Fora de escopo",
+    "- x",
+    "## Critérios de aceite",
+    "- [ ] x",
+    "",
+  ].join("\n");
+  const gravar = (pasta, sigla, specs) => {
+    mkdirSync(pasta, { recursive: true });
+    writeFileSync(join(pasta, "00-VISAO-GERAL.md"), `---\nsigla: ${sigla}\njira:\n---\n`);
+    for (const [nome, fm, texto = corpo] of specs) {
+      const campos = { id: `${sigla}-${nome.slice(0, 2)}`, tipo: "feat", depende_de: "[]", estimativa_h: 4, status: "rascunho", jira: "", toca: "[]", ...fm };
+      const yaml = Object.entries(campos).map(([k, v]) => `${k}: ${v}`).join("\n");
+      writeFileSync(join(pasta, nome), `---\n${yaml}\n---\n\n${texto}`);
+    }
+    return pasta;
+  };
+  const falhas = [];
+  try {
+    const ok = checar(
+      gravar(join(raiz, "ok"), "ok", [
+        ["01-a.md", { toca: "[api/a.py]" }],
+        ["02-b.md", { toca: "[api/b.py]" }],
+        ["03-c.md", { depende_de: "[ok-01]", toca: "[api/a.py]" }],
+        ["04-d.md", { status: "cancelada" }, "# Cancelada\n"],
+      ]),
+      { estrito: true },
+    );
+    if (ok.erros.length) falhas.push(`grupo válido com erros:\n  ${ok.erros.join("\n  ")}`);
+    else {
+      const ondas = JSON.stringify(ok.ondas.map((o) => o.map((s) => s.id)));
+      if (ondas !== '[["ok-01","ok-02"],["ok-03"]]') falhas.push(`ondas do grupo válido: ${ondas}`);
+    }
+
+    const ruim = gravar(join(raiz, "ruim"), "ruim", [
+      ["01-a.md", { id: "ruim-1", tipo: "feature", status: "pronta", jira: "x1" }],
+      ["02-b.md", { depende_de: "[ruim-09]" }],
+      ["03-c.md", { depende_de: "[ruim-04]" }],
+      ["04-d.md", { depende_de: "[ruim-03]" }],
+      ["05-e.md", {}, "## Desenho\nx\n## Objetivo\nx\n## Critérios de aceite\nfunciona\n"],
+      ["06-f.md", { status: "aprovada" }, `${corpo}## Perguntas em aberto\n- x?\n`],
+    ]);
+    const erros = checar(ruim, { estrito: true }).erros.join("\n");
+    for (const esperado of [
+      'id "ruim-1" devia ser "ruim-01"',
+      'tipo "feature"',
+      'status "pronta"',
+      'jira "x1"',
+      '"ruim-09" não existe',
+      "ciclo no depende_de",
+      'falta a seção "## Pontos de partida"',
+      "fora da ordem do modelo",
+      "sem nenhum item",
+      "aprovada com",
+    ]) {
+      if (!erros.includes(esperado)) falhas.push(`erro esperado não apareceu: ${esperado}`);
+    }
+    const brando = checar(ruim);
+    if (brando.erros.some((e) => e.includes("Pontos de partida"))) {
+      falhas.push("sem --estrito, seção faltando devia ser aviso");
+    }
+  } finally {
+    rmSync(raiz, { recursive: true, force: true });
+  }
+  for (const f of falhas) escrever(`FALHA ${f}\n`);
+  escrever(falhas.length ? `${falhas.length} falha(s)\n` : "self-check: ok\n");
+  return falhas.length ? 1 : 0;
+}
+
 function main(args) {
+  if (args.includes("--self-check")) return autoChecagem((t) => stdout.write(t));
   const i = args.indexOf("--check");
   const pasta = i >= 0 ? args[i + 1] : undefined;
   if (!pasta) {
-    stdout.write("uso: node specs.mjs --check <pasta do grupo> [--pular id1,id2] [--raiz <specs.dir>]\n");
+    stdout.write(USO);
     return 2;
   }
   const valor = (nome) => {
@@ -356,7 +517,7 @@ function main(args) {
     return j >= 0 ? args[j + 1] : undefined;
   };
   const pular = (valor("--pular") || "").split(",").map((s) => s.trim()).filter(Boolean);
-  const r = checar(pasta, { pular, raiz: valor("--raiz") });
+  const r = checar(pasta, { pular, raiz: valor("--raiz"), estrito: args.includes("--estrito") });
   imprimir(r, (t) => stdout.write(t));
   return r.erros.length ? 1 : 0;
 }

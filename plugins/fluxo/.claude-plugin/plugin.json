@@ -1,6 +1,6 @@
 {
   "name": "fluxo",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "Entrega guiada por specs, da demanda ao faturamento: requisitos e estimativa, specs no repositório espelhadas no Jira, implementação com subagentes, em paralelo onde as specs não se tocam, release com os cards concluídos, apontamento das horas do dia com a sua confirmação e horas reais contra estimadas.",
   "author": {
     "name": "Kauan"
