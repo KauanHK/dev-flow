@@ -89,6 +89,12 @@ siga sem perguntar; ela entra também no relatório.
   Descrição: o Contexto resumido em um parágrafo, o link da visão geral e a
   tabela de specs, com as canceladas marcadas e fora do total. Grave a chave em
   `jira:` no frontmatter da visão geral **logo depois de criar**.
+- Épico novo: o planejamento do grupo (intake, estimativa, specs) pode estar
+  pendente no registro de horas, esperando o épico. Rode `python3
+  ${CLAUDE_PLUGIN_ROOT}/skills/apontar-horas/horas.py planejamento <tema>` e, com
+  `pendente_min` ou `hoje_nao_registrado_min` acima de zero, diga no relatório
+  quantas horas são e que o `/fluxo:apontar-horas` as lança no épico, com a data
+  original. Não lance daqui.
 - Com chave: leia o épico e edite só o que mudou, incluindo título e
   componente fora do padrão.
 

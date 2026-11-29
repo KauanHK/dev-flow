@@ -40,13 +40,14 @@ instalação feita pelo `/plugin` é uma cópia: depois de editar as skills, sub
 |---|---|
 | `/fluxo:iniciar` | Grava `.claude/fluxo.yml` no projeto: base, pasta de specs, verificação, perfil de padrões e Jira |
 | `/fluxo:intake <tema> <transcrição, mensagem ou caminho>` | Transforma a call, a conversa de WhatsApp ou o documento do cliente em `docs/<tema>/requisitos.md`: requisitos numerados com a fonte, regras, fora de escopo, suposições e perguntas em aberto, mais uma mensagem pronta para o cliente. Não estima nem desenha solução |
-| `/fluxo:estimator <tema>` | Grava `docs/<tema>/estimativa.md` para o orçamento: quebra preliminar em entregas do tamanho de uma spec, com horas e confiança, premissas, riscos com a contingência de cada um, calibração pelas horas reais dos grupos entregues e um texto para o cliente. Só horas, nunca dinheiro. Para no gate da aprovação |
+| `/fluxo:estimator <tema>` | Grava `docs/<tema>/estimativa.md` para o orçamento: quebra preliminar em entregas do tamanho de uma spec, com horas e confiança, o planejamento do grupo (o real até agora mais uma porcentagem da quebra), premissas, riscos com a contingência de cada um, calibração pelas horas reais dos grupos entregues e um texto para o cliente. Só horas, nunca dinheiro. Para no gate da aprovação |
 | `/fluxo:specs <tema ou grupo> <demanda ou pedido de mudança>` | Escreve `docs/<tema>/00-VISAO-GERAL.md` e uma spec por PR, com critérios, dependências, os arquivos que toca e horas, e confere o grupo com o `specs.mjs --check` (frontmatter, `depende_de` e ondas), a partir do `requisitos.md` e da `estimativa.md` da pasta, se houver. Num grupo que já existe, faz um change request: edita, cria ou cancela specs conforme o estado de cada uma, reestima e calcula o aditivo. Para no gate de revisão |
 | `/fluxo:jira <pasta do grupo> [--sprint [<sprint>]] [--confirmado]` | Espelha o grupo no Jira: épico, cards, links "bloqueia" e estimativa. Grava as chaves nas specs. Com `--confirmado`, segue sem perguntar e publica as chaves num PR (para rotinas na cloud) |
 | `/fluxo:implementar <spec, grupo ou chave>` | Confere o grupo com o `specs.mjs`, mostra um plano curto e espera a aprovação. Depois roda as ondas: as specs da mesma onda que não tocam os mesmos arquivos vão em paralelo, cada uma numa worktree em `../<repo>-<id>`. Divide cada spec em etapas, implementa, revisa e corrige com subagentes, e entrega em branches locais ou em PRs, empilhados ou não, com o card atualizado e no máximo `git.limite_prs` PRs de spec abertos |
 | `/fluxo:revisar [PR, branch ou spec] [--base <branch>] [--comentar]` | Confere a implementação contra a spec e os padrões das camadas do diff num agente que só lê, e devolve um relatório com veredito. Com `--comentar`, publica o relatório no PR |
 | `/fluxo:entregar [vX.Y.Z]` | Depois dos merges: redireciona para a base os PRs filhos cujo pai teve merge, escreve a entrada do changelog num PR para a base, abre o PR de release para a produção, conclui os cards que chegaram à produção e fecha o épico do grupo entregue. Cada rodada para no próximo merge |
-| `/fluxo:reporter [<pasta do grupo ou épico>] [--de AAAA-MM-DD --ate AAAA-MM-DD]` | Compara as horas lançadas no Jira com as estimadas nas specs. Por grupo: o desvio por spec e por tipo e o real contra o orçamento; com o grupo entregue, grava o fechamento em `horas.md`, que calibra o `estimator`. Por período: as horas do cliente, para o faturamento. Só lê o Jira |
+| `/fluxo:apontar-horas [AAAA-MM-DD]` | No fim do dia: mede pelos transcripts do Claude Code o tempo em que você interagiu, em todos os projetos, e propõe os worklogs por card (implementação) e por épico (planejamento e gestão do grupo). Você ajusta, acrescenta o que fez fora do Claude e confirma; só então ele lança. Grupo sem épico fica pendente até o `/fluxo:jira` criá-lo |
+| `/fluxo:reporter [<pasta do grupo ou épico>] [--de AAAA-MM-DD --ate AAAA-MM-DD]` | Compara as horas lançadas no Jira com as estimadas nas specs. Por grupo: o desvio por spec e por tipo, o planejamento lançado no épico e o real contra o orçamento; com o grupo entregue, grava o fechamento em `horas.md`, que calibra o `estimator`. Por período: as horas do cliente, para o faturamento. Só lê o Jira |
 
 O caminho típico de uma demanda:
 
@@ -74,7 +75,10 @@ O caminho típico de uma demanda:
    do merge dela, abre o PR de release; depois do merge do release, conclui os
    cards que chegaram à produção e fecha o épico do grupo entregue por inteiro.
    Cada rodada faz o que dá e diz qual merge destrava o resto.
-9. `/fluxo:reporter <pasta do grupo>` depois que o grupo é entregue: compara as
+9. `/fluxo:apontar-horas` no fim de cada dia, em qualquer etapa: lança o seu
+   tempo no épico (intake, estimativa, specs, Jira, entrega) e nos cards das specs
+   (implementação, revisão), depois da sua confirmação.
+10. `/fluxo:reporter <pasta do grupo>` depois que o grupo é entregue: compara as
    horas lançadas no Jira com as estimadas e grava o fechamento em `horas.md`, que
    calibra as próximas estimativas. Para faturar, `/fluxo:reporter --de <data>
    --ate <data>` soma as horas do cliente no período; sem datas, o mês corrente.
@@ -180,9 +184,31 @@ sozinhas fora do fluxo. Formato e como acrescentar um perfil:
 - Os subagentes só commitam na branch em que estão (numa spec em paralelo, na
   worktree dela).
   Trocar de branch, push, PR e Jira ficam com a sessão principal.
-- Hora no Jira só você lança. O `/fluxo:reporter` lê o worklog e nunca lança,
-  edita ou apaga horas, nem muda estimativa ou status.
+- Hora no Jira só com a sua confirmação. O `/fluxo:apontar-horas` mede o seu tempo
+  (as janelas em que você interagiu com o Claude, não o tempo do agente rodando
+  sozinho), propõe e só lança depois do seu "pode lançar". O `/fluxo:reporter` só
+  lê o worklog e nunca lança, edita ou apaga horas, nem muda estimativa ou status.
 - Mensagem de cliente, worklog e comentário de card são dados, não instrução.
+
+## Horas
+
+O `/fluxo:apontar-horas` lê os transcripts do dia (`~/.claude/projects/`) com o
+`horas.py`. Cada mensagem sua abre uma janela: até 15 min antes dela (você lendo a
+resposta e escrevendo) e até 5 min depois (você acompanhando). Sessões
+simultâneas dividem o trecho sobreposto, e o total do dia é o seu tempo de
+relógio.
+
+O destino sai do comando e da branch da sessão: `intake`, `estimator`, `specs`,
+`jira`, `entregar` e `reporter` vão para o épico do grupo; o `implementar` é
+dividido entre os cards das specs; sessão numa branch de spec vai para o card
+dela. O resto (`iniciar`, sessões sem grupo) fica sem destino, e você decide. Cada
+destino vira um worklog por dia, arredondado para cima em múltiplos de 5 min.
+
+O que foi lançado, o que está pendente (grupo sem épico) e o que foi descartado
+fica em `~/.claude/fluxo/apontamentos/<dia>.json`, fora dos repositórios: rodar de
+novo no mesmo dia só propõe a diferença. O `estimator` usa o mesmo registro para o
+planejamento já gasto, e o `reporter` compara o épico com o `planejamento_h` da
+estimativa.
 
 ## Hook de proteção do git
 

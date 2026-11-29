@@ -5,25 +5,26 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## O que é este repositório
 
 O plugin `fluxo` do Claude Code (entrega guiada por specs: conversa com o cliente →
-requisitos → estimativa → specs → Jira → PR → release → horas reais) e o
+requisitos → estimativa → specs → Jira → PR → release → horas apontadas e reais) e o
 marketplace local `kauan-plugins` que o instala. Quase tudo é Markdown que
-instrui o Claude; o código executável é o hook `guarda-git.py` e o validador de
-specs `plugins/fluxo/skills/specs/specs.mjs`. O desenho do
+instrui o Claude; o código executável é o hook `guarda-git.py`, o validador de
+specs `plugins/fluxo/skills/specs/specs.mjs` e o medidor de horas
+`plugins/fluxo/skills/apontar-horas/horas.py`. O desenho do
 processo completo, incluindo as etapas ainda não feitas, está em `fluxo.json`
 (Excalidraw).
 
 ## Comandos
 
 ```bash
-python3 -m unittest discover testes                      # todos os testes do hook
+python3 -m unittest discover testes                      # testes do hook e do horas.py
 node --test testes/                                      # testes do specs.mjs
 python3 -m unittest testes.test_guarda_git.GuardaGit.test_push_para_base_ou_producao_pergunta  # um teste
 claude --plugin-dir /home/kauan/Documentos/claude/agent/plugins/fluxo  # testar o plugin sem reinstalar
 ```
 
-Não há build nem lint. O hook usa só a biblioteca padrão do Python (de propósito:
-lê o `fluxo.yml` sem PyYAML), e o `specs.mjs` só a do Node (lê o frontmatter sem
-biblioteca de YAML).
+Não há build nem lint. O hook e o `horas.py` usam só a biblioteca padrão do Python
+(de propósito: leem o `fluxo.yml` sem PyYAML), e o `specs.mjs` só a do Node (lê o
+frontmatter sem biblioteca de YAML).
 
 Instalação via `/plugin` é uma **cópia**: depois de editar skills, suba o `version`
 em `plugins/fluxo/.claude-plugin/plugin.json` e atualize pelo `/plugin`. O bump vai
@@ -59,7 +60,9 @@ gravam no repositório do projeto:
   `status: rascunho | enviada | aprovada | recusada` (só humano troca),
   `quebra_h` (soma da quebra, na escala das specs), `base_h` (`quebra_h` ×
   `calibracao`, a razão real/estimado que o usuário escolhe), `contingencia_h`
-  (soma dos riscos) e `total_h` (o orçamento). Horas, nunca dinheiro. Estimativa
+  (soma dos riscos), `planejamento_h` (o planejamento real até a estimativa,
+  `planejamento_previo_h`, mais `planejamento_pct` da `quebra_h`) e `total_h` (o
+  orçamento, `base_h + planejamento_h + contingencia_h`). Horas, nunca dinheiro. Estimativa
   aprovada não é reescrita: a mudança é change request no `specs`.
 - `specs` escreve `<specs.dir>/<tema>/00-VISAO-GERAL.md` + `NN-<slug>.md` a partir
   de `skills/specs/modelos/`, partindo do `requisitos.md` e da `estimativa.md` da
@@ -124,12 +127,29 @@ gravam no repositório do projeto:
   `git.protegidas` nunca é pai de pilha; uma protegida entre a base e a produção
   é promovida à mão, e o relatório lembra. É idempotente: cada rodada para no
   próximo merge humano.
+- `apontar-horas` mede o tempo do usuário, não o do agente: o `horas.py medir` lê os
+  transcripts do dia em `~/.claude/projects/*/*.jsonl` (só a sessão principal) e
+  abre uma janela por mensagem dele (até 15 min antes, até 5 min depois; resposta
+  ao `AskUserQuestion` e recusa de ferramenta contam). Sessões simultâneas dividem
+  a sobreposição. O destino vem do comando do fluxo ativo e da branch: comandos de
+  planejamento e gestão vão para o épico do grupo (sem épico, pendente pelo tema),
+  o `implementar` é dividido entre os cards das branches que usou, branch com
+  `<PROJ>-<n>` ou `id` de spec vai para o card, e o resto fica sem destino para o
+  usuário decidir. Propõe um worklog por destino por dia (para cima, em 5 min),
+  lança com `addOrEditJiraIssueWorklog` só depois do "pode lançar" e grava cada
+  um com `horas.py registrar` em `~/.claude/fluxo/apontamentos/<dia>.json` (fora
+  dos repositórios), que torna a rodada idempotente. `horas.py planejamento
+  <tema>` soma o planejamento de um grupo para o `estimator`, o `reporter` e o
+  `jira`.
 - `reporter` só lê o Jira e compara as horas lançadas (worklog) com o
   `estimativa_h` das specs. Por grupo (pasta ou épico): desvio por spec e por tipo,
-  real contra o orçamento (`total_h` da `estimativa.md` aprovada + aditivos das
-  CRs) e pendências (horas não lançadas, estimativa divergente, horas fora de
-  spec). Com o grupo entregue, grava `<specs.dir>/<tema>/horas.md` (`estimado_h`,
-  `real_h`, `razao`, `fechado_em`), que o `estimator` lê para calibrar; antes
+  o planejamento (o worklog do próprio épico) contra o `planejamento_h`, real
+  contra o orçamento (`total_h` da `estimativa.md` aprovada + aditivos das CRs) e
+  pendências (horas não lançadas, planejamento pendente no registro de horas,
+  estimativa divergente, horas fora de spec). Com o grupo entregue, grava
+  `<specs.dir>/<tema>/horas.md` (`estimado_h`, `real_h`, `razao`,
+  `planejamento_real_h`, `planejamento_previo_h`, `planejamento_estimado_h`,
+  `fechado_em`), que o `estimator` lê para calibrar; antes
   disso, só a pedido e como parcial (`fechado_em:` vazio). Por período
   (`--de`/`--ate`, padrão o mês corrente), soma os worklogs do componente
   `jira.cliente` (`listJiraIssueWorklogs`), em America/Sao_Paulo, para faturar.
@@ -143,7 +163,7 @@ vale mais; `substitui: true` troca a camada) e as outras regras do projeto que
 cobrem a etapa. O `revisar` monta a mesma lista a partir do diff. Regra de negócio
 e histórico de um projeto não entram no perfil. Detalhes em `padroes/README.md`.
 
-`implementar`, `jira` e `entregar` têm `disable-model-invocation: true`:
+`implementar`, `jira`, `entregar` e `apontar-horas` têm `disable-model-invocation: true`:
 só rodam por comando explícito do usuário. `intake`, `estimator` e `reporter`
 podem ser chamadas pelo modelo: só gravam arquivo local ou leem o Jira.
 
