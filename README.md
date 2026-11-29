@@ -7,8 +7,9 @@ Este repositório é também o marketplace local que instala o plugin.
 
 O processo é global e fica aqui. O que muda de um projeto para outro fica em
 `.claude/fluxo.yml`, dentro do próprio projeto. Os padrões (specs em grupos com
-visão geral, uma spec por PR, PRs empilhados, commits `<tipo>(<sigla>-NN)`) vêm do
-`brand_open/notas-fiscais`. A diferença é que os metadados de cada spec (`id`,
+visão geral, uma spec por PR, PRs empilhados) vêm do `brand_open/notas-fiscais`.
+Branch, commits e título do PR levam a chave do card: `feat/pes-123-trocar-senha`,
+`feat: … [PES-123]`; spec sem card usa o `id` no lugar. A diferença é que os metadados de cada spec (`id`,
 `tipo`, `depende_de`, `estimativa_h`, `status`, `jira`) ficam num frontmatter YAML.
 
 Uma spec nasce com `status: rascunho`. Quem revisa troca para `status: aprovada`, e

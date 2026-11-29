@@ -80,8 +80,9 @@ gravam no repositório do projeto:
   `agents/implementador.md` (uma etapa por vez), `revisor.md` e `corretor.md`, com
   no máximo 2 ciclos de correção. Base pelas dependências (PR aberto → empilha ou,
   sem empilhar, a spec aguarda; merge feito → `git.base`, com `rebase --onto` se a
-  branch carregava os commits dela), branch `<tipo>/<id>-<slug>`, commits
-  `<tipo>(<id>): …`. Push, PR e Jira ficam com a sessão principal. Modelo e esforço
+  branch carregava os commits dela), branch `<tipo>/<chave>-<slug>` em minúsculas,
+  commits e título do PR `<tipo>: … [<CHAVE>]` (a chave do card; sem `jira`, o
+  `id` da spec). Push, PR e Jira ficam com a sessão principal. Modelo e esforço
   padrão estão no frontmatter dos agentes; `agentes` no `fluxo.yml` sobrescreve.
   Com PRs, respeita `git.limite_prs` (PRs de spec abertos no repositório, fora os
   de specs canceladas): as specs que passam do limite aguardam vaga. Spec

@@ -51,11 +51,14 @@ gh pr list --state open --limit 100 --json number,title,headRefName,baseRefName,
 gh pr list --state merged --limit 100 --json number,title,headRefName,baseRefName,headRefOid,mergeCommit,mergedAt,body
 ```
 
-**Spec de um PR.** A branch `<tipo>/<id>-<slug>` dá o `id`; senão, o título
-`<tipo>(<id>): …`. A spec é o arquivo com esse `id` no frontmatter
-(`grep -rlE '^id: *<id>( |$)' <specs.dir>`), e o card é o `jira:` dela. PR sem spec
-(dependência atualizada, correção avulsa) leva o card da linha `Jira: <CHAVE>` do
-corpo ou de um `[<CHAVE>]` no título, se a chave for do `jira.projeto`.
+**Spec de um PR.** A branch `<tipo>/<referência>-<slug>` dá a referência: os dois
+primeiros pedaços depois da barra (`feat/pes-123-trocar-senha` dá `pes-123`); senão,
+o `[<REF>]` no fim do título. A referência é a chave do card ou, em spec sem card, o
+`id`: a spec é o arquivo com `grep -rliE '^jira: *<REF>( |$)' <specs.dir>` ou, sem
+resultado, `grep -rlE '^id: *<referência>( |$)' <specs.dir>`, e o card é o `jira:`
+dela. PR sem spec (dependência atualizada, correção avulsa) leva o card da linha
+`Jira: <CHAVE>` do corpo ou do `[<CHAVE>]` no título, se a chave for do
+`jira.projeto`.
 
 **Chegou a uma branch.** O conteúdo de um PR com merge está em `origin/<branch>`
 quando `git merge-base --is-ancestor <mergeCommit> origin/<branch>`. Se o

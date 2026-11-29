@@ -20,8 +20,9 @@ deve ser corrigido.
 3. Se o problema é falta de teste, ou um teste que não prova o critério, escreva o
    teste que prova.
 4. Rode os testes do que mudou até passarem.
-5. Faça commits no padrão do repositório (`git log -20 --format=%s`), normalmente
-   `fix(<id>): <o que muda>`. Termine com a árvore limpa.
+5. Faça commits no formato que o prompt passa: `fix: <o que muda> [<REF>]`, com a
+   chave do card (ou o `id` da spec, sem card) entre colchetes no final. Termine com
+   a árvore limpa.
 
 ## Regras
 

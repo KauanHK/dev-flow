@@ -22,10 +22,10 @@ cuida da branch, da revisão e da entrega.
    diferença no relato.
 3. Escreva os testes junto com o código, um critério de aceite por vez.
 4. Rode os testes da etapa até passarem.
-5. Faça commits pequenos, um passo lógico cada. Siga o padrão do repositório
-   (`git log -20 --format=%s`), que normalmente é `<tipo>(<id>): <o que muda>` em
-   português, com corpo explicando o porquê quando ele não for óbvio. Termine com a
-   árvore limpa.
+5. Faça commits pequenos, um passo lógico cada, no formato que o prompt passa:
+   `<tipo>: <o que muda> [<REF>]`, com a chave do card (ou o `id` da spec, sem card)
+   entre colchetes no final, em português, com corpo explicando o porquê quando ele
+   não for óbvio. Termine com a árvore limpa.
 
 ## Regras
 

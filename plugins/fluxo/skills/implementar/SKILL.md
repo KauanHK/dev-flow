@@ -49,8 +49,15 @@ Para achar o arquivo de uma chave: `grep -rlE '^jira: *<CHAVE>( |$)' <specs.dir>
   grupo (ache pelo `id` em `<specs.dir>`).
 - Num grupo, ordene as specs pelo `depende_de` e pelas ondas da visão geral.
 
-Para cada `id` a entregar e cada dependência, procure a branch
-(`git branch -a --list '*/<id>-*'`) e o PR dela
+**Referência da spec.** Branch, commits e título do PR levam a chave do card
+(`jira:`), como `PES-123`. Spec sem `jira` usa o `id` no lugar, como `conta-01`. Na
+branch, a referência vai em minúsculas (`pes-123`); nos commits e no título, como
+está, entre colchetes no final (`[PES-123]`).
+
+Para cada spec a entregar e cada dependência, procure a branch
+(`git branch -a --list '*/<referência em minúsculas>-*'`; spec que ganhou `jira`
+depois de começar pode estar numa branch com o `id`, então procure também
+`'*/<id>-*'`) e o PR dela
 (`gh pr list --head <branch> --state all`). Spec com merge feito já foi entregue:
 pule. Spec com PR aberto também, com duas ressalvas: se uma dependência dela teve
 merge, refaça a base (passo 5) e pare nisso; se a entrada é só essa spec, pergunte se
@@ -90,7 +97,8 @@ e que basta rodar de novo depois dele.
 **Limite de PRs abertos.** Só com entrega por PRs e `git.limite_prs` preenchido.
 Conte os PRs de spec abertos no repositório
 (`gh pr list --state open --limit 100 --json number,headRefName`): os cuja branch
-é `<tipo>/<id>-<slug>` com o `id` de uma spec de `<specs.dir>`, empilhados ou não,
+é `<tipo>/<referência>-<slug>` com a referência de uma spec de `<specs.dir>`
+(passo 5), empilhados ou não,
 de qualquer grupo. PRs `docs/*`, de changelog, de release e avulsos não contam, nem
 o de spec `cancelada`, que espera o usuário fechá-lo: cite-o no plano. As vagas
 são o limite menos essa conta, e as specs, na ordem de execução, ocupam as vagas.
@@ -107,8 +115,10 @@ resposta dele.
 
 ## 5. Branch
 
-Nome: `<tipo>/<id>-<slug>`, com o `tipo` do frontmatter e o slug do nome do arquivo
-(`feat/conta-01-trocar-senha`).
+Nome: `<tipo>/<referência>-<slug>`, tudo em minúsculas, com o `tipo` do
+frontmatter, a referência da spec (passo 2) e o slug do nome do arquivo, sem o
+número (`01-trocar-senha.md` com `jira: PES-123` dá `feat/pes-123-trocar-senha`;
+sem `jira`, `feat/conta-01-trocar-senha`).
 
 - A branch não existe: `git switch -c <branch> <ref da base>`. A ref é
   `origin/<base>`, ou `<base>` se ela só existir localmente.
@@ -196,6 +206,7 @@ e `effort` do `Agent`. Sem a chave, não passe esses parâmetros.
 - os padrões da etapa (passo 6), dizendo quais são do plugin e quais do projeto;
 - o que as etapas anteriores já fizeram;
 - a branch em que ele está;
+- o formato dos commits: `<tipo>: <o que muda> [<REF>]`, com a referência da spec;
 - o comando para testar a etapa, se a verificação do projeto indicar um;
 - se esta spec pode mexer no changelog: só se a seção de versões da visão geral
   disser que ela sai sozinha numa versão. PR de spec não abre versão.
@@ -217,7 +228,7 @@ vira nota explícita no PR ou no relatório. Nunca marque como feito o que não 
 verificado.
 
 Marque `[x]` na spec só os critérios verificados. Commit:
-`docs(<id>): marca critérios de aceite`.
+`docs: marca critérios de aceite [<REF>]`.
 
 ## 9. Revisar e corrigir
 
@@ -236,7 +247,7 @@ veredito. Não passe a ele o que os outros subagentes relataram.
 - Sem nada para corrigir: siga para a entrega.
 
 **Corrigir.** Chame um subagente `fluxo:corretor` com o caminho da spec, a branch,
-os achados escolhidos, com `arquivo:linha` e o que fazer, e os padrões das camadas
+o formato dos commits (`fix: <o que muda> [<REF>]`), os achados escolhidos, com `arquivo:linha` e o que fazer, e os padrões das camadas
 dos arquivos dos achados, montados como no passo 6. A falha da verificação no
 passo 8 leva os padrões dos arquivos que falharam. Depois, verifique de novo
 como no passo 8, ajuste as marcações de critério que mudaram e volte a "Revisar".
@@ -256,7 +267,8 @@ próxima spec empilhar sobre ela. Guarde para o relatório as notas que iriam no
 
 `git push -u origin <branch>` e `gh pr create --base <base>`. Se a branch já tem PR,
 não crie outro: atualize o corpo com `gh pr edit`. O título é
-`<tipo>(<id>): <título da spec>` e o corpo é assim, em português:
+`<tipo>: <título da spec> [<REF>]` (`feat: trocar a senha pelo perfil [PES-123]`) e o
+corpo é assim, em português:
 
 ```markdown
 Implementa a [spec NN de <grupo> — <título>](<link da spec na branch>). <Uma ou duas

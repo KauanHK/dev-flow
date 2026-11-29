@@ -36,14 +36,16 @@ Descubra a branch, o PR e a spec a partir da entrada:
 | vazia | a branch atual |
 | número | `gh pr view <n> --json number,title,body,url,state,baseRefName,headRefName` |
 | branch | a branch; o PR dela, se houver, por `gh pr list --head <branch> --state all` |
-| caminho de spec | o `id` do frontmatter; a branch por `git branch -a --list '*/<id>-*'` |
+| caminho de spec | a referência (o `jira:` do frontmatter ou, sem ele, o `id`); a branch por `git branch -a --list '*/<referência em minúsculas>-*'` |
 | chave do Jira | a spec com essa chave em `jira:`; daí, como um caminho de spec |
 
-A branch de uma spec se chama `<tipo>/<id>-<slug>`. Do nome da branch sai o `id`, e
-a spec é o arquivo com esse `id` no frontmatter. Para achar a spec por um campo do
-frontmatter: `grep -rlE '^id: *<id>( |$)' <specs.dir>`, ou `'^jira: *<CHAVE>( |$)'`
-para a chave do Jira. Branch fora desse padrão ou sem spec: pare e diga o que
-faltou.
+A branch de uma spec se chama `<tipo>/<referência>-<slug>`, em minúsculas, e a
+referência é a chave do card ou, em spec sem card, o `id`. Do nome da branch saem
+os dois primeiros pedaços depois da barra (`feat/pes-123-trocar-senha` dá
+`pes-123`), e a spec é o arquivo com essa chave em `jira:`
+(`grep -rliE '^jira: *<REF>( |$)' <specs.dir>`) ou, sem resultado, com esse `id`
+(`grep -rlE '^id: *<referência>( |$)' <specs.dir>`). Branch fora desse padrão ou sem
+spec: pare e diga o que faltou.
 
 **Base do diff.** Com `--base`, a branch indicada. Senão, com PR, a base dele. Sem
 PR, a branch de uma dependência ainda aberta (como o `/fluxo:implementar` escolhe)
@@ -97,8 +99,9 @@ Leia o diff inteiro e, quando precisar de contexto, o arquivo em volta. Confira:
    invertida, erro não tratado num caminho que o critério cobre, rota sem a
    autorização que as vizinhas têm. Não é uma caça a bugs; para isso existe o
    `/code-review`.
-6. **Commits e versão.** Mensagens no padrão do repositório
-   (`<tipo>(<id>): …`), com um commit marcando os critérios. O changelog só muda se
+6. **Commits e versão.** Mensagens no formato `<tipo>: … [<REF>]`, com a
+   referência da spec no final, e um commit marcando os critérios. O título do PR
+   segue o mesmo formato. O changelog só muda se
    a seção de versões da visão geral disser que esta spec sai sozinha.
 7. **PR**, se houver. Base certa (empilhado sobre a dependência aberta, ou
    `git.base`; nunca a produção, a menos que `git.base` seja a própria produção),

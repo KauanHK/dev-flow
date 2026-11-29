@@ -1,10 +1,10 @@
 ---
-id: <sigla>-NN              # identifica a spec em branch, commit, card e dependências
+id: <sigla>-NN              # identifica a spec nas dependências; em branch e commit, sem jira
 tipo: feat                  # feat | fix | refactor: tipo da branch e dos commits
 depende_de: []              # ids de outras specs, deste ou de outro grupo: [conta-01]
 estimativa_h: 4             # 1, 2, 4, 6 ou 8
 status: rascunho            # rascunho | aprovada | cancelada: só aprovada vai ao Jira
-jira:                       # chave do card, preenchida pelo /fluxo:jira
+jira:                       # chave do card, do /fluxo:jira; vai na branch, nos commits e no PR
 ---
 
 # Spec NN — <Título que diz o resultado>

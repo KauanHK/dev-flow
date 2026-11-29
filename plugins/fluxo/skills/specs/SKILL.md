@@ -130,8 +130,9 @@ a CR anterior ainda não foi decidida: pergunte se esta entra nela ou espera.
 ### Estado das specs afetadas
 
 Rode `git fetch origin`. Para cada spec que o pedido toca, procure a branch
-(`git branch -a --list '*/<id>-*'`) e o PR dela (`gh pr list --head <branch>
---state all`), como o `/fluxo:implementar`. Branch sem PR cuja ponta já está em
+(`git branch -a --list '*/<referência em minúsculas>-*'`, com a chave do card ou,
+sem ela, o `id`) e o PR dela (`gh pr list --head <branch> --state all`), como o
+`/fluxo:implementar`. Branch sem PR cuja ponta já está em
 `origin/<git.base>` conta como entregue.
 
 | Estado | O que a CR pode fazer |
