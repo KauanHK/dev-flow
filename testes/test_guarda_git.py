@@ -117,19 +117,65 @@ class GuardaGit(unittest.TestCase):
         self.assertPergunta("git push origin --delete main", "apaga")
         self.assertPassa("git push origin --delete feat/conta-01-x")
 
-    def test_worktree_do_lote_usa_a_config_do_checkout_principal(self):
-        # O /fluxo:lote cria as worktrees em .claude/worktrees/<id>; o fluxo.yml
-        # deste repositório não é versionado, então só existe no checkout principal.
-        worktree = os.path.join(self.repo, ".claude", "worktrees", "conta-02")
+    def test_worktree_ao_lado_usa_a_config_do_checkout_principal(self):
+        # O /fluxo:implementar cria as worktrees das specs em paralelo em
+        # ../<repo>-<id>; o fluxo.yml deste repositório não é versionado, então só
+        # existe no checkout principal.
+        worktree = self.repo + "-conta-02"
         sh(self.repo, "git", "worktree", "add", "-q", "-b", "feat/conta-02-y", worktree, "dev")
         self.addCleanup(sh, self.repo, "git", "branch", "-q", "-D", "feat/conta-02-y")
         self.addCleanup(sh, self.repo, "git", "worktree", "remove", "--force", worktree)
         self.assertFalse(os.path.exists(os.path.join(worktree, ".claude", "fluxo.yml")))
         self.assertPassa("git push -u origin feat/conta-02-y", cwd=worktree)
         self.assertPergunta("git push origin dev", "`dev`", cwd=worktree)
-        self.assertPergunta("cd .claude/worktrees/conta-02 && git push origin HEAD:main", "`main`")
-        self.assertPergunta("git -C .claude/worktrees/conta-02 push origin dev", "`dev`")
-        self.assertPassa("cd .claude/worktrees/conta-02 && git push")
+        self.assertPergunta("cd ../repo-conta-02 && git push origin HEAD:main", "`main`")
+        self.assertPergunta("git -C ../repo-conta-02 push origin dev", "`dev`")
+        self.assertPassa("cd ../repo-conta-02 && git push")
+
+    def test_worktree_do_claude_usa_a_config_do_checkout_principal(self):
+        # `claude --worktree` cria a worktree em .claude/worktrees/<nome>.
+        worktree = os.path.join(self.repo, ".claude", "worktrees", "conta-03")
+        sh(self.repo, "git", "worktree", "add", "-q", "-b", "feat/conta-03-z", worktree, "dev")
+        self.addCleanup(sh, self.repo, "git", "branch", "-q", "-D", "feat/conta-03-z")
+        self.addCleanup(sh, self.repo, "git", "worktree", "remove", "--force", worktree)
+        self.assertPergunta("git push origin dev", "`dev`", cwd=worktree)
+        self.assertPassa("cd .claude/worktrees/conta-03 && git push")
+
+    def assertNega(self, comando, trecho="", cwd=None):
+        decisao = rodar_hook(comando, cwd or self.repo)
+        self.assertIsNotNone(decisao, f"devia negar: {comando}")
+        self.assertEqual(decisao["permissionDecision"], "deny")
+        self.assertIn(trecho, decisao["permissionDecisionReason"])
+
+    def test_commit_com_coautoria_e_negado(self):
+        self.assertNega(
+            "git commit -m \"feat: x [PES-1]\n\nCo-Authored-By: Claude <noreply@anthropic.com>\"",
+            "Co-Authored-By",
+        )
+        self.assertNega(
+            "git commit -F - <<'EOF'\nfeat: x [PES-1]\n\nco-authored-by: Fulano <f@x.com>\nEOF",
+            "Co-Authored-By",
+        )
+        self.assertNega("git add . && rtk git commit -m 'x\n\nCo-Authored-By: A <a@b>'")
+
+    def test_pr_com_generated_with_e_negado(self):
+        self.assertNega(
+            "gh pr create --base dev --body \"Corpo\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\"",
+            "Generated with",
+        )
+        self.assertNega("gh pr edit 3 --body-file - <<'EOF'\nx\nGenerated with Claude Code\nEOF")
+
+    def test_commit_sem_coautoria_passa(self):
+        self.assertPassa("git commit -m 'feat: x [PES-1]'")
+        self.assertPassa("gh pr create --base dev --title 'feat: x [PES-1]' --body 'Corpo'")
+        # Tirar a linha de coautoria cita o texto, mas sem nome e e-mail.
+        self.assertPassa(
+            "git rebase dev --exec 'git commit --amend --no-edit -m \"$(git log -1 --format=%B"
+            " | grep -vi \"^co-authored-by:\")\"'"
+        )
+
+    def test_coautoria_fora_do_fluxo_passa(self):
+        self.assertPassa("git commit -m 'x\n\nCo-Authored-By: A <a@b>'", cwd=self.fora)
 
     def test_push_para_protegida_em_lista_inline_pergunta(self):
         self.usar_config(

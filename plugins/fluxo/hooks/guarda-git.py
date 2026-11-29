@@ -9,6 +9,10 @@ Vale só em repositórios com `.claude/fluxo.yml`. Pede confirmação da pessoa
   de `git.protegidas`, cujos itens podem ser padrões `fnmatch` (`release/*`);
 - faz force push (`-f`, `--force*`, `+refspec`) ou `--all`, `--mirror`, `--prune`.
 
+E nega (`permissionDecision: deny`) o `git commit` e o `gh pr create`/`edit` cujo
+texto leva coautoria: uma linha `Co-Authored-By: Nome <e-mail>` ou "Generated with
+Claude Code". No fluxo, nada sai com coautoria.
+
 O resto passa sem saída, e a permissão segue o fluxo normal do Claude Code. É uma
 grade de proteção, não uma barreira de segurança: a análise do comando é de
 melhor esforço e erra para o lado de perguntar.
@@ -29,6 +33,9 @@ PREFIXOS = {"rtk", "proxy", "command", "env", "sudo", "time", "nohup", "exec"}
 OPCOES_GIT_COM_VALOR = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
 OPCOES_PUSH_COM_VALOR = {"--repo", "-o", "--push-option", "--receive-pack", "--exec"}
 PADRAO_PROTEGIDAS = {"main", "master"}
+COAUTORIA = re.compile(
+    r"co-authored-by:[^\n<]*<[^>\n]*@[^>\n]*>|generated with \[?claude code", re.IGNORECASE
+)
 
 
 def git(diretorio, *args):
@@ -229,7 +236,9 @@ def analisar_push(args, diretorio, protegidas):
     return motivos
 
 
-def analisar(comando, cwd):
+def analisar(comando, cwd, negar=None):
+    """Motivos para perguntar. Os motivos para negar vão para a lista `negar`."""
+    negar = [] if negar is None else negar
     motivos = []
     diretorio = cwd
     for palavras in segmentos(comando):
@@ -243,7 +252,10 @@ def analisar(comando, cwd):
         elif programa in ("bash", "sh", "zsh") and "-c" in palavras:
             interno = palavras[palavras.index("-c") + 1 :]
             if interno:
-                motivos += analisar(interno[0], diretorio)
+                motivos += analisar(interno[0], diretorio, negar)
+        elif programa == "gh" and palavras[1:2] == ["pr"] and palavras[2:3] in (["create"], ["edit"]):
+            if COAUTORIA.search(comando) and achar_config(diretorio):
+                negar.append("o corpo do PR leva coautoria (Generated with Claude Code)")
         elif programa == "gh" and (
             palavras[1:3] == ["pr", "merge"]
             or palavras[1:2] == ["api"] and any(p.endswith("/merge") for p in palavras)
@@ -257,7 +269,10 @@ def analisar(comando, cwd):
                 if palavras[i] == "-C" and i + 1 < len(palavras):
                     alvo = os.path.normpath(os.path.join(alvo, os.path.expanduser(palavras[i + 1])))
                 i += 2 if palavras[i] in OPCOES_GIT_COM_VALOR else 1
-            if i < len(palavras) and palavras[i] == "push":
+            if i < len(palavras) and palavras[i] == "commit":
+                if COAUTORIA.search(comando) and achar_config(alvo):
+                    negar.append("a mensagem do commit leva coautoria (Co-Authored-By)")
+            elif i < len(palavras) and palavras[i] == "push":
                 config = achar_config(alvo)
                 if config:
                     motivos += analisar_push(palavras[i + 1 :], alvo, ler_protegidas(config))
@@ -267,22 +282,29 @@ def analisar(comando, cwd):
 def main():
     entrada = json.load(sys.stdin)
     comando = (entrada.get("tool_input") or {}).get("command") or ""
-    if not re.search(r"\b(push|merge)\b", comando):
+    if not re.search(r"\b(push|merge)\b", comando) and not COAUTORIA.search(comando):
         return
     cwd = entrada.get("cwd") or os.getcwd()
+    negar = []
     try:
-        motivos = analisar(comando, cwd)
+        motivos = analisar(comando, cwd, negar)
     except Exception as erro:  # comando que não deu para analisar: pergunte
         motivos = [f"não consegui analisar o comando ({erro})"]
-    if not motivos:
+    if negar:
+        decisao = "deny"
+        razao = "; ".join(dict.fromkeys(negar)) + ". No fluxo, nada sai com coautoria: tire a linha e rode de novo"
+    elif motivos:
+        decisao = "ask"
+        razao = "; ".join(dict.fromkeys(motivos))
+    else:
         return
     print(
         json.dumps(
             {
                 "hookSpecificOutput": {
                     "hookEventName": "PreToolUse",
-                    "permissionDecision": "ask",
-                    "permissionDecisionReason": "fluxo: " + "; ".join(dict.fromkeys(motivos)) + ".",
+                    "permissionDecision": decisao,
+                    "permissionDecisionReason": f"fluxo: {razao}.",
                 }
             },
             ensure_ascii=False,

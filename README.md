@@ -13,7 +13,9 @@ Branch, commits e título do PR levam a chave do card: `feat/pes-123-trocar-senh
 `tipo`, `depende_de`, `estimativa_h`, `status`, `jira`) ficam num frontmatter YAML.
 
 Uma spec nasce com `status: rascunho`. Quem revisa troca para `status: aprovada`, e
-só as aprovadas vão para o Jira e viram código. A que sai do escopo numa change
+só as aprovadas vão para o Jira e viram código; o `/fluxo:implementar` também
+aprova uma spec em rascunho quando você responde as perguntas em aberto dela no
+plano. A que sai do escopo numa change
 request fica `status: cancelada`.
 
 Tudo roda na máquina do dev; para rotinas na cloud, veja "Na cloud".
@@ -39,10 +41,9 @@ instalação feita pelo `/plugin` é uma cópia: depois de editar as skills, sub
 | `/fluxo:iniciar` | Grava `.claude/fluxo.yml` no projeto: base, pasta de specs, verificação, perfil de padrões e Jira |
 | `/fluxo:intake <tema> <transcrição, mensagem ou caminho>` | Transforma a call, a conversa de WhatsApp ou o documento do cliente em `docs/<tema>/requisitos.md`: requisitos numerados com a fonte, regras, fora de escopo, suposições e perguntas em aberto, mais uma mensagem pronta para o cliente. Não estima nem desenha solução |
 | `/fluxo:estimator <tema>` | Grava `docs/<tema>/estimativa.md` para o orçamento: quebra preliminar em entregas do tamanho de uma spec, com horas e confiança, premissas, riscos com a contingência de cada um, calibração pelas horas reais dos grupos entregues e um texto para o cliente. Só horas, nunca dinheiro. Para no gate da aprovação |
-| `/fluxo:specs <tema ou grupo> <demanda ou pedido de mudança>` | Escreve `docs/<tema>/00-VISAO-GERAL.md` e uma spec por PR, com critérios, dependências e horas, a partir do `requisitos.md` e da `estimativa.md` da pasta, se houver. Num grupo que já existe, faz um change request: edita, cria ou cancela specs conforme o estado de cada uma, reestima e calcula o aditivo. Para no gate de revisão |
+| `/fluxo:specs <tema ou grupo> <demanda ou pedido de mudança>` | Escreve `docs/<tema>/00-VISAO-GERAL.md` e uma spec por PR, com critérios, dependências, os arquivos que toca e horas, e confere o grupo com o `specs.mjs --check` (frontmatter, `depende_de` e ondas), a partir do `requisitos.md` e da `estimativa.md` da pasta, se houver. Num grupo que já existe, faz um change request: edita, cria ou cancela specs conforme o estado de cada uma, reestima e calcula o aditivo. Para no gate de revisão |
 | `/fluxo:jira <pasta do grupo> [--sprint [<sprint>]] [--confirmado]` | Espelha o grupo no Jira: épico, cards, links "bloqueia" e estimativa. Grava as chaves nas specs. Com `--confirmado`, segue sem perguntar e publica as chaves num PR (para rotinas na cloud) |
-| `/fluxo:implementar <spec, grupo ou chave>` | Divide em etapas, implementa, revisa e corrige com subagentes, e entrega em branches locais ou em PRs, empilhados ou não, com o card atualizado e no máximo `git.limite_prs` PRs de spec abertos |
-| `/fluxo:lote <pasta do grupo ou chave do épico>` | Implementa o grupo em ondas pelo `depende_de`, com as specs de cada onda em paralelo, uma worktree por spec, e entrega como o `implementar`, dentro do limite de PRs abertos |
+| `/fluxo:implementar <spec, grupo ou chave>` | Confere o grupo com o `specs.mjs`, mostra um plano curto e espera a aprovação. Depois roda as ondas: as specs da mesma onda que não tocam os mesmos arquivos vão em paralelo, cada uma numa worktree em `../<repo>-<id>`. Divide cada spec em etapas, implementa, revisa e corrige com subagentes, e entrega em branches locais ou em PRs, empilhados ou não, com o card atualizado e no máximo `git.limite_prs` PRs de spec abertos |
 | `/fluxo:revisar [PR, branch ou spec] [--base <branch>] [--comentar]` | Confere a implementação contra a spec e os padrões das camadas do diff num agente que só lê, e devolve um relatório com veredito. Com `--comentar`, publica o relatório no PR |
 | `/fluxo:entregar [vX.Y.Z]` | Depois dos merges: redireciona para a base os PRs filhos cujo pai teve merge, escreve a entrada do changelog num PR para a base, abre o PR de release para a produção, conclui os cards que chegaram à produção e fecha o épico do grupo entregue. Cada rodada para no próximo merge |
 | `/fluxo:reporter [<pasta do grupo ou épico>] [--de AAAA-MM-DD --ate AAAA-MM-DD]` | Compara as horas lançadas no Jira com as estimadas nas specs. Por grupo: o desvio por spec e por tipo e o real contra o orçamento; com o grupo entregue, grava o fechamento em `horas.md`, que calibra o `estimator`. Por período: as horas do cliente, para o faturamento. Só lê o Jira |
@@ -59,13 +60,14 @@ O caminho típico de uma demanda:
    quebra, e você revisa.
 4. As specs entram na base por um PR `docs(<sigla>): specs de …`.
 5. `/fluxo:jira` cria o épico e os cards.
-6. `/fluxo:implementar` recebe uma spec ou o grupo inteiro e faz uma spec de cada
-   vez. Ele pergunta a base, se não souber, e a forma de entrega: branches locais ou
-   PRs e, nos PRs, se quer empilhados. Sem empilhar, a spec cuja dependência tem PR
-   aberto fica aguardando o merge. Com PRs, ele não passa de `git.limite_prs` PRs
-   de spec abertos: as que passam aguardam vaga. Para um grupo com specs
-   independentes, o `/fluxo:lote` faz o mesmo em paralelo, por ondas, com uma
-   worktree por spec.
+6. `/fluxo:implementar` recebe uma spec ou o grupo inteiro e mostra um plano curto:
+   as specs por onda, com branch, base e revisor, e a pergunta da entrega
+   (branches locais, PRs empilhados ou independentes). Spec em rascunho aparece
+   com as perguntas em aberto, que você pode responder ali para aprová-la. Com a
+   sua resposta, ele roda até o fim: specs da mesma onda que não tocam os mesmos
+   arquivos em paralelo, cada uma numa worktree. Sem empilhar, a spec cuja
+   dependência tem PR aberto fica aguardando o merge. Com PRs, ele não passa de
+   `git.limite_prs` PRs de spec abertos: as que passam aguardam vaga.
 7. Você revisa e faz o merge de cada PR. O merge nunca é do agente.
 8. `/fluxo:entregar` depois dos merges. Ele redireciona para a base os PRs filhos
    cujo pai teve merge e escreve a entrada do changelog num PR para a base. Depois
@@ -96,31 +98,37 @@ claude plugin install fluxo@kauan-plugins --scope user
 ```
 
 O resultado do setup fica em cache por alguns dias, então uma versão nova do
-plugin pode demorar a chegar. `implementar`, `lote`, `jira` e `entregar` só rodam
+plugin pode demorar a chegar. `implementar`, `jira` e `entregar` só rodam
 por comando: o prompt da rotina começa com o comando, e um prompt roda um comando só.
-Passe nos argumentos o que a skill perguntaria; no `/fluxo:jira`, use
+Passe nos argumentos o que a skill perguntaria (no `/fluxo:implementar`, a entrega
+e a aprovação do plano); no `/fluxo:jira`, use
 `--confirmado`. O `/fluxo:entregar` ainda pede confirmação e não roda sem ninguém
 para responder.
 
 ## Subagentes do `implementar`
 
 A sessão principal orquestra e não escreve o código. Cada spec é dividida em etapas,
-e cada etapa vai para um subagente, um de cada vez. Depois vem a verificação e o
-ciclo revisar → corrigir, com no máximo 2 correções por spec: se ainda sobrar
-`bloqueia`, ele para e chama você.
+e cada etapa vai para um subagente, um de cada vez; a última roda o roteiro de
+verificação. Depois vem o ciclo revisar → corrigir, com no máximo 2 correções por
+spec: a segunda revisão olha só os commits da correção e os achados anteriores, e
+se ainda sobrar `bloqueia`, ele para e chama você. O orquestrador confia no relato
+dos subagentes: não confere o trabalho deles nem roda a verificação de novo.
 
 | Papel | Agente | Padrão |
 |---|---|---|
 | Implementar | `fluxo:implementador` | sonnet, esforço high |
-| Revisar | `fluxo:revisor` | sonnet, esforço high |
+| Revisar | `fluxo:revisor` | pela complexidade da spec: sonnet low ou medium, opus low, sonnet high, opus medium |
 | Corrigir | `fluxo:corretor` | sonnet, esforço medium |
 
-Para mudar num projeto, use a seção `agentes` do `.claude/fluxo.yml`.
+Para mudar num projeto, use a seção `agentes` do `.claude/fluxo.yml`. Opus nunca
+roda com esforço high ou acima sem você pedir.
 
-No `/fluxo:lote`, as specs de uma onda rodam ao mesmo tempo, cada uma na sua
-worktree em `.claude/worktrees/<id>`. Dentro de uma spec, as etapas seguem uma de
-cada vez, e a verificação roda uma worktree de cada vez, porque porta, banco e
-containers podem ser compartilhados.
+As ondas vêm do `specs.mjs --check`, pelo `depende_de` e pelo `toca` das specs. As
+specs de uma onda rodam ao mesmo tempo, cada uma numa worktree em `../<repo>-<id>`;
+as outras rodam no checkout principal. Na dúvida, ou se os testes não rodam em
+paralelo (banco compartilhado, porta fixa), vão em sequência. A worktree sai assim
+que a spec é entregue; se a execução para no meio, o que estava em andamento vira
+um commit `wip:` antes de ela sair.
 
 ## Padrões de código por camada
 
@@ -167,7 +175,10 @@ sozinhas fora do fluxo. Formato e como acrescentar um perfil:
 - Spec que não bate com o código volta para a spec, em vez de virar improviso no PR.
 - A regra do projeto vale mais que o padrão do plugin. Código que segue outro jeito
   sem regra escrita vira sugestão de regra, não correção.
-- Os subagentes só commitam na branch em que estão (no `lote`, na worktree dela).
+- Nenhum commit nem PR leva `Co-Authored-By`, outra linha de atribuição ou
+  "Generated with Claude Code". O hook nega o que levar.
+- Os subagentes só commitam na branch em que estão (numa spec em paralelo, na
+  worktree dela).
   Trocar de branch, push, PR e Jira ficam com a sessão principal.
 - Hora no Jira só você lança. O `/fluxo:reporter` lê o worklog e nunca lança,
   edita ou apaga horas, nem muda estimativa ou status.
@@ -184,17 +195,22 @@ comando:
   aceita padrões como `release/*`), inclusive apagando a branch;
 - faz force push, ou usa `--all`, `--mirror` ou `--prune`.
 
-Numa worktree, inclusive as do `/fluxo:lote`, vale o `.claude/fluxo.yml` do
+E nega o `git commit` e o `gh pr create`/`edit` com coautoria (`Co-Authored-By:
+Nome <e-mail>` ou "Generated with Claude Code").
+
+Numa worktree, inclusive as do `/fluxo:implementar`, vale o `.claude/fluxo.yml` do
 checkout principal se a worktree não tiver o seu. Fora de um repositório do fluxo,
 ele não faz nada. A análise do comando é de melhor
-esforço e, na dúvida, pergunta. Os testes ficam em `testes/`:
+esforço e, na dúvida, pergunta. Os testes ficam em `testes/`, com os do
+`specs.mjs`:
 
 ```
 python3 -m unittest discover testes
+node --test testes/
 ```
 
 ## Próximos passos
 
-- Testar num projeto real o `entregar`, o `lote` e o ciclo `intake` → `estimator`
+- Testar num projeto real o `entregar`, o paralelismo do `implementar` e o ciclo `intake` → `estimator`
   → `specs` → `reporter`.
 - Execução na cloud e o Hermes como canal com o cliente.

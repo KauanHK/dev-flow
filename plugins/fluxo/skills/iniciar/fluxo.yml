@@ -39,8 +39,10 @@ changelog: CHANGELOG.md        # vazio se o projeto não versiona por changelog
 padroes: fastapi-react
 
 # Opcional: troca o modelo e o esforço dos subagentes do /fluxo:implementar. Sem
-# esta seção valem os padrões abaixo; descomente só o que quiser mudar.
+# esta seção valem os padrões abaixo; descomente só o que quiser mudar. Sem
+# `revisar`, o revisor é escolhido pela complexidade de cada spec, de sonnet low a
+# opus medium; com ele, vale o mesmo para todas.
 # agentes:
 #   implementar: { modelo: sonnet, esforco: high }
-#   revisar: { modelo: sonnet, esforco: high }
+#   revisar: { modelo: opus, esforco: low }
 #   corrigir: { modelo: sonnet, esforco: medium }
