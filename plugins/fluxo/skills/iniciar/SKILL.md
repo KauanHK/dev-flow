@@ -87,6 +87,12 @@ lista de ferramentas, ache o nome exato com `discover`; nunca invente um.
 
 ## 3. Gravar
 
-Escreva `.claude/fluxo.yml` com os valores descobertos, mantendo os comentários do
-modelo. Mostre o arquivo final. Lembre que ele vai para o git: é configuração do
+Escreva `.claude/fluxo.yml` com os valores descobertos, na ordem do modelo, mas sem
+os comentários dele: as skills já dizem o que cada chave faz. Mantenha só a linha de
+cabeçalho (`# Configuração do plugin fluxo. O modelo do plugin explica cada chave.`) e
+uma nota curta no fim da linha onde o valor muda o comportamento de um jeito que o nome
+não diz: `quadro` e `status.em_revisao` vazios, `limite_prs` vazio (sem limite) e
+`padroes` (regra em `.claude/rules/<camada>.md` complementa a camada do perfil). A
+seção `agentes` só entra se o usuário pedir outro modelo ou esforço. Mostre o arquivo
+final. Lembre que ele vai para o git: é configuração do
 projeto e não tem segredo.
