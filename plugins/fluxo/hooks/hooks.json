@@ -1,5 +1,5 @@
 {
-  "description": "Pede confirmação antes de merge de PR, push na base ou na produção e force push, em repositórios com .claude/fluxo.yml.",
+  "description": "Pede confirmação antes de merge de PR na base, na produção ou numa branch protegida, push nelas e force push, em repositórios com .claude/fluxo.yml.",
   "hooks": {
     "PreToolUse": [
       {
@@ -8,7 +8,7 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/guarda-git.py\"",
-            "timeout": 15
+            "timeout": 30
           }
         ]
       }

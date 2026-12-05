@@ -3,11 +3,17 @@
 Vale só em repositórios com `.claude/fluxo.yml`. Pede confirmação da pessoa
 (`permissionDecision: ask`) quando um comando Bash:
 
-- faz `gh pr merge`: o merge é de quem revisa;
-- faz `git push` para uma branch protegida, inclusive apagando a branch: a
-  `git.base`, a `git.producao` (`main` e `master` se as duas estão vazias) e as
-  de `git.protegidas`, cujos itens podem ser padrões `fnmatch` (`release/*`);
+- faz `gh pr merge` de um PR cuja base é uma branch protegida, cuja base não deu
+  para descobrir (pelo `gh pr view`) ou com `--admin`; o merge pela API
+  (`gh api …/merge`) sempre pergunta. O merge numa branch que não é protegida
+  (a de integração de um grupo, onde o `/fluxo:implementar` faz o merge das
+  specs) passa;
+- faz `git push` para uma branch protegida, inclusive apagando a branch;
 - faz force push (`-f`, `--force*`, `+refspec`) ou `--all`, `--mirror`, `--prune`.
+
+As branches protegidas são a `git.base`, a `git.producao` (`main` e `master` se as
+duas estão vazias) e as de `git.protegidas`, cujos itens podem ser padrões
+`fnmatch` (`release/*`).
 
 E nega (`permissionDecision: deny`) o `git commit` e o `gh pr create`/`edit` cujo
 texto leva coautoria: uma linha `Co-Authored-By: Nome <e-mail>` ou "Generated with
@@ -32,6 +38,10 @@ SO_OPERADOR = re.compile(r"^\d*(&>|>>?|<<?<?)$")
 PREFIXOS = {"rtk", "proxy", "command", "env", "sudo", "time", "nohup", "exec"}
 OPCOES_GIT_COM_VALOR = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
 OPCOES_PUSH_COM_VALOR = {"--repo", "-o", "--push-option", "--receive-pack", "--exec"}
+OPCOES_MERGE_COM_VALOR = {
+    "-t", "--subject", "-b", "--body", "-F", "--body-file", "-A", "--author-email",
+    "--match-head-commit",
+}
 PADRAO_PROTEGIDAS = {"main", "master"}
 COAUTORIA = re.compile(
     r"co-authored-by:[^\n<]*<[^>\n]*@[^>\n]*>|generated with \[?claude code", re.IGNORECASE
@@ -236,6 +246,51 @@ def analisar_push(args, diretorio, protegidas):
     return motivos
 
 
+def base_do_pr(seletor, repo, diretorio):
+    """Base do PR pelo `gh pr view`, ou "" se não deu para descobrir."""
+    try:
+        resultado = subprocess.run(
+            ["gh", "pr", "view", *seletor, *repo, "--json", "baseRefName", "-q", ".baseRefName"],
+            cwd=diretorio,
+            capture_output=True,
+            text=True,
+            timeout=10,  # abaixo do timeout do hook (hooks.json), para perguntar
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return resultado.stdout.strip() if resultado.returncode == 0 else ""
+
+
+def analisar_merge(args, diretorio, protegidas):
+    """Motivos para pedir confirmação de um `gh pr merge`, ou lista vazia."""
+    seletor = []  # número, URL ou branch do PR; vazio é o PR da branch atual
+    repo = []
+    motivos = []
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg in ("-R", "--repo") and i + 1 < len(args):
+            repo = ["--repo", args[i + 1]]
+            i += 2
+            continue
+        if arg.startswith("--repo="):
+            repo = ["--repo", arg.split("=", 1)[1]]
+        elif arg in OPCOES_MERGE_COM_VALOR:
+            i += 2
+            continue
+        elif arg == "--admin":
+            motivos.append("merge com `--admin`, que passa por cima das regras da branch")
+        elif not arg.startswith("-"):
+            seletor = [arg]
+        i += 1
+    base = base_do_pr(seletor, repo, diretorio)
+    if not base:
+        motivos.append("merge de PR cuja base não consegui descobrir")
+    elif protegida(base, protegidas):
+        motivos.append(f"merge de PR na branch protegida `{base}`, que é decisão de quem revisa")
+    return motivos
+
+
 def analisar(comando, cwd, negar=None):
     """Motivos para perguntar. Os motivos para negar vão para a lista `negar`."""
     negar = [] if negar is None else negar
@@ -256,12 +311,15 @@ def analisar(comando, cwd, negar=None):
         elif programa == "gh" and palavras[1:2] == ["pr"] and palavras[2:3] in (["create"], ["edit"]):
             if COAUTORIA.search(comando) and achar_config(diretorio):
                 negar.append("o corpo do PR leva coautoria (Generated with Claude Code)")
-        elif programa == "gh" and (
-            palavras[1:3] == ["pr", "merge"]
-            or palavras[1:2] == ["api"] and any(p.endswith("/merge") for p in palavras)
+        elif programa == "gh" and palavras[1:3] == ["pr", "merge"]:
+            config = achar_config(diretorio)
+            if config:
+                motivos += analisar_merge(palavras[3:], diretorio, ler_protegidas(config))
+        elif programa == "gh" and palavras[1:2] == ["api"] and any(
+            p.endswith("/merge") for p in palavras
         ):
             if achar_config(diretorio):
-                motivos.append("merge de PR, que é decisão de quem revisa")
+                motivos.append("merge de PR pela API, que é decisão de quem revisa")
         elif programa == "git":
             alvo = diretorio
             i = 1
