@@ -43,7 +43,7 @@ instalação feita pelo `/plugin` é uma cópia: depois de editar as skills, sub
 | `/fluxo:estimator <tema>` | Grava `docs/<tema>/estimativa.md` para o orçamento: quebra preliminar em entregas do tamanho de uma spec, com horas e confiança, o planejamento do grupo (o real até agora mais uma porcentagem da quebra), premissas, riscos com a contingência de cada um, calibração pelas horas reais dos grupos entregues e um texto para o cliente. Só horas, nunca dinheiro. Para no gate da aprovação |
 | `/fluxo:specs <tema ou grupo> <demanda ou pedido de mudança>` | Explora o código com subagentes `haiku` em paralelo, propõe a quebra e espera a sua aprovação; então escreve `docs/<tema>/00-VISAO-GERAL.md` e uma spec por PR, com desenho, pontos de partida (`caminho:linha`), critérios em checklist, dependências, os arquivos que toca e horas, e confere o grupo com o `specs.mjs --check --estrito` (frontmatter, corpo no modelo, `depende_de` e ondas), a partir do `requisitos.md` e da `estimativa.md` da pasta, se houver. Num grupo que já existe, faz um change request: edita, cria ou cancela specs conforme o estado de cada uma, reestima e calcula o aditivo. Para no gate de revisão |
 | `/fluxo:jira <pasta do grupo> [--sprint [<sprint>]] [--confirmado]` | Espelha o grupo no Jira: épico, cards, links "bloqueia" e estimativa. Grava as chaves nas specs. Com `--confirmado`, segue sem perguntar e publica as chaves num PR (para rotinas na cloud) |
-| `/fluxo:implementar <spec, grupo ou chave>` | Confere o grupo com o `specs.mjs`, mostra um plano curto e espera a aprovação. Depois roda as ondas: as specs da mesma onda que não tocam os mesmos arquivos vão em paralelo, cada uma numa worktree em `../<repo>-<id>`. Divide cada spec em etapas, implementa, revisa e corrige com subagentes, e entrega em branches locais ou em PRs, empilhados ou não, com o card atualizado e no máximo `git.limite_prs` PRs de spec abertos |
+| `/fluxo:implementar <spec, grupo ou chave> [--merge <branch>]` | Confere o grupo com o `specs.mjs`, mostra um plano curto e espera a aprovação. Depois roda as ondas: as specs da mesma onda que não tocam os mesmos arquivos vão em paralelo, cada uma numa worktree em `../<repo>-<id>`. Divide cada spec em etapas, implementa, revisa e corrige com subagentes, e entrega em branches locais ou em PRs, empilhados ou não, com o card atualizado e no máximo `git.limite_prs` PRs de spec abertos. Se você autorizar na linha "Merge?" do plano (ou com `--merge`), espera os checks de cada PR, corrige o CI que falhar e faz o merge no alvo: a branch de integração do grupo, cujo PR para a base fica para você, ou a base |
 | `/fluxo:revisar [PR, branch ou spec] [--base <branch>] [--comentar]` | Confere a implementação contra a spec e os padrões das camadas do diff num agente que só lê, e devolve um relatório com veredito. Com `--comentar`, publica o relatório no PR |
 | `/fluxo:entregar [vX.Y.Z]` | Depois dos merges: redireciona para a base os PRs filhos cujo pai teve merge, escreve a entrada do changelog num PR para a base, abre o PR de release para a produção, conclui os cards que chegaram à produção e fecha o épico do grupo entregue. Cada rodada para no próximo merge |
 | `/fluxo:apontar-horas [AAAA-MM-DD]` | No fim do dia: mede pelos transcripts do Claude Code o tempo em que você interagiu, em todos os projetos, e propõe os worklogs por card (implementação) e por épico (planejamento e gestão do grupo). Você ajusta, acrescenta o que fez fora do Claude e confirma; só então ele lança. Grupo sem épico fica pendente até o `/fluxo:jira` criá-lo |
@@ -63,14 +63,22 @@ O caminho típico de uma demanda:
 4. As specs entram na base por um PR `docs(<sigla>): specs de …`.
 5. `/fluxo:jira` cria o épico e os cards.
 6. `/fluxo:implementar` recebe uma spec ou o grupo inteiro e mostra um plano curto:
-   as specs por onda, com branch, base e revisor, e a pergunta da entrega
-   (branches locais, PRs empilhados ou independentes). Spec em rascunho aparece
-   com as perguntas em aberto, que você pode responder ali para aprová-la. Com a
-   sua resposta, ele roda até o fim: specs da mesma onda que não tocam os mesmos
-   arquivos em paralelo, cada uma numa worktree. Sem empilhar, a spec cuja
+   as specs por onda, com branch, base e revisor, a pergunta do merge e a da
+   entrega (branches locais, PRs empilhados ou independentes). Spec em rascunho
+   aparece com as perguntas em aberto, que você pode responder ali para aprová-la.
+   Com a sua resposta, ele roda até o fim: specs da mesma onda que não tocam os
+   mesmos arquivos em paralelo, cada uma numa worktree. Sem empilhar, a spec cuja
    dependência tem PR aberto fica aguardando o merge. Com PRs, ele não passa de
    `git.limite_prs` PRs de spec abertos: as que passam aguardam vaga.
-7. Você revisa e faz o merge de cada PR. O merge nunca é do agente.
+7. O merge de cada PR é seu, a não ser que você o autorize na linha "Merge?" do
+   plano. O alvo recomendado é a branch de integração do grupo
+   (`feat/<épico>-<tema>`, que nasce da base) num grupo, e a base numa spec só.
+   Com o merge autorizado, cada spec vai num PR para o alvo; ele espera os checks
+   (até 15 min), corrige o CI que falhar (até 2 vezes) e faz o merge commit,
+   apagando a branch. Sem nenhum check no PR, não há merge. As specs seguintes
+   nascem do alvo atualizado, sem pilha. Com o grupo completo na integração, ele
+   abre o PR dela para a base, e esse merge é seu. Se você escolher a produção,
+   ele pergunta de novo, citando os workflows de deploy que o push nela dispara.
 8. `/fluxo:entregar` depois dos merges. Ele redireciona para a base os PRs filhos
    cujo pai teve merge e escreve a entrada do changelog num PR para a base. Depois
    do merge dela, abre o PR de release; depois do merge do release, conclui os
@@ -105,8 +113,9 @@ claude plugin install fluxo@kauan-plugins --scope user
 O resultado do setup fica em cache por alguns dias, então uma versão nova do
 plugin pode demorar a chegar. `implementar`, `jira` e `entregar` só rodam
 por comando: o prompt da rotina começa com o comando, e um prompt roda um comando só.
-Passe nos argumentos o que a skill perguntaria (no `/fluxo:implementar`, a entrega
-e a aprovação do plano); no `/fluxo:jira`, use
+Passe nos argumentos o que a skill perguntaria (no `/fluxo:implementar`, a entrega,
+a aprovação do plano e, para o merge automático, `--merge <branch>`, que nunca vale
+para a produção); no `/fluxo:jira`, use
 `--confirmado`. O `/fluxo:entregar` ainda pede confirmação e não roda sem ninguém
 para responder.
 
@@ -116,8 +125,10 @@ A sessão principal orquestra e não escreve o código. Cada spec é dividida em
 e cada etapa vai para um subagente, um de cada vez; a última roda o roteiro de
 verificação. Depois vem o ciclo revisar → corrigir, com no máximo 2 correções por
 spec: a segunda revisão olha só os commits da correção e os achados anteriores, e
-se ainda sobrar `bloqueia`, ele para e chama você. O orquestrador confia no relato
-dos subagentes: não confere o trabalho deles nem roda a verificação de novo.
+se ainda sobrar `bloqueia`, ele para e chama você. Com merge, o corretor também
+corrige o CI que falhar no PR (até 2 vezes, à parte) e o conflito com o alvo. O
+orquestrador confia no relato dos subagentes: não confere o trabalho deles nem roda
+a verificação de novo.
 
 | Papel | Agente | Padrão |
 |---|---|---|
@@ -173,8 +184,13 @@ sozinhas fora do fluxo. Formato e como acrescentar um perfil:
 - Escrita no Jira só depois de confirmação. Numa rotina sem ninguém para
   responder, o `--confirmado` do `/fluxo:jira` é essa confirmação; nesse modo
   toda pergunta vira parada.
-- Nenhum push na base, na produção nem nas `git.protegidas`, nenhum merge e nenhum
-  force push sem perguntar. Um hook garante isso (veja abaixo).
+- Nenhum push na base, na produção nem nas `git.protegidas` e nenhum force push sem
+  perguntar. Um hook garante isso (veja abaixo).
+- Merge só de PR de spec, só com a sua autorização no plano do
+  `/fluxo:implementar`, no alvo que você escolheu, e com todos os checks do PR
+  verdes. Na produção, só depois de uma segunda confirmação. O PR da branch de
+  integração para a base, o changelog e o release são sempre seus. O hook pergunta
+  antes de cada merge na base, na produção ou numa protegida.
 - No máximo `git.limite_prs` PRs de spec abertos ao mesmo tempo. Passar do limite
   só a pedido do usuário, numa execução.
 - Spec que não bate com o código volta para a spec, em vez de virar improviso no PR.
@@ -217,10 +233,17 @@ estimativa.
 com `.claude/fluxo.yml`, ele pede a sua confirmação, mesmo no modo auto, quando o
 comando:
 
-- faz merge de PR (`gh pr merge`);
-- faz push para `git.base`, `git.producao` ou uma das `git.protegidas` (que
-  aceita padrões como `release/*`), inclusive apagando a branch;
+- faz merge de PR (`gh pr merge`) na `git.base`, na `git.producao` ou numa das
+  `git.protegidas` (que aceita padrões como `release/*`), com `--admin` ou num PR
+  cuja base ele não conseguiu descobrir (pelo `gh pr view`); o merge pela API
+  (`gh api …/merge`) sempre pergunta;
+- faz push para essas branches, inclusive apagando a branch;
 - faz force push, ou usa `--all`, `--mirror` ou `--prune`.
+
+O merge numa branch que não é protegida (a de integração de um grupo) passa pelo
+hook sem pergunta e segue a permissão normal do Claude Code: no modo auto, o
+classificador decide; fora dele, há o prompt, a menos que `Bash(gh pr merge:*)`
+esteja liberado no settings.
 
 E nega o `git commit` e o `gh pr create`/`edit` com coautoria (`Co-Authored-By:
 Nome <e-mail>` ou "Generated with Claude Code").

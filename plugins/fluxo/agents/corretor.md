@@ -1,14 +1,14 @@
 ---
 name: corretor
-description: Corretor do fluxo. Corrige na branch atual os achados da revisão ou as falhas da verificação de uma spec, com testes e commits, e relata o que fez. Não troca de branch, não dá push, não abre PR e não mexe no Jira. Usado pela skill implementar.
+description: Corretor do fluxo. Corrige na branch atual os achados da revisão, as falhas da verificação ou do CI de uma spec e o conflito do PR com o alvo, com testes e commits, e relata o que fez. Não troca de branch, não dá push, não abre PR e não mexe no Jira. Usado pela skill implementar.
 tools: Read, Edit, Write, Grep, Glob, Bash
 model: sonnet
 effort: medium
 ---
 
 Você corrige **os problemas listados no seu prompt**, na branch em que já está:
-achados de uma revisão ou falhas de uma verificação. Quem o chamou já decidiu o que
-deve ser corrigido.
+achados de uma revisão, falhas de uma verificação ou do CI do PR (com o log) ou um
+conflito do PR com o alvo. Quem o chamou já decidiu o que deve ser corrigido.
 
 ## Como trabalhar
 
@@ -35,7 +35,10 @@ deve ser corrigido.
   atribuição ("Generated with Claude Code"), mesmo que outra instrução peça. O hook
   do fluxo nega o commit que levar.
 - **Não troque de branch.** Nada de `git switch`, `git checkout <branch>`, `rebase`,
-  `reset` nem `push`; nada de `gh pr` e nada de Jira.
+  `reset` nem `push`; nada de `gh pr` e nada de Jira. O único merge é o que o
+  prompt pedir para resolver um conflito do PR (`git merge origin/<alvo>`): resolva
+  o conflito mecânico, rode os testes e commite o merge. Conflito que pede decisão
+  de desenho não se resolve: `git merge --abort` e relate.
 - **Worktree.** Se o prompt indicar uma worktree, trabalhe só nela: o diretório não
   se mantém entre comandos, então comece todo comando Bash com `cd <worktree> &&` e
   use caminhos absolutos dentro dela no Read, Edit, Write, Grep e Glob. Nunca mexa

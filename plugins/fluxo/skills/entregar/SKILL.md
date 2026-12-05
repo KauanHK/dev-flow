@@ -117,6 +117,14 @@ filho à base. Liste esses PRs no plano, menos os já recuperados: os citados co
 `#N` no corpo de um PR com merge na `git.base` ou na `git.producao`, que trouxe o
 conteúdo depois.
 
+**Branch de integração.** O `/fluxo:implementar` pode fazer o merge das specs de
+um grupo numa branch de integração, `<tipo>/<épico em minúsculas>-<tema>` (o
+`jira:` de um `00-VISAO-GERAL.md` e a pasta dele) ou, sem épico, `<tipo>/<tema>`,
+e abre o PR dela para a `git.base` só com o grupo completo. Sem esse PR, os PRs
+com merge nela estão em trânsito, não perdidos: liste a branch no relatório com
+as specs do grupo que ainda não entraram nela. Com o PR dela aberto ou com merge,
+ela é um pai como os outros.
+
 Quando mais de um PR com merge da cadeia está na história do filho, o commit que
 conta para o `rebase --onto` é o `headRefOid` do mais recente deles, o pai direto.
 
@@ -130,7 +138,7 @@ Só com a seção `jira`.
 - Um card vai para concluído quando o PR dele chegou a `origin/<git.producao>`.
   Spec entregue em branch local, sem PR: quando a ponta da branch chegou. PR com
   conteúdo perdido (2.1) não chegou; o recuperado chegou quando o PR que o cita
-  chegou.
+  chegou. PR com merge numa branch de integração chegou quando o PR dela chegou.
 - O status de destino é `jira.status.concluido`. Sem a chave, é o status da
   categoria "Concluído" (done) entre as transições do card
   (`listJiraIssueTransitions`); com mais de um, pergunte no plano e sugira gravar a
@@ -161,7 +169,8 @@ entra na produção e não há release.
 - `git rev-list origin/<git.producao>..origin/<git.base>` vazio: nada a subir.
 - O que sobe: os PRs com merge na `git.base` cujo `mergeCommit` está nesse
   intervalo, agrupados pelo grupo de specs (o épico) e, por último, os sem spec.
-  Commit do intervalo que não é de nenhum PR é listado à parte.
+  O PR de uma branch de integração entra no grupo dele com os PRs de spec que
+  trouxe. Commit do intervalo que não é de nenhum PR é listado à parte.
 - PR de release aberto: `gh pr list --head <git.base> --base <git.producao> --state
   open`. Se houver, o passo 7 só atualiza o corpo.
 - O `entregar` só abre release da `git.base` para a `git.producao`. Uma protegida
@@ -343,5 +352,7 @@ Volte para a branch em que o usuário estava e diga:
 - o próximo merge que destrava algo e que, depois dele, basta rodar
   `/fluxo:entregar` de novo;
 - os filhos órfãos, a versão planejada incompleta e os commits sem PR, se houver;
+- as branches de integração sem PR, com as specs que faltam para o
+  `/fluxo:implementar` abrir o PR delas (2.1);
 - a branch de longa duração que a config não declara (2.1) e as protegidas com o
   que subir (2.3), que o `entregar` não promove.

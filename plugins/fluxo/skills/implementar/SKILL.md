@@ -1,7 +1,7 @@
 ---
 name: implementar
-description: Implementa uma spec ou um grupo de specs na máquina do dev — confere o grupo com o specs.mjs, roda em paralelo, cada uma na sua worktree, as specs da mesma onda que não tocam os mesmos arquivos, divide cada spec em etapas, implementa, revisa e corrige com subagentes, e entrega em branches locais ou em PRs, empilhados ou não, com o card do Jira atualizado.
-argument-hint: <caminho da spec ou do grupo | chave do Jira>
+description: Implementa uma spec ou um grupo de specs na máquina do dev — confere o grupo com o specs.mjs, roda em paralelo, cada uma na sua worktree, as specs da mesma onda que não tocam os mesmos arquivos, divide cada spec em etapas, implementa, revisa e corrige com subagentes, e entrega em branches locais ou em PRs, empilhados ou não, com o card do Jira atualizado. Com a autorização do usuário no plano, espera os checks de cada PR e faz o merge no alvo escolhido, a branch de integração do grupo ou a base.
+argument-hint: <caminho da spec ou do grupo | chave do Jira> [--merge <branch>]
 disable-model-invocation: true
 ---
 
@@ -18,10 +18,13 @@ dos subagentes e `git diff --stat`, não os arquivos inteiros.
 fizeram e testaram, e o que o revisor achou, é a base das suas decisões. Não
 confira o trabalho deles com git nem rode de novo a verificação que eles rodaram.
 
-Merge é sempre de uma pessoa: nunca faça merge, nunca dê push em `git.base`, em
+**Merge só com autorização.** Você só faz merge de PR de spec, só no alvo que o
+usuário escolheu na linha "Merge?" do plano (passo 5) e só com os checks do PR
+verdes (passo 13). Sem essa resposta, o merge é de uma pessoa, e o do PR da branch
+de integração para a base é sempre dela. Nunca dê push em `git.base`, em
 `git.producao` nem nas `git.protegidas`, e nunca dê force push numa branch que já
 tem PR sem perguntar. A `git.producao` e as `git.protegidas` nunca são base de uma
-spec, a não ser a que for também a `git.base`.
+spec, a não ser a que for também a `git.base` ou o alvo de um merge autorizado.
 
 **Sem coautoria.** Nenhum commit leva `Co-Authored-By` nem outra linha de
 atribuição, e nenhum PR leva "Generated with Claude Code". Isso vale para você e
@@ -100,7 +103,23 @@ A base de uma spec depende do estado das dependências e da entrega:
 | sem branch nem PR, e fora desta execução | pare | pare | pare |
 
 Sem dependência aberta, a base é `git.base`. Com **duas** dependências abertas em
-branches diferentes, pergunte no plano: uma branch nasce de uma base só.
+branches diferentes, pergunte no plano: uma branch nasce de uma base só. O merge
+de uma dependência só conta como feito para uma base se o `mergeCommit` está nela
+(`git merge-base --is-ancestor <mergeCommit> origin/<base>`); o merge numa branch
+de integração que ainda não chegou à base vale como PR aberto dessa branch.
+
+**Com merge** (passo 5), não há pilha: a base de toda spec é o alvo do merge, e
+uma dependência só libera a spec depois do merge dela no alvo. Uma onda começa
+quando os PRs da anterior tiveram merge ou pararam, e as specs dela nascem do alvo
+atualizado.
+
+| Situação da dependência | Com merge |
+|---|---|
+| merge no alvo, ou numa branch que já chegou a ele | ok; segue |
+| PR desta execução | a spec espera o merge dele e nasce do alvo atualizado |
+| PR aberto fora desta execução, ou merge que não chegou ao alvo | a spec fica aguardando |
+| só branch, sem PR | se está nesta execução, como PR desta execução; senão, pare |
+| sem branch nem PR, e fora desta execução | pare |
 
 **Spec aguardando:** ela e as que dependem dela não são feitas nesta execução.
 Siga com as outras e liste as aguardando no relatório, dizendo qual merge cada uma
@@ -115,8 +134,9 @@ avulsos não contam, nem o de spec `cancelada`, que espera o usuário fechá-lo:
 cite-o no plano. As vagas são o limite menos essa conta, e as specs, na ordem das
 ondas, ocupam as vagas. Spec retomada que já tem PR aberto não ocupa vaga nova. As
 que passam do limite aguardam vaga: elas e as que dependem delas não começam nesta
-execução. Passe do limite só se o usuário pedir, e só nesta execução; não pergunte
-por conta própria se é para passar.
+execução, a não ser com merge, em que o merge de um PR desta execução libera a
+vaga dele para a próxima spec. Passe do limite só se o usuário pedir, e só nesta
+execução; não pergunte por conta própria se é para passar.
 
 ## 4. Paralelismo
 
@@ -151,14 +171,23 @@ cada escolha: isso fica para o relatório.
 Em paralelo: conta-01 ‖ conta-02, em `../app-conta-01` e `../app-conta-02`.
 Fora: conta-04 aguarda o merge de #31 · conta-05 cancelada.
 
-**Entrega?** PRs empilhados · PRs independentes · branches locais
+**Merge?** não · em `feat/pes-11-conta` (recomendado: nasce da `dev`; com o grupo
+completo, PR para a `dev`, cujo merge é seu) · em `dev` (o push dispara Deploy
+Staging; o hook pergunta a cada merge)
+**Entrega, sem merge?** PRs empilhados · PRs independentes · branches locais
 ```
 
 - A coluna "Revisor" é a escolha do passo 11, com o motivo numa palavra quando
   não for o padrão.
+- A coluna "Branch ← base" mostra a base sem merge. Com merge, toda spec nasce do
+  alvo (passo 3); não repita a tabela por isso.
 - "Fora" leva, numa linha cada: aguardando merge, aguardando vaga, canceladas e os
   PRs de spec cancelada ainda abertos.
-- Pergunte a entrega só se a entrada ou a conversa não a disseram. PRs
+- A linha "Merge?" vai sempre, a não ser com `--merge <branch>` na entrada, que
+  responde a ela: aí ela diz `**Merge:** em <branch> (do argumento)`. Ela é a
+  única autorização de merge da execução.
+- Pergunte a entrega só se a entrada ou a conversa não a disseram, e só para o
+  caso sem merge: com merge, a entrega é sempre por PRs, sem pilha. PRs
   independentes só valem quando nenhuma spec da execução depende de outra também
   da execução; se depende, diga isso em vez de oferecer.
 - Pergunte a base só se `git.base` está vazio ou a branch não existe nem local nem
@@ -168,12 +197,50 @@ Fora: conta-04 aguarda o merge de #31 · conta-05 cancelada.
   lista (um `.env`) e há specs em paralelo, pergunte aqui, uma vez para a execução.
   Não leia o conteúdo de `.env`.
 
-A resposta autoriza os pushes e os PRs que o plano descreve, e nada além. Com
-entrega por PRs, `gh auth status` precisa estar ok; sem ele, diga, mantenha as
-branches locais e dê os comandos para depois.
+**A linha "Merge?"** oferece "não" e os alvos, com o recomendado primeiro:
+
+- **Branch de integração do grupo:** recomendada quando a entrada é um grupo com
+  mais de uma spec a entregar. O nome é `<tipo>/<épico em minúsculas>-<tema>`,
+  com o `jira:` da visão geral e o nome da pasta do grupo (`feat/pes-11-conta`);
+  sem épico, `<tipo>/<tema>`. O tipo é `feat`, ou o de todas as specs do grupo,
+  se for um só. Ela nasce de `git.base` e, com o grupo completo, vira um PR para
+  a `git.base` que você abre e não mergeia (passo 13). Se já existe, diga "já
+  existe" no lugar de "nasce da".
+- **`git.base`:** recomendada quando a entrada é uma spec só.
+- A `git.producao` não entra como opção. O usuário pode digitar outra branch.
+
+Em cada alvo, diga o que o push nele dispara: os workflows de
+`.github/workflows/` cujo `on.push.branches` casa com a branch (pelo `name:`
+deles), e que o hook pergunta a cada merge quando o alvo é a `git.base`, a
+`git.producao` ou uma das `git.protegidas`. Se nenhum workflow roda em
+`pull_request` (ou `pull_request_target`), acrescente à linha: "nenhum workflow
+roda em PR: sem checks, os PRs ficam abertos, sem merge".
+
+A resposta que não fala do merge é "não". O alvo não pode ser uma branch de spec
+desta execução.
+
+**Merge na produção.** Se o usuário escolher a `git.producao`, não comece:
+pergunte de novo, numa segunda mensagem, e espere um sim explícito:
+
+```markdown
+**Confirma o merge automático direto na `main`?** Cada merge publica: o push na
+`main` dispara `deploy.yml` (Deploy: imagens no GHCR e deploy na VPS). O hook
+vai pedir confirmação em cada merge.
+```
+
+Cite cada workflow que o push nela dispara, com o que ele faz (leia os jobs); sem
+nenhum, diga isso. Resposta que não é um sim claro: sem merge, ou o outro alvo que
+o usuário der. A `git.producao` nunca vem do argumento: com `--merge <git.producao>`,
+diga no plano que a produção só vale com as duas confirmações na conversa, e o
+plano segue sem merge.
+
+A resposta autoriza os pushes e os PRs que o plano descreve e, com merge, a
+branch de integração, o merge dos PRs de spec no alvo e o PR da integração para a
+base. Nada além. Com entrega por PRs, `gh auth status` precisa estar ok; sem ele,
+diga, mantenha as branches locais e dê os comandos para depois.
 
 **Depois da aprovação, rode até o fim sem pausar.** Pare só quando o usuário
-pedir, quando algo travar (passos 8, 9 e 11) ou quando o plano precisar mudar de
+pedir, quando algo travar (passos 8, 9, 11 e 13) ou quando o plano precisar mudar de
 verdade; aí explique e espere.
 
 ## 6. Onde cada spec roda
@@ -221,6 +288,12 @@ sem `jira`, `feat/conta-01-trocar-senha`).
 
 - A branch não existe: `git switch -c <branch> <ref da base>` (ou a worktree do
   passo 6). A ref é `origin/<base>`, ou `<base>` se ela só existir localmente.
+  Com merge, a base é o alvo: rode `git fetch origin` antes de criar a branch, para
+  ela nascer com os merges que já entraram.
+
+**Branch de integração.** Com merge numa branch de integração que ainda não existe
+em `origin`, crie-a antes da primeira spec:
+`git push origin origin/<git.base>:refs/heads/<integração>`.
 - A branch já existe: é trabalho retomado. Entre nela e leia `git log <base>..HEAD`
   e os critérios já marcados antes de continuar; um commit `wip:` diz onde parou.
   O que já foi feito sai das etapas.
@@ -430,6 +503,8 @@ entrada do changelog vai num PR próprio, pelo `/fluxo:entregar`", ou "sai sozin
 na vX.Y.Z".>
 
 <Se empilhado: "Empilhado sobre #N (spec MM): revisar e fazer merge depois dele.">
+<Com merge: "Merge automático em `<alvo>` depois dos checks, autorizado no plano
+do `/fluxo:implementar`.">
 
 ### O que muda
 
@@ -455,7 +530,74 @@ Se a spec tiver `jira`, no card: link remoto para o PR
 e transição para `jira.status.em_revisao` se estiver configurado. Operações fora da
 lista de ferramentas vêm do `discover` do Atlassian MCP.
 
-Depois, tire a worktree da spec, se houver (passo 6).
+Depois, tire a worktree da spec, se houver (passo 6). Com merge, ela fica até o
+merge: o CI pode pedir correção.
+
+### PRs com merge
+
+Como em "PRs", com o PR para o alvo. Os PRs de uma onda são acompanhados em
+paralelo, e cada um passa por:
+
+1. **Conflito.** `gh pr view <n> --json mergeable` (com `UNKNOWN`, espere alguns
+   segundos e repita). Com `CONFLICTING`, que acontece quando outra spec entrou
+   antes no alvo, chame um `fluxo:corretor` para fazer `git merge origin/<alvo>` na
+   branch e resolver o conflito, sem rebase. Conflito que não for mecânico: pare a
+   spec. Push, sem force, e siga. Com conflito, o GitHub não roda os checks do PR.
+2. **Checks.** Espere em segundo plano (Bash com `run_in_background`), por até
+   15 min, `gh pr checks <n> --watch --fail-fast`, e siga com as outras specs
+   enquanto isso. Os checks levam alguns segundos para aparecer: se o `gh` disser
+   que não há checks, tente de novo por até 2 min antes de concluir que não há.
+   Depois, `gh pr checks <n> --json name,bucket,link` decide:
+   - todos `pass` ou `skipping`, com ao menos um `pass`: passo 4;
+   - algum `fail` ou `cancel`: passo 3;
+   - nenhum check: sem merge. O PR fica aberto, e o relatório diz que falta CI
+     que rode em PR;
+   - algum `pending` depois dos 15 min: sem merge. O PR fica aberto, e o
+     relatório diz qual check não terminou.
+3. **CI falhou.** Pegue o log da falha: o id do run está no `link` do check, e
+   `gh run view <run> --log-failed` dá o log (passe ao corretor só o trecho que
+   mostra o erro). Chame um `fluxo:corretor` como no passo 11, com o log no lugar
+   dos achados, dê push e volte ao passo 1. São no máximo 2 correções de CI por
+   spec, à parte dos ciclos de revisão; na terceira falha, pare a spec, deixe o PR
+   aberto e chame o usuário com o log.
+4. **Merge.** Tire a worktree da spec (passo 6) ou, no checkout principal, saia
+   da branch (`git switch --detach`), e rode
+   `gh pr merge <n> --merge --delete-branch`. É sempre merge commit: ele preserva
+   os commits da spec, e o `/fluxo:entregar` acha o PR pela história. O
+   `--delete-branch` apaga a branch em `origin` e a local. Com o alvo na
+   `git.base`, na `git.producao` ou numa das `git.protegidas`, o hook pergunta
+   antes de cada merge.
+5. `git fetch origin`: as specs que esperavam este merge nascem do alvo
+   atualizado.
+
+Spec com `ajuste` que sobrou da revisão também tem merge, com o achado nas "Notas
+da revisão" do PR. Spec parada (revisão, CI, conflito, checks) não tem merge: o PR
+fica aberto, e as que dependem dela aguardam.
+
+**PR da branch de integração.** Quando toda spec do grupo que não está `cancelada`
+tiver merge na branch de integração, ou já estiver na `git.base`, abra o PR dela:
+`gh pr create --base <git.base> --head <integração>`, com o título
+`<tipo>: <título do grupo> [<ÉPICO>]` (sem épico, sem a chave) e o corpo:
+
+```markdown
+Integra o grupo [<título>](<link da visão geral na branch>) na `<git.base>`. As
+specs tiveram merge aqui depois da revisão do fluxo e dos checks; o merge deste
+PR é seu.
+
+### Specs
+
+- #N <título do PR da spec> [<CHAVE>]
+
+### Notas da revisão
+
+<Os achados que sobraram nos PRs das specs, com o PR de cada um. Remova a seção se
+não houver.>
+
+Jira: <ÉPICO>
+```
+
+Se o PR já existe, atualize o corpo. Você nunca faz o merge dele. Com specs do
+grupo faltando, não abra: o relatório diz quais faltam.
 
 ## 14. Relatório
 
@@ -463,6 +605,10 @@ Quando todas as specs terminarem, no idioma do usuário:
 
 - uma linha por spec: o que entregou, branch ou PR com a base, o revisor usado e
   os ciclos de revisão;
+- com merge: os PRs com merge no alvo, com as correções de CI de cada um; os que
+  ficaram abertos e por quê (sem checks, check que não terminou, CI que falhou
+  três vezes, conflito, spec parada); e o PR da branch de integração, com o link,
+  ou as specs do grupo que faltam para abri-lo;
 - com PRs empilhados, a ordem de merge, de baixo para cima, e que cada PR filho tem
   que ser redirecionado para `git.base` depois do merge do pai: o
   `/fluxo:entregar` faz isso para todas as pilhas, e rodar de novo o

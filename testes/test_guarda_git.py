@@ -25,11 +25,33 @@ specs:
 """
 
 
+# `gh` falso: responde `gh pr view [<PR>] … --json baseRefName` com a base que
+# GH_FALSO_BASES (JSON, PR -> base; "" é o PR da branch atual) der, e falha sem ela.
+GH_FALSO = """\
+#!/usr/bin/env python3
+import json, os, sys
+args = sys.argv[1:]
+if args[:2] != ["pr", "view"]:
+    sys.exit(1)
+seletor, i = "", 2
+while i < len(args):
+    if args[i] in ("--json", "-q", "--jq", "--repo", "-R"):
+        i += 2
+        continue
+    seletor = args[i]
+    i += 1
+bases = json.loads(os.environ.get("GH_FALSO_BASES", "{}"))
+if seletor not in bases:
+    sys.exit(1)
+print(bases[seletor])
+"""
+
+
 def sh(cwd, *args):
     subprocess.run(args, cwd=cwd, check=True, capture_output=True)
 
 
-def rodar_hook(comando, cwd):
+def rodar_hook(comando, cwd, env=None):
     entrada = {"cwd": cwd, "tool_name": "Bash", "tool_input": {"command": comando}}
     saida = subprocess.run(
         [sys.executable, HOOK],
@@ -37,6 +59,7 @@ def rodar_hook(comando, cwd):
         capture_output=True,
         text=True,
         check=True,
+        env=env,
     ).stdout
     if not saida.strip():
         return None
@@ -66,6 +89,11 @@ class GuardaGit(unittest.TestCase):
         sh(cls.repo, "git", "push", "-q", "-u", "origin", "dev")
         sh(cls.repo, "git", "switch", "-q", "-c", "feat/conta-01-x")
         sh(cls.repo, "git", "push", "-q", "-u", "origin", "feat/conta-01-x")
+        cls.bin = os.path.join(raiz, "bin")
+        os.makedirs(cls.bin)
+        with open(os.path.join(cls.bin, "gh"), "w") as arquivo:
+            arquivo.write(GH_FALSO)
+        os.chmod(os.path.join(cls.bin, "gh"), 0o755)
 
     @classmethod
     def tearDownClass(cls):
@@ -75,14 +103,25 @@ class GuardaGit(unittest.TestCase):
         sh(self.repo, "git", "switch", "-q", branch)
         self.addCleanup(sh, self.repo, "git", "switch", "-q", "feat/conta-01-x")
 
+    env = None  # ambiente do hook; com_gh_falso() troca no teste
+
+    def com_gh_falso(self, bases):
+        """Põe o `gh` falso no PATH do hook, com a base de cada PR."""
+        env = dict(os.environ)
+        env["PATH"] = self.bin + os.pathsep + env.get("PATH", "")
+        env["GH_FALSO_BASES"] = json.dumps(bases)
+        self.env = env
+
     def assertPergunta(self, comando, trecho="", cwd=None):
-        decisao = rodar_hook(comando, cwd or self.repo)
+        decisao = rodar_hook(comando, cwd or self.repo, self.env)
         self.assertIsNotNone(decisao, f"devia perguntar: {comando}")
         self.assertEqual(decisao["permissionDecision"], "ask")
         self.assertIn(trecho, decisao["permissionDecisionReason"])
 
     def assertPassa(self, comando, cwd=None):
-        self.assertIsNone(rodar_hook(comando, cwd or self.repo), f"devia passar: {comando}")
+        self.assertIsNone(
+            rodar_hook(comando, cwd or self.repo, self.env), f"devia passar: {comando}"
+        )
 
     def escrever_config(self, texto):
         with open(os.path.join(self.repo, ".claude", "fluxo.yml"), "w") as arquivo:
@@ -264,11 +303,37 @@ class GuardaGit(unittest.TestCase):
     def test_dry_run_passa(self):
         self.assertPassa("git push -n origin dev")
 
-    def test_merge_de_pr_pergunta(self):
-        self.assertPergunta("gh pr merge 12 --squash", "merge")
-        self.assertPergunta("rtk gh pr merge 12", "merge")
-        self.assertPergunta("gh api -X PUT repos/o/r/pulls/12/merge", "merge")
+    def test_merge_na_base_ou_na_producao_pergunta(self):
+        self.com_gh_falso({"12": "dev", "13": "main", "": "dev"})
+        self.assertPergunta("gh pr merge 12 --squash", "merge de PR na branch protegida `dev`")
+        self.assertPergunta("rtk gh pr merge 13 --merge --delete-branch", "`main`")
+        self.assertPergunta("gh pr merge --merge", "`dev`")
         self.assertPassa("gh pr view 12")
+
+    def test_merge_numa_protegida_pergunta(self):
+        self.usar_config("git:\n  base: dev\n  producao: main\n  protegidas: [staging, release/*]")
+        self.com_gh_falso({"14": "staging", "15": "release/1.2"})
+        self.assertPergunta("gh pr merge 14 --merge", "`staging`")
+        self.assertPergunta("gh pr merge -R o/r 15", "`release/1.2`")
+
+    def test_merge_fora_das_protegidas_passa(self):
+        # O /fluxo:implementar faz o merge das specs na branch de integração do grupo.
+        self.com_gh_falso({"21": "feat/des-81-conta", "feat/des-82-x": "feat/des-81-conta"})
+        self.assertPassa("gh pr merge 21 --merge --delete-branch")
+        self.assertPassa("gh pr merge feat/des-82-x --merge -b 'corpo' -t 'titulo'")
+        self.assertPassa("cd ../repo && gh pr merge 21 --repo o/r --merge")
+
+    def test_merge_sem_base_conhecida_pergunta(self):
+        self.com_gh_falso({})
+        self.assertPergunta("gh pr merge 99 --merge", "não consegui descobrir")
+
+    def test_merge_com_admin_pergunta(self):
+        self.com_gh_falso({"21": "feat/des-81-conta"})
+        self.assertPergunta("gh pr merge 21 --merge --admin", "--admin")
+
+    def test_merge_pela_api_pergunta(self):
+        self.com_gh_falso({"12": "feat/des-81-conta"})
+        self.assertPergunta("gh api -X PUT repos/o/r/pulls/12/merge", "pela API")
 
     def test_git_C_e_cd_mudam_o_repositorio(self):
         self.assertPergunta(f"git -C {self.repo} push origin dev", cwd=self.fora)
