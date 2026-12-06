@@ -1,0 +1,19 @@
+# Mantém as actions dos workflows nos SHAs mais novos (o comentário com a versão
+# acompanha). O projeto não tem dependências de pip nem de npm.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    # Um PR só por semana, com todas as actions.
+    groups:
+      actions:
+        patterns: ["*"]
+    # O título do PR é `ci: bump …`, que passa no check de títulos do convencoes.yml.
+    commit-message:
+      prefix: ci
+    # Versão recém-publicada espera uma semana antes de virar PR.
+    cooldown:
+      default-days: 7
