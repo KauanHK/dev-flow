@@ -71,16 +71,24 @@ lendo o git por `subprocess`:
 
 ## Critérios de aceite
 
-- [ ] PR que muda `plugins/fluxo/skills/specs/SKILL.md` sem mudar o `version`:
+- [x] PR que muda `plugins/fluxo/skills/specs/SKILL.md` sem mudar o `version`:
       `checar.py versao` sai com 1 (teste com repositório git temporário).
-- [ ] Com o `version` maior e `Bump 0.12.2 -> 0.13.0.` no corpo, sai com 0; com
+      (`Versao.test_muda_o_plugin_sem_subir_a_versao_falha`)
+- [x] Com o `version` maior e `Bump 0.12.2 -> 0.13.0.` no corpo, sai com 0; com
       `Bump 0.12.1 -> 0.13.0.` (versão da base errada), sai com 1.
-- [ ] PR que só muda `testes/` ou `docs/` não exige bump.
-- [ ] `checar.py commits` aceita `feat(fluxo): x`, `fix: x [PES-12]` e
+      (`Versao.test_versao_maior_com_bump_certo_passa`,
+      `Versao.test_bump_com_a_versao_da_base_errada_falha`)
+- [x] PR que só muda `testes/` ou `docs/` não exige bump.
+      (`Versao.test_so_testes_e_docs_nao_exigem_bump`)
+- [x] `checar.py commits` aceita `feat(fluxo): x`, `fix: x [PES-12]` e
       `feat: x [ci-03]`, avisa em `wip: x` e recusa `move CLAUDE.md` e um corpo com
-      `Co-Authored-By: A <a@a>`.
-- [ ] `checar.py titulo` aplica o mesmo formato ao título do PR e recusa
-      "Generated with Claude Code" no corpo.
-- [ ] O `convencoes.yml` não interpola título nem corpo do PR no `run:`.
-- [ ] O `README.md` descreve os checks e os acrescenta ao comando da proteção da
-      `main`.
+      `Co-Authored-By: A <a@a>`. (`Commits.test_formatos_validos_passam`,
+      `Commits.test_wip_passa_com_aviso`, `Commits.test_titulo_fora_do_formato_falha`,
+      `Commits.test_coautoria_no_corpo_falha`)
+- [x] `checar.py titulo` aplica o mesmo formato ao título do PR e recusa
+      "Generated with Claude Code" no corpo. (`Titulo.test_mesmo_formato_dos_commits`,
+      `Titulo.test_generated_with_claude_code_no_corpo_falha`)
+- [x] O `convencoes.yml` não interpola título nem corpo do PR no `run:`.
+      (`Workflow.test_titulo_e_corpo_nao_vao_no_run`)
+- [x] O `README.md` descreve os checks e os acrescenta ao comando da proteção da
+      `main`. (conferido no README pelo implementador)
