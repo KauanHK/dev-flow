@@ -153,10 +153,10 @@ gravam no repositório do projeto:
   ao `AskUserQuestion` e recusa de ferramenta contam). A janela conta no dia da
   mensagem que a abriu, inteira e sem corte na meia-noite. Sessões simultâneas
   dividem a sobreposição. O destino vem do comando do fluxo ativo e da branch:
-  comandos de planejamento e gestão vão para o épico do grupo (sem épico, pendente pelo tema),
-  o `implementar` é dividido entre os cards das branches que usou, branch com
-  `<PROJ>-<n>` ou `id` de spec vai para o card, e o resto fica sem destino para o
-  usuário decidir. Propõe um worklog por destino por dia (para cima, em 5 min),
+  comandos de planejamento e gestão vão para o épico do grupo (sem épico,
+  pendente pelo tema), o `implementar` é dividido entre os cards das branches
+  que usou, branch com `<PROJ>-<n>` ou `id` de spec vai para o card, e o resto
+  fica sem destino para o usuário decidir. Propõe um worklog por destino por dia (para cima, em 5 min),
   lança com `addOrEditJiraIssueWorklog` só depois do "pode lançar" e grava cada
   um com `horas.py registrar` em `~/.claude/fluxo/apontamentos/<dia>.json` (fora
   dos repositórios), que torna a rodada idempotente. `horas.py planejamento
