@@ -183,9 +183,11 @@ vale mais; `substitui: true` troca a camada) e as outras regras do projeto que
 cobrem a etapa. O `revisar` monta a mesma lista a partir do diff. Regra de negócio
 e histórico de um projeto não entram no perfil. Detalhes em `padroes/README.md`.
 
-`implementar`, `jira`, `entregar` e `apontar-horas` têm `disable-model-invocation: true`:
-só rodam por comando explícito do usuário. `intake`, `estimator` e `reporter`
-podem ser chamadas pelo modelo: só gravam arquivo local ou leem o Jira.
+Nenhuma skill tem `disable-model-invocation`: o agente pode acioná-las sozinho,
+inclusive `implementar`, `jira`, `entregar` e `apontar-horas`, que escrevem no Jira,
+dão push e fazem merge. O que segura essas ações são as confirmações das próprias
+skills (plano do `implementar`, "pode lançar" do `apontar-horas`, escrita no Jira) e
+o hook `guarda-git.py`.
 
 **Hook** `plugins/fluxo/hooks/guarda-git.py` (registrado em `hooks/hooks.json`
 como `PreToolUse` de `Bash`): só age se achar `.claude/fluxo.yml` (inclusive na

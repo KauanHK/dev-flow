@@ -2,7 +2,6 @@
 name: jira
 description: Espelha um grupo de specs no Jira — épico para a visão geral, um card por spec, links de dependência e estimativa — e grava as chaves de volta nos arquivos. Idempotente, pode rodar de novo depois de editar as specs.
 argument-hint: <pasta do grupo> [--sprint [<sprint>]] [--confirmado]
-disable-model-invocation: true
 ---
 
 # Espelhar um grupo de specs no Jira
