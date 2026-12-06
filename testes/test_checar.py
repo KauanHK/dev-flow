@@ -225,16 +225,80 @@ class Versao(RepoGit):
         self.assertEqual(r.returncode, 1)
         self.assertIn("Bump 0.12.2 -> 0.13.0.", r.stdout)
 
-    def test_vale_o_ultimo_commit_que_muda_a_versao(self):
-        self.subir_versao("0.12.3", "feat(fluxo): a\n\nBump 0.12.2 -> 0.12.3.")
+    def base_em(self, versao):
+        """Troca a versão do commit da base (e da `main`) por `versao`."""
+        self.git("switch", "-q", "main")
+        self.escrever(PLUGIN_JSON, json.dumps({"version": versao}))
+        self.git("add", "-A")
+        self.git("commit", "-q", "--amend", "-m", "chore: base")
+        self.git("switch", "-q", "-C", "pr")
+
+    def test_cadeia_de_bumps_passa(self):
+        self.base_em("0.12.1")
+        self.subir_versao("0.12.2", "feat(fluxo): a\n\nBump 0.12.1 -> 0.12.2.")
         self.subir_versao("0.13.0", "feat(fluxo): b\n\nBump 0.12.2 -> 0.13.0.")
         r = self.versao()
         self.assertEqual(r.returncode, 0, r.stdout)
 
-    def test_ultimo_commit_com_a_linha_da_etapa_anterior_falha(self):
+    def test_elo_que_pula_para_a_versao_da_base_falha_com_a_linha_esperada(self):
+        self.base_em("0.12.1")
+        self.subir_versao("0.12.2", "feat(fluxo): a\n\nBump 0.12.1 -> 0.12.2.")
+        self.subir_versao("0.13.0", "feat(fluxo): b\n\nBump 0.12.1 -> 0.13.0.")
+        sha = self.git("rev-parse", "--short=7", "HEAD").strip()
+        r = self.versao()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn(f"erro: {sha}:1:", r.stdout)
+        self.assertIn("Bump 0.12.2 -> 0.13.0.", r.stdout)
+        self.assertEqual(r.stdout.count("erro:"), 1, r.stdout)
+
+    def test_dois_elos_errados_dao_um_erro_para_cada(self):
+        self.base_em("0.12.1")
+        self.subir_versao("0.12.2", "feat(fluxo): a\n\nBump 0.12.0 -> 0.12.2.")
+        primeiro = self.git("rev-parse", "--short=7", "HEAD").strip()
+        self.subir_versao("0.13.0", "feat(fluxo): b\n\nBump 0.12.1 -> 0.13.0.")
+        segundo = self.git("rev-parse", "--short=7", "HEAD").strip()
+        r = self.versao()
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(r.stdout.count("erro:"), 2, r.stdout)
+        self.assertIn(f"erro: {primeiro}:1:", r.stdout)
+        self.assertIn("Bump 0.12.1 -> 0.12.2.", r.stdout)
+        self.assertIn(f"erro: {segundo}:1:", r.stdout)
+        self.assertIn("Bump 0.12.2 -> 0.13.0.", r.stdout)
+
+    def test_elo_que_desce_no_meio_da_cadeia_falha(self):
+        self.base_em("0.12.1")
+        self.subir_versao("0.12.3", "feat(fluxo): a\n\nBump 0.12.1 -> 0.12.3.")
+        self.subir_versao("0.12.2", "feat(fluxo): b\n\nBump 0.12.3 -> 0.12.2.")
+        descida = self.git("rev-parse", "--short=7", "HEAD").strip()
+        self.subir_versao("0.13.0", "feat(fluxo): c\n\nBump 0.12.2 -> 0.13.0.")
+        r = self.versao()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn(f"erro: {descida}:1:", r.stdout)
+        self.assertEqual(r.stdout.count("erro:"), 1, r.stdout)
+
+    def test_merge_que_muda_a_versao_depois_do_ultimo_elo_falha(self):
         self.subir_versao("0.12.3", "feat(fluxo): a\n\nBump 0.12.2 -> 0.12.3.")
-        self.subir_versao("0.13.0", "feat(fluxo): b\n\nBump 0.12.3 -> 0.13.0.")
-        self.assertEqual(self.versao().returncode, 1)
+        self.git("switch", "-q", "main")
+        self.commit("docs: outro PR", **{"docs__a.md": "# a\n"})
+        self.git("switch", "-q", "pr")
+        base = self.git("rev-parse", "main~1").strip()
+        self.git("merge", "-q", "--no-commit", "--no-ff", "main")
+        self.escrever(PLUGIN_JSON, json.dumps({"version": "0.12.5"}))
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "Merge da main")
+        r = checar("versao", "--base", base, "--raiz", self.raiz)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("0.12.3", r.stdout)
+        self.assertIn("0.12.5", r.stdout)
+
+    def test_um_commit_so_de_0_12_2_para_0_13_0_passa_e_sem_a_linha_falha(self):
+        self.subir_versao("0.13.0", "feat(fluxo): sobe\n\nBump 0.12.2 -> 0.13.0.")
+        self.assertEqual(self.versao().returncode, 0)
+        self.git("reset", "-q", "--hard", "main")
+        self.subir_versao("0.13.0", "feat(fluxo): sobe")
+        r = self.versao()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("Bump 0.12.2 -> 0.13.0.", r.stdout)
 
     def test_compara_como_numeros_e_nao_como_texto(self):
         self.escrever(PLUGIN_JSON, json.dumps({"version": "0.9.0"}))

@@ -290,7 +290,7 @@ def checar_coautoria(rel, onde, texto, primeira_linha=1):
 
 
 def checar_versao(args):
-    """Mudança em `plugins/fluxo/` sobe o `version`, com `Bump X -> Y.` no commit."""
+    """Mudança em `plugins/fluxo/` sobe o `version`, com uma cadeia de `Bump X -> Y.`."""
     rel = Relatorio()
     raiz = args.raiz
     base = args.base
@@ -315,26 +315,52 @@ def checar_versao(args):
         )
         return rel.codigo
 
-    # O último commit do PR que muda o `version` é o que vale.
-    ultimo = None
+    # Cada commit do PR que muda o `version` é um elo: o `Bump` dele sai da versão do
+    # pai e chega à do próprio commit; juntos, os elos ligam a base ao HEAD.
+    elos = []
     for sha, mensagem in commits_do_pr(raiz, base):
-        if versao_em(raiz, sha) != versao_em(raiz, f"{sha}^"):
-            ultimo = (sha, mensagem)
-    if ultimo is None:
+        do_pai = versao_em(raiz, f"{sha}^")
+        do_commit = versao_em(raiz, sha)
+        if do_commit != do_pai:
+            elos.append((sha, mensagem, do_pai, do_commit))
+    if not elos:
         rel.erro(PLUGIN_JSON, 1, "nenhum commit do PR muda o `version`")
         return rel.codigo
 
-    sha, mensagem = ultimo
-    esperado = f"Bump {da_base} -> {do_head}."
-    linhas = RE_BUMP.findall(mensagem)
-    if not linhas:
-        rel.erro(sha[:7], 1, f"o commit que muda o `version` não tem `{esperado}`")
-    elif (numeros(linhas[-1][0]), numeros(linhas[-1][1])) != (
-        numeros(da_base),
-        numeros(do_head),
-    ):
-        achado = f"Bump {linhas[-1][0]} -> {linhas[-1][1]}."
-        rel.erro(sha[:7], 1, f"`{achado}` não bate com a base e o HEAD: `{esperado}`")
+    for sha, mensagem, do_pai, do_commit in elos:
+        if do_pai is None or do_commit is None:
+            rel.erro(sha[:7], 1, "o commit deixa o `version` sem o formato X.Y.Z")
+            continue
+        esperado = f"Bump {do_pai} -> {do_commit}."
+        if numeros(do_commit) <= numeros(do_pai):
+            rel.erro(
+                sha[:7],
+                1,
+                f"o commit não sobe o `version` ({do_pai} -> {do_commit}): "
+                "uma volta de versão no meio da branch não vale",
+            )
+            continue
+        linhas = RE_BUMP.findall(mensagem)
+        if not linhas:
+            rel.erro(sha[:7], 1, f"o commit que muda o `version` não tem `{esperado}`")
+        elif (numeros(linhas[-1][0]), numeros(linhas[-1][1])) != (
+            numeros(do_pai),
+            numeros(do_commit),
+        ):
+            achado = f"Bump {linhas[-1][0]} -> {linhas[-1][1]}."
+            rel.erro(
+                sha[:7],
+                1,
+                f"`{achado}` não bate com a versão do pai e a do commit: `{esperado}`",
+            )
+
+    if elos[-1][3] != do_head:
+        rel.erro(
+            PLUGIN_JSON,
+            1,
+            f"o último commit que muda o `version` chega a {elos[-1][3]}, mas o HEAD "
+            f"está em {do_head}: um merge mudou o `version` depois dele",
+        )
     return rel.codigo
 
 
