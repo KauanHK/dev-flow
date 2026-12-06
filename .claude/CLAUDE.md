@@ -150,9 +150,10 @@ gravam no repositório do projeto:
 - `apontar-horas` mede o tempo do usuário, não o do agente: o `horas.py medir` lê os
   transcripts do dia em `~/.claude/projects/*/*.jsonl` (só a sessão principal) e
   abre uma janela por mensagem dele (até 15 min antes, até 5 min depois; resposta
-  ao `AskUserQuestion` e recusa de ferramenta contam). Sessões simultâneas dividem
-  a sobreposição. O destino vem do comando do fluxo ativo e da branch: comandos de
-  planejamento e gestão vão para o épico do grupo (sem épico, pendente pelo tema),
+  ao `AskUserQuestion` e recusa de ferramenta contam). A janela conta no dia da
+  mensagem que a abriu, inteira e sem corte na meia-noite. Sessões simultâneas
+  dividem a sobreposição. O destino vem do comando do fluxo ativo e da branch:
+  comandos de planejamento e gestão vão para o épico do grupo (sem épico, pendente pelo tema),
   o `implementar` é dividido entre os cards das branches que usou, branch com
   `<PROJ>-<n>` ou `id` de spec vai para o card, e o resto fica sem destino para o
   usuário decidir. Propõe um worklog por destino por dia (para cima, em 5 min),
