@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  testes:
+    name: testes (${{ matrix.os }}, py${{ matrix.python }}, node${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python: "3.11"
+            node: "22"
+            tz: America/Sao_Paulo
+          - os: ubuntu-latest
+            python: "3.14"
+            node: "26"
+            tz: UTC
+          - os: macos-latest
+            python: "3.14"
+            node: "26"
+            tz: America/Sao_Paulo
+    env:
+      TZ: ${{ matrix.tz }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+      # Os comandos da `verificacao` do .claude/fluxo.yml.
+      - name: Testes do hook, do horas.py e do checar.py
+        run: python3 -m unittest discover testes
+      - name: Testes do specs.mjs
+        run: node --test testes/*.test.mjs
+      - name: Casos embutidos do specs.mjs
+        run: node plugins/fluxo/skills/specs/specs.mjs --self-check
+      - name: Só biblioteca padrão
+        run: python3 scripts/checar.py stdlib
+
+  plugin:
+    name: plugin
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+      - name: Instala o Claude CLI (versão fixa)
+        run: npm i -g @anthropic-ai/claude-code@2.1.337
+      - name: Valida o marketplace
+        run: claude plugin validate .
+      - name: Valida o plugin
+        run: claude plugin validate plugins/fluxo

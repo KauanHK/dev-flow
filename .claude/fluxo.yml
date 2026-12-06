@@ -25,8 +25,9 @@ specs:
 
 verificacao:
   - python3 -m unittest discover testes
-  - node --test testes/
+  - node --test testes/*.test.mjs
   - node plugins/fluxo/skills/specs/specs.mjs --self-check
+  - python3 scripts/checar.py stdlib
 
 changelog:                     # vazio: o projeto não versiona por changelog
 
