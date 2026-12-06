@@ -148,20 +148,19 @@ gravam no repositório do projeto:
   integração sem PR estão em trânsito, não perdidos, e chegam à produção com o PR
   dela. É idempotente: cada rodada para no próximo merge humano.
 - `apontar-horas` mede o tempo do usuário, não o do agente: o `horas.py medir` lê os
-  transcripts do dia em `~/.claude/projects/*/*.jsonl` (só a sessão principal) e
-  abre uma janela por mensagem dele (até 15 min antes, até 5 min depois; resposta
-  ao `AskUserQuestion` e recusa de ferramenta contam). A janela conta no dia da
-  mensagem que a abriu, inteira e sem corte na meia-noite. Sessões simultâneas
-  dividem a sobreposição. O destino vem do comando do fluxo ativo e da branch:
-  comandos de planejamento e gestão vão para o épico do grupo (sem épico,
-  pendente pelo tema), o `implementar` é dividido entre os cards das branches
-  que usou, branch com `<PROJ>-<n>` ou `id` de spec vai para o card, e o resto
-  fica sem destino para o usuário decidir. Propõe um worklog por destino por dia (para cima, em 5 min),
-  lança com `addOrEditJiraIssueWorklog` só depois do "pode lançar" e grava cada
-  um com `horas.py registrar` em `~/.claude/fluxo/apontamentos/<dia>.json` (fora
-  dos repositórios), que torna a rodada idempotente. `horas.py planejamento
-  <tema>` soma o planejamento de um grupo para o `estimator`, o `reporter` e o
-  `jira`.
+  transcripts do dia em `~/.claude/projects/*/*.jsonl` (só a sessão principal) e abre
+  uma janela por mensagem dele (até 15 min antes, até 5 min depois; resposta ao
+  `AskUserQuestion` e recusa de ferramenta contam). A janela conta no dia da mensagem
+  que a abriu, inteira e sem corte na meia-noite. Sessões simultâneas dividem a
+  sobreposição. O destino vem do comando do fluxo ativo e da branch: comandos de
+  planejamento e gestão vão para o épico do grupo (sem épico, pendente pelo tema), o
+  `implementar` é dividido entre os cards das branches que usou, branch com
+  `<PROJ>-<n>` ou `id` de spec vai para o card, e o resto fica sem destino para o
+  usuário decidir. Propõe um worklog por destino por dia (para cima, em 5 min), lança
+  com `addOrEditJiraIssueWorklog` só depois do "pode lançar" e grava cada um com
+  `horas.py registrar` em `~/.claude/fluxo/apontamentos/<dia>.json` (fora dos
+  repositórios), que torna a rodada idempotente. `horas.py planejamento <tema>` soma
+  o planejamento de um grupo para o `estimator`, o `reporter` e o `jira`.
 - `reporter` só lê o Jira e compara as horas lançadas (worklog) com o
   `estimativa_h` das specs. Por grupo (pasta ou épico): desvio por spec e por tipo,
   o planejamento (o worklog do próprio épico) contra o `planejamento_h`, real
