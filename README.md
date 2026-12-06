@@ -340,6 +340,38 @@ Os avisos e os erros saem como anotações do GitHub (`::warning file=…,line=�
 estão na `verificacao` do `.claude/fluxo.yml`; o `estilo` fica de fora dela, porque
 só avisa.
 
+`.github/workflows/release.yml` marca cada versão do plugin que chega à `main`, sem
+LLM e sem secret além do `GITHUB_TOKEN` (`contents: read` no topo e `contents: write`
+só no job `release`). Roda no push na `main` que muda o
+`plugins/fluxo/.claude-plugin/plugin.json` (um push que não mexe nele não dispara) e
+à mão:
+
+- **Tags.** Lê o `version` do `plugin.json`. Se a tag `fluxo--v<version>` já existe
+  no GitHub (`git ls-remote --tags`), termina verde sem fazer nada. Senão, o
+  `claude plugin tag plugins/fluxo --push` confere que o `plugin.json` e a entrada
+  do `.claude-plugin/marketplace.json` concordam, cria a tag anotada
+  `fluxo--v<version>` e a envia (a identidade git é a do `github-actions[bot]`), e o
+  `gh release create` abre a release "fluxo v<version>". As notas são os corpos dos
+  commits sem merge desde a tag `fluxo--v*` anterior, cada um sob o título dele. A
+  primeira release, sem tag anterior, diz "Primeira versão com release" e linka o
+  histórico; não há tags retroativas das versões antigas.
+- **Versão fixa.** Adicione o marketplace na tag e instale dele, e o plugin fica
+  naquela versão:
+
+  ```bash
+  claude plugin marketplace add KauanHK/dev-flow#fluxo--v0.13.0
+  claude plugin install fluxo@kauan-plugins --scope user
+  ```
+
+  Sem o `#<tag>`, vale a `main`. As versões e as notas estão na página de releases
+  do repositório.
+- **À mão.** Em "Actions" → "Release" → "Run workflow" na `main` (ou
+  `gh workflow run release.yml --ref main`). Na versão que já tem tag, não cria nada.
+  O workflow só roda na `main`; em outra branch, o job é pulado. Se a tag subir e a
+  release falhar, a nova rodada não repara (a tag já existe): crie a release à mão
+  com `gh release create` ou apague a tag remota (`git push origin :refs/tags/<tag>`)
+  e rode de novo.
+
 Para a `main` exigir esses checks, o dono aplica a proteção uma vez, depois do merge
 (os nomes são os que o GitHub mostra; `enforce_admins: false` deixa o dono dar push
 direto numa emergência):

@@ -5,6 +5,7 @@ Rode da raiz do repositório: `python3 -m unittest discover testes`.
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -386,6 +387,24 @@ class Titulo(unittest.TestCase):
         self.assertEqual(self.titulo("feat: x", "Resumo.\n").returncode, 0)
 
 
+def expressoes_no_run(texto):
+    """As linhas de `run:` (inclusive em bloco) que têm `${{`: injeção de shell."""
+    achadas = []
+    em_run = False
+    indent = 0
+    for linha in texto.splitlines():
+        atual = len(linha) - len(linha.lstrip())
+        if em_run and linha.strip() and atual <= indent:
+            em_run = False
+        if em_run or linha.lstrip().lstrip("- ").startswith("run:"):
+            if not em_run:
+                indent = atual
+                em_run = linha.rstrip().endswith(("|", ">", "|-", ">-"))
+            if "${{" in linha:
+                achadas.append(linha)
+    return achadas
+
+
 class Workflow(unittest.TestCase):
     """O convencoes.yml não interpola o PR no `run:` (injeção de shell)."""
 
@@ -395,18 +414,7 @@ class Workflow(unittest.TestCase):
             self.texto = arquivo.read()
 
     def test_titulo_e_corpo_nao_vao_no_run(self):
-        linhas = self.texto.splitlines()
-        em_run = False
-        indent = 0
-        for linha in linhas:
-            atual = len(linha) - len(linha.lstrip())
-            if em_run and linha.strip() and atual <= indent:
-                em_run = False
-            if em_run or linha.lstrip().lstrip("- ").startswith("run:"):
-                if not em_run:
-                    indent = atual
-                    em_run = linha.rstrip().endswith(("|", ">", "|-", ">-"))
-                self.assertNotIn("${{", linha, f"expressão no run: {linha!r}")
+        self.assertEqual(expressoes_no_run(self.texto), [])
 
     def test_titulo_e_corpo_chegam_por_env(self):
         self.assertIn("TITULO: ${{ github.event.pull_request.title }}", self.texto)
@@ -421,6 +429,57 @@ class Workflow(unittest.TestCase):
     def test_roda_os_checks_da_documentacao(self):
         for comando in ("skills", "referencias", "operacoes", "estilo"):
             self.assertIn(f"python3 scripts/checar.py {comando}\n", self.texto)
+
+
+class WorkflowRelease(unittest.TestCase):
+    """O release.yml: gatilho, permissões e nenhum secret além do GITHUB_TOKEN."""
+
+    def setUp(self):
+        caminho = os.path.join(RAIZ_REPO, ".github", "workflows", "release.yml")
+        with open(caminho, encoding="utf-8") as arquivo:
+            self.texto = arquivo.read()
+        # O texto sem comentários: os testes olham o YAML, não as explicações.
+        self.codigo = "\n".join(
+            linha for linha in self.texto.splitlines() if not linha.lstrip().startswith("#")
+        )
+
+    def test_gatilho_so_o_plugin_json_e_a_mao(self):
+        gatilho = self.codigo.split("permissions:")[0]
+        self.assertIn("branches: [main]", gatilho)
+        self.assertIn("paths:\n      - plugins/fluxo/.claude-plugin/plugin.json\n", gatilho)
+        self.assertEqual(gatilho.count("      - "), 1, "só um caminho no paths")
+        self.assertIn("workflow_dispatch:", gatilho)
+        self.assertNotIn("pull_request", self.codigo)
+        self.assertNotIn("schedule:", self.codigo)
+
+    def test_escrita_so_no_job_release(self):
+        self.assertEqual(self.codigo.count("contents: write"), 1)
+        antes_dos_jobs, jobs = self.codigo.split("\njobs:\n")
+        self.assertIn("permissions:\n  contents: read\n", antes_dos_jobs)
+        self.assertNotIn("write", antes_dos_jobs)
+        self.assertTrue(jobs.startswith("  release:\n"))
+        self.assertEqual(re.findall(r"^  \S.*:$", jobs, re.M), ["  release:"])
+        self.assertIn("    permissions:\n      contents: write\n", jobs)
+
+    def test_nenhum_secret_alem_do_github_token(self):
+        self.assertNotIn("secrets.", self.codigo)
+        self.assertIn("GH_TOKEN: ${{ github.token }}", self.codigo)
+
+    def test_nada_externo_no_run(self):
+        self.assertEqual(expressoes_no_run(self.codigo), [])
+
+    def test_actions_por_sha_e_limites(self):
+        usos = [l for l in self.codigo.splitlines() if "uses:" in l]
+        self.assertTrue(usos)
+        for linha in usos:
+            self.assertRegex(linha, r"@[0-9a-f]{40} # v\d+\.\d+\.\d+$")
+        self.assertIn("concurrency:\n  group: release\n  cancel-in-progress: false\n", self.codigo)
+        self.assertIn("timeout-minutes:", self.codigo)
+
+    def test_idempotente_pelo_ls_remote_e_so_na_main(self):
+        self.assertIn("git ls-remote --tags origin", self.codigo)
+        self.assertIn("if: github.ref == 'refs/heads/main'", self.codigo)
+        self.assertIn("claude plugin tag plugins/fluxo --push", self.codigo)
 
 
 README_COM = "| `/fluxo:{nome}` | Faz {nome} |\n"
