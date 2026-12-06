@@ -19,9 +19,12 @@ SCRIPT = "scripts/checar.py"
 MJS = "plugins/fluxo/skills/specs/specs.mjs"
 
 
-def checar(*args):
+def checar(*args, **ambiente):
+    """Roda o script; sem `GITHUB_ACTIONS` no ambiente, salvo se vier em `ambiente`."""
+    env = {k: v for k, v in os.environ.items() if k != "GITHUB_ACTIONS"}
+    env.update(ambiente)
     return subprocess.run(
-        [sys.executable, CHECAR, *args], capture_output=True, text=True
+        [sys.executable, CHECAR, *args], capture_output=True, text=True, env=env
     )
 
 
@@ -414,6 +417,445 @@ class Workflow(unittest.TestCase):
             self.assertIn(tipo, self.texto)
         self.assertIn("fetch-depth: 0", self.texto)
         self.assertIn("\n  convencoes:\n", self.texto)
+
+    def test_roda_os_checks_da_documentacao(self):
+        for comando in ("skills", "referencias", "operacoes", "estilo"):
+            self.assertIn(f"python3 scripts/checar.py {comando}\n", self.texto)
+
+
+README_COM = "| `/fluxo:{nome}` | Faz {nome} |\n"
+CLAUDE_COM = "- `{nome}` grava o que {nome} grava.\n"
+OPERACOES_TXT = "scripts/operacoes-atlassian.txt"
+
+
+class Documentacao(unittest.TestCase):
+    """Base dos testes dos checks de documentação, com árvores temporárias."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.raiz = self._tmp.name
+
+    def escrever(self, caminho, texto):
+        destino = os.path.join(self.raiz, caminho)
+        os.makedirs(os.path.dirname(destino), exist_ok=True)
+        with open(destino, "w", encoding="utf-8") as arquivo:
+            arquivo.write(texto)
+
+    def skill(self, nome, corpo="", name=None):
+        self.escrever(
+            f"plugins/fluxo/skills/{nome}/SKILL.md",
+            f"---\nname: {name or nome}\n---\n\n# {nome}\n{corpo}",
+        )
+
+    def rodar(self, comando, **ambiente):
+        return checar(comando, "--raiz", self.raiz, **ambiente)
+
+
+class Skills(Documentacao):
+    def documentar(self, *nomes):
+        self.escrever(
+            "README.md",
+            "| Comando | O que faz |\n|---|---|\n"
+            + "".join(README_COM.format(nome=n) for n in nomes),
+        )
+        self.escrever(
+            ".claude/CLAUDE.md", "".join(CLAUDE_COM.format(nome=n) for n in nomes)
+        )
+
+    def test_repositorio_atual_passa(self):
+        r = checar("skills")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(r.stdout, "")
+
+    def test_skill_documentada_passa(self):
+        self.skill("iniciar")
+        self.documentar("iniciar")
+        r = self.rodar("skills")
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_comando_com_argumentos_na_tabela_passa(self):
+        self.skill("intake")
+        self.escrever("README.md", "| `/fluxo:intake <tema> <texto>` | Faz |\n")
+        self.escrever(".claude/CLAUDE.md", CLAUDE_COM.format(nome="intake"))
+        self.assertEqual(self.rodar("skills").returncode, 0)
+
+    def test_arvore_sem_skills_passa(self):
+        self.assertEqual(self.rodar("skills").returncode, 0)
+
+    def test_skill_sem_linha_no_readme_falha_citando_o_arquivo(self):
+        self.skill("iniciar")
+        self.skill("nova")
+        self.documentar("iniciar")
+        self.escrever(".claude/CLAUDE.md", "".join(
+            CLAUDE_COM.format(nome=n) for n in ("iniciar", "nova")
+        ))
+        r = self.rodar("skills")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("erro: plugins/fluxo/skills/nova/SKILL.md:1:", r.stdout)
+        self.assertIn("`/fluxo:nova`", r.stdout)
+        self.assertIn("README.md", r.stdout)
+        self.assertNotIn("skills/iniciar/", r.stdout)
+
+    def test_skill_sem_linha_no_claude_md_falha(self):
+        self.skill("nova")
+        self.escrever("README.md", README_COM.format(nome="nova"))
+        self.escrever(".claude/CLAUDE.md", "# Nada\n")
+        r = self.rodar("skills")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("erro: plugins/fluxo/skills/nova/SKILL.md:1:", r.stdout)
+        self.assertIn(".claude/CLAUDE.md", r.stdout)
+        self.assertNotIn("README.md", r.stdout)
+
+    def test_sem_readme_nem_claude_md_falha_nos_dois(self):
+        self.skill("nova")
+        r = self.rodar("skills")
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(r.stdout.count("erro:"), 2, r.stdout)
+
+    def test_nome_que_e_prefixo_de_outro_nao_vale(self):
+        self.skill("spec")
+        self.documentar("specs")
+        r = self.rodar("skills")
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(r.stdout.count("erro:"), 2, r.stdout)
+
+    def test_linha_fora_da_tabela_nao_vale_para_o_readme(self):
+        self.skill("nova")
+        self.escrever("README.md", "Use `/fluxo:nova` quando quiser.\n")
+        self.escrever(".claude/CLAUDE.md", CLAUDE_COM.format(nome="nova"))
+        r = self.rodar("skills")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("README.md", r.stdout)
+
+    def test_name_diferente_da_pasta_falha(self):
+        self.skill("nova", name="outra")
+        self.documentar("nova")
+        r = self.rodar("skills")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("erro: plugins/fluxo/skills/nova/SKILL.md:1:", r.stdout)
+        self.assertIn("`name:`", r.stdout)
+
+    def test_sem_name_no_frontmatter_falha(self):
+        self.escrever("plugins/fluxo/skills/nova/SKILL.md", "# Nova\n")
+        self.documentar("nova")
+        r = self.rodar("skills")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("`name:`", r.stdout)
+
+    def test_pasta_sem_skill_md_e_ignorada(self):
+        self.escrever("plugins/fluxo/skills/rascunho/notas.md", "# Notas\n")
+        self.assertEqual(self.rodar("skills").returncode, 0)
+
+
+class Referencias(Documentacao):
+    def citar(self, texto, caminho="plugins/fluxo/skills/iniciar/SKILL.md"):
+        self.escrever(caminho, texto)
+        return self.rodar("referencias")
+
+    def test_repositorio_atual_passa(self):
+        r = checar("referencias")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(r.stdout, "")
+
+    def test_modelo_inexistente_falha_com_arquivo_e_linha(self):
+        r = self.citar("# Iniciar\n\nUse `modelos/inexistente.md` aqui.\n")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn(
+            "erro: plugins/fluxo/skills/iniciar/SKILL.md:3:"
+            " `modelos/inexistente.md` não existe",
+            r.stdout,
+        )
+
+    def test_modelo_que_existe_passa(self):
+        self.escrever("plugins/fluxo/skills/iniciar/modelos/x.md", "# X\n")
+        r = self.citar("Use `modelos/x.md`.\n")
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_placeholder_e_caminho_do_projeto_consumidor_nao_falham(self):
+        r = self.citar(
+            "Grava em `<specs.dir>/<tema>/` e em `<specs.dir>/<tema>/00-VISAO-GERAL.md`;\n"
+            "o código fica em `api/conta.py` e em `.claude/rules/api.md`,\n"
+            "e `docs/<tema>/*.md` e `{pasta}/x.md` também.\n"
+        )
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_caminho_sem_extensao_conhecida_e_ignorado(self):
+        r = self.citar("`modelos/x.txt`, `scripts/checar` e `modelos/semfim`.\n")
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_variavel_do_plugin_resolve_a_partir_do_plugin(self):
+        self.escrever("plugins/fluxo/hooks/guarda-git.py", "")
+        ok = self.citar("`${CLAUDE_PLUGIN_ROOT}/hooks/guarda-git.py`\n")
+        self.assertEqual(ok.returncode, 0, ok.stdout)
+        r = self.citar("`${CLAUDE_PLUGIN_ROOT}/hooks/nenhum.py`\n")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("hooks/nenhum.py", r.stdout)
+
+    def test_prefixos_da_raiz_e_do_plugin(self):
+        self.escrever("scripts/a.py", "")
+        self.escrever("plugins/fluxo/agents/revisor.md", "")
+        self.escrever("plugins/fluxo/padroes/README.md", "")
+        ok = self.citar(
+            "`scripts/a.py`, `agents/revisor.md`, `padroes/` e `skills/iniciar/`.\n"
+        )
+        self.assertEqual(ok.returncode, 0, ok.stdout)
+        r = self.citar("`scripts/b.py` e `hooks/c.py` e `docs/d.md` e `testes/e.py`\n")
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(r.stdout.count("erro:"), 4, r.stdout)
+
+    def test_pasta_com_barra_final_precisa_existir(self):
+        r = self.citar("`skills/inexistente/`\n")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("`skills/inexistente/` não existe", r.stdout)
+
+    def test_caminho_com_linha_confere_so_o_arquivo(self):
+        self.escrever("scripts/a.py", "")
+        self.assertEqual(self.citar("`scripts/a.py:57`\n").returncode, 0)
+        self.assertEqual(self.citar("`scripts/b.py:57`\n").returncode, 1)
+
+    def test_ponto_ponto_parte_do_arquivo(self):
+        self.escrever("plugins/fluxo/skills/iniciar/fluxo.yml", "")
+        ok = self.citar("`../iniciar/fluxo.yml`\n", "plugins/fluxo/skills/revisar/SKILL.md")
+        self.assertEqual(ok.returncode, 0, ok.stdout)
+        r = self.citar("`../nenhuma/fluxo.yml`\n", "plugins/fluxo/skills/revisar/SKILL.md")
+        self.assertEqual(r.returncode, 1)
+
+    def test_link_relativo_parte_da_pasta_do_arquivo(self):
+        self.escrever("plugins/fluxo/padroes/README.md", "")
+        ok = self.citar("Veja [os padrões](README.md#topo).\n", "plugins/fluxo/padroes/x.md")
+        self.assertEqual(ok.returncode, 0, ok.stdout)
+        r = self.citar("Veja [nada](nada.md) e [site](https://x.com/a.md).\n", "README.md")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("erro: README.md:1: `nada.md` não existe", r.stdout)
+        self.assertEqual(r.stdout.count("erro:"), 1, r.stdout)
+
+    def test_bloco_de_codigo_e_ignorado(self):
+        r = self.citar(
+            "Texto.\n\n```bash\ncat `modelos/no-bloco.md`\n```\n\n"
+            "~~~\n`scripts/outro.py`\n~~~\n\n"
+            "````md\n```\n`scripts/aninhado.py`\n```\n````\n"
+        )
+        self.assertEqual(r.returncode, 0, r.stdout)
+        r = self.citar("```\nx\n```\n`scripts/fora.py`\n")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("SKILL.md:4:", r.stdout)
+
+    def test_citacao_em_paragrafo_com_crase_quebrada_acha_a_linha(self):
+        r = self.citar("Um `trecho com\nquebra` e depois `scripts/fora.py`.\n")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("SKILL.md:2:", r.stdout)
+
+    def test_confere_readme_claude_md_e_so_md_do_plugin(self):
+        self.escrever("README.md", "`scripts/a.py`\n")
+        self.escrever(".claude/CLAUDE.md", "`scripts/b.py`\n")
+        self.escrever("docs/x.md", "`scripts/c.py`\n")
+        r = self.rodar("referencias")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("erro: README.md:1:", r.stdout)
+        self.assertIn("erro: .claude/CLAUDE.md:1:", r.stdout)
+        self.assertNotIn("docs/x.md", r.stdout)
+
+    def test_modelos_fora_de_uma_skill_e_ignorado(self):
+        r = self.citar("`modelos/nenhum.md`\n", "plugins/fluxo/padroes/README.md")
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+
+class Operacoes(Documentacao):
+    def setUp(self):
+        super().setUp()
+        self.escrever(
+            OPERACOES_TXT,
+            "# Confirmadas pelo discover\n\ngetJiraIssue  # leitura\nexecuteRead\n",
+        )
+
+    def citar(self, texto, caminho="plugins/fluxo/skills/jira/SKILL.md"):
+        self.escrever(caminho, texto)
+        return self.rodar("operacoes")
+
+    def test_repositorio_atual_passa(self):
+        r = checar("operacoes")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(r.stdout, "")
+
+    def test_operacao_inventada_falha_com_arquivo_e_linha(self):
+        r = self.citar("# Jira\n\nChame `getJiraIssueFake` antes.\n")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("erro: plugins/fluxo/skills/jira/SKILL.md:3:", r.stdout)
+        self.assertIn("`getJiraIssueFake`", r.stdout)
+
+    def test_operacao_conhecida_passa(self):
+        r = self.citar("Chame `getJiraIssue` e depois `executeRead`.\n")
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_operacao_com_argumentos_e_conferida_pelo_nome(self):
+        ok = self.citar("`executeRead({ name, cloudId })`\n")
+        self.assertEqual(ok.returncode, 0, ok.stdout)
+        r = self.citar("`executeDestructive({ name })`\n")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("`executeDestructive`", r.stdout)
+
+    def test_discover_e_palavras_comuns_ficam_de_fora(self):
+        r = self.citar("`discover`, `unittest discover`, `jira`, `jira.status`, `Jira`.\n")
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_so_o_que_esta_entre_crases_conta(self):
+        r = self.citar("Chame getJiraIssueFake sem crases.\n")
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_bloco_de_codigo_e_ignorado(self):
+        r = self.citar("```\n`getJiraIssueFake`\n```\n")
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_confere_o_claude_md_e_outros_md_do_plugin(self):
+        self.escrever(".claude/CLAUDE.md", "`createJiraIssueFake`\n")
+        r = self.citar("`searchConfluenceFake`\n", "plugins/fluxo/agents/revisor.md")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("erro: .claude/CLAUDE.md:1:", r.stdout)
+        self.assertIn("erro: plugins/fluxo/agents/revisor.md:1:", r.stdout)
+
+    def test_sem_a_lista_falha(self):
+        os.remove(os.path.join(self.raiz, OPERACOES_TXT))
+        r = self.rodar("operacoes")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn(f"erro: {OPERACOES_TXT}:1:", r.stdout)
+
+    def test_comentario_na_lista_nao_vira_operacao(self):
+        self.escrever(OPERACOES_TXT, "# getJiraIssueFake\n")
+        r = self.citar("`getJiraIssueFake`\n")
+        self.assertEqual(r.returncode, 1)
+
+
+class Estilo(Documentacao):
+    """O `estilo` só avisa: nenhum caso sai com código diferente de 0."""
+
+    def prosa(self, texto, caminho="plugins/fluxo/skills/iniciar/SKILL.md"):
+        self.escrever(caminho, texto)
+        return self.rodar("estilo")
+
+    def test_repositorio_atual_sai_com_zero_e_imprime_avisos(self):
+        r = checar("estilo")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("aviso:", r.stdout)
+        self.assertNotIn("erro:", r.stdout)
+
+    def test_linha_de_90_colunas_gera_aviso_e_sai_com_zero(self):
+        linha = ("palavra " * 12)[:90]
+        self.assertEqual(len(linha), 90)
+        r = self.prosa(f"# Iniciar\n\n{linha}\n")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn(
+            "aviso: plugins/fluxo/skills/iniciar/SKILL.md:3: linha com 90 colunas",
+            r.stdout,
+        )
+
+    def test_linha_de_85_colunas_nao_avisa(self):
+        r = self.prosa(("palavra " * 12)[:85] + "\n")
+        self.assertEqual(r.returncode, 0)
+        self.assertEqual(r.stdout, "")
+
+    def test_nao_sem_acento_gera_aviso_e_sai_com_zero(self):
+        r = self.prosa("# Iniciar\n\nIsto nao funciona.\n")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("aviso: plugins/fluxo/skills/iniciar/SKILL.md:3:", r.stdout)
+        self.assertIn("`nao` sem acento: `não`", r.stdout)
+
+    def test_cada_palavra_da_lista_e_maiuscula_ou_no_fim_da_frase(self):
+        palavras = (
+            "nao voce codigo sessao funcao especificacao numero ja tambem entao"
+        ).split()
+        r = self.prosa(" ".join(palavras[:-1]) + f" {palavras[-1]}. Nao!\n")
+        self.assertEqual(r.stdout.count("aviso:"), len(palavras) + 1, r.stdout)
+
+    def test_com_acento_e_dentro_de_palavra_nao_avisa(self):
+        r = self.prosa(
+            "Não, você, código, já; naoter, janela, numeros, nao-sei, a/nao,"
+            " x.ja e codigos.\n"
+        )
+        self.assertEqual(r.stdout, "")
+
+    def test_crases_blocos_e_frontmatter_ficam_de_fora(self):
+        longa = "x " * 60
+        r = self.prosa(
+            f"---\nname: nao\ndescription: {longa}\n---\n\n"
+            "Veja `nao` e `um codigo\nquebrado` aqui.\n\n"
+            f"```\nnao {longa}\n```\n\n"
+            f"| nada | {longa} |\n"
+            f"Ver https://exemplo.com/{longa}\n"
+        )
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(r.stdout, "")
+
+    def test_palavra_na_linha_apos_crase_quebrada_acha_a_linha(self):
+        r = self.prosa("Um `trecho com\nquebra` e depois nao.\n")
+        self.assertIn("SKILL.md:2:", r.stdout)
+
+    def test_le_os_mesmos_md_do_referencias(self):
+        self.escrever("README.md", "nao\n")
+        self.escrever(".claude/CLAUDE.md", "voce\n")
+        self.escrever("docs/x.md", "tambem\n")
+        r = self.rodar("estilo")
+        self.assertIn("aviso: README.md:1:", r.stdout)
+        self.assertIn("aviso: .claude/CLAUDE.md:1:", r.stdout)
+        self.assertNotIn("docs/x.md", r.stdout)
+
+    def test_no_github_actions_o_aviso_sai_como_anotacao(self):
+        self.escrever("README.md", "# R\n\nIsto nao funciona.\n")
+        r = self.rodar("estilo", GITHUB_ACTIONS="true")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("::warning file=README.md,line=3::", r.stdout)
+        self.assertNotIn("aviso:", r.stdout)
+
+    def test_coluna_no_github_actions_tambem_e_anotacao(self):
+        self.escrever("README.md", "palavra " * 12 + "\n")
+        r = self.rodar("estilo", GITHUB_ACTIONS="true")
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("::warning file=README.md,line=1::linha com 96 colunas", r.stdout)
+
+
+class Anotacoes(Documentacao):
+    """Com `GITHUB_ACTIONS`, erros e avisos saem como anotações do GitHub."""
+
+    def test_erro_sai_como_anotacao_com_arquivo_e_linha(self):
+        self.skill("iniciar", "\nUse `modelos/inexistente.md`.\n")
+        r = self.rodar("referencias", GITHUB_ACTIONS="true")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn(
+            "::error file=plugins/fluxo/skills/iniciar/SKILL.md,line=7::"
+            "`modelos/inexistente.md` não existe",
+            r.stdout,
+        )
+        self.assertNotIn("erro:", r.stdout)
+
+    def test_sem_github_actions_sai_texto_simples(self):
+        self.skill("iniciar", "\nUse `modelos/inexistente.md`.\n")
+        r = self.rodar("referencias")
+        self.assertIn("erro: plugins/fluxo/skills/iniciar/SKILL.md:7:", r.stdout)
+        self.assertNotIn("::error", r.stdout)
+
+    def test_skills_e_operacoes_tambem_saem_como_anotacao(self):
+        self.skill("nova", "\nChame `getJiraIssueFake`.\n")
+        self.escrever(OPERACOES_TXT, "getJiraIssue\n")
+        r = self.rodar("skills", GITHUB_ACTIONS="true")
+        self.assertIn("::error file=plugins/fluxo/skills/nova/SKILL.md,line=1::", r.stdout)
+        r = self.rodar("operacoes", GITHUB_ACTIONS="true")
+        self.assertIn("::error file=plugins/fluxo/skills/nova/SKILL.md,line=7::", r.stdout)
+
+    def test_aviso_sai_como_warning(self):
+        r = checar("titulo", "wip: parada", GITHUB_ACTIONS="true")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("::warning file=título do PR,line=1::", r.stdout)
+
+    def test_caracteres_especiais_sao_escapados(self):
+        sys.path.insert(0, os.path.dirname(CHECAR))
+        try:
+            import checar as modulo
+        finally:
+            sys.path.remove(os.path.dirname(CHECAR))
+        self.assertEqual(
+            modulo.anotacao("error", "a:b,c.md", 3, "100%\nlinha"),
+            "::error file=a%3Ab%2Cc.md,line=3::100%25%0Alinha",
+        )
 
 
 class Cli(unittest.TestCase):

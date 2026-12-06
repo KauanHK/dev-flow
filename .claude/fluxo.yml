@@ -28,6 +28,9 @@ verificacao:
   - node --test testes/*.test.mjs
   - node plugins/fluxo/skills/specs/specs.mjs --self-check
   - python3 scripts/checar.py stdlib
+  - python3 scripts/checar.py skills
+  - python3 scripts/checar.py referencias
+  - python3 scripts/checar.py operacoes
 
 changelog:                     # vazio: o projeto não versiona por changelog
 

@@ -7,15 +7,22 @@ Uso, da raiz do repositório:
     python3 scripts/checar.py versao [--base <ref>] [--raiz <pasta>]
     python3 scripts/checar.py commits [--base <ref>] [--raiz <pasta>]
     python3 scripts/checar.py titulo <texto> [--corpo-arquivo <arquivo>]
+    python3 scripts/checar.py skills [--raiz <pasta>]
+    python3 scripts/checar.py referencias [--raiz <pasta>]
+    python3 scripts/checar.py operacoes [--raiz <pasta>]
+    python3 scripts/checar.py estilo [--raiz <pasta>]
 
 Cada subcomando imprime `erro:`/`aviso:` com `caminho:linha` e sai com 1 se houver
-erro. Só usa a biblioteca padrão (como o hook e o `horas.py`), para rodar igual no
-CI e na máquina, sem `pip install`.
+erro. Com `GITHUB_ACTIONS` no ambiente, imprime anotações `::error file=…,line=…::`
+e `::warning …`, que o GitHub mostra no diff do PR. Só usa a biblioteca padrão
+(como o hook e o `horas.py`), para rodar igual no CI e na máquina, sem
+`pip install`.
 """
 
 import argparse
 import ast
 import json
+import os
 import re
 import subprocess
 import sys
@@ -57,8 +64,83 @@ RE_BUMP = re.compile(r"^Bump (\d+(?:\.\d+)*) -> (\d+(?:\.\d+)*)\.[ \t]*$", re.MU
 RE_VERSAO = re.compile(r"\d+(?:\.\d+)*")
 
 
+# Consistência da documentação: skills, caminhos e operações do Atlassian MCP.
+SKILLS_DIR = "plugins/fluxo/skills"
+README = "README.md"
+CLAUDE_MD = ".claude/CLAUDE.md"
+OPERACOES_TXT = "scripts/operacoes-atlassian.txt"
+GLOBS_MD = ("plugins/fluxo/**/*.md", README, CLAUDE_MD)
+EXTENSOES = (".md", ".py", ".mjs", ".json", ".yml")
+# Caminhos que as skills citam mas que são do projeto consumidor do plugin, não
+# deste repositório: não há o que conferir. `docs/nfse/` é o exemplo de grupo de
+# specs do modelo `visao-geral.md`.
+EXCECOES_REFERENCIAS = (".claude/rules/", ".claude/skills/", "docs/nfse/")
+# Onde cada início de caminho é resolvido, na ordem: da raiz do repositório ou de
+# `plugins/fluxo/`. O que não começa por um deles é ignorado (ou, em `modelos/` e
+# `../`, resolvido pela pasta da skill e pelo arquivo).
+INICIOS_DA_RAIZ = ("plugins/", "testes/", "scripts/", "docs/", ".claude/")
+INICIOS_DO_PLUGIN = ("skills/", "agents/", "padroes/", "hooks/")
+VARIAVEL_PLUGIN = "${CLAUDE_PLUGIN_ROOT}/"
+RE_CAMINHO = re.compile(r"[\w./@-]+")
+RE_LINHA_NO_CAMINHO = re.compile(r":\d+(?:-\d+)?$")
+RE_TRECHO_DE_CODIGO = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)", re.DOTALL)
+RE_LINK = re.compile(r"\[[^\]\n]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+RE_OPERACAO = re.compile(
+    r"(?:[a-z]\w*(?:Jira|Atlassian|Confluence)\w*|execute(?:Read|Write|Destructive))"
+    r"(?:\(.*\))?"
+)
+RE_NOME_OPERACAO = re.compile(r"[A-Za-z]\w*")
+
+# Estilo (só avisos): prosa longa e palavras sem acento nos mesmos .md do `referencias`
+# (`GLOBS_MD`).
+LIMITE_COLUNAS = 85
+SEM_ACENTO = {
+    "nao": "não",
+    "voce": "você",
+    "codigo": "código",
+    "sessao": "sessão",
+    "funcao": "função",
+    "especificacao": "especificação",
+    "numero": "número",
+    "ja": "já",
+    "tambem": "também",
+    "entao": "então",
+}
+# Palavra inteira: sem letra, número, `/`, `.` ou `-` colado antes (um caminho ou um
+# arquivo) e sem letra, número, `/` ou `-` depois (o ponto final da frase vale).
+RE_SEM_ACENTO = re.compile(
+    r"(?<![\w./-])(" + "|".join(SEM_ACENTO) + r")(?![\w/-])", re.IGNORECASE
+)
+
+
 class ErroGit(Exception):
     """O git falhou; a mensagem vai para o usuário."""
+
+
+def anotacao(nivel, caminho, linha, texto):
+    """A anotação do GitHub Actions (`::error file=…,line=…::…`), com os escapes."""
+
+    def escapar(valor, propriedade=False):
+        valor = str(valor).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        if propriedade:
+            valor = valor.replace(":", "%3A").replace(",", "%2C")
+        return valor
+
+    return (
+        f"::{nivel} file={escapar(caminho, True)},line={escapar(linha, True)}"
+        f"::{escapar(texto)}"
+    )
+
+
+def relatar(nivel, caminho, linha, texto):
+    """O único ponto de saída de erros e avisos: texto simples, ou anotação no CI.
+
+    `nivel` é `erro` ou `aviso`.
+    """
+    if os.environ.get("GITHUB_ACTIONS"):
+        print(anotacao("error" if nivel == "erro" else "warning", caminho, linha, texto))
+    else:
+        print(f"{nivel}: {caminho}:{linha}: {texto}")
 
 
 class Relatorio:
@@ -69,10 +151,10 @@ class Relatorio:
 
     def erro(self, caminho, linha, texto):
         self.erros += 1
-        print(f"erro: {caminho}:{linha}: {texto}")
+        relatar("erro", caminho, linha, texto)
 
     def aviso(self, caminho, linha, texto):
-        print(f"aviso: {caminho}:{linha}: {texto}")
+        relatar("aviso", caminho, linha, texto)
 
     @property
     def codigo(self):
@@ -276,6 +358,270 @@ def checar_titulo(args):
     return rel.codigo
 
 
+def linhas_fora_de_codigo(texto):
+    """(número da linha, linha) de cada linha fora de blocos de código cercados."""
+    cerca = None
+    for numero, linha in enumerate(texto.split("\n"), 1):
+        marca = re.match(r"\s*(`{3,}|~{3,})", linha)
+        if cerca is None:
+            if marca:
+                cerca = marca.group(1)
+            else:
+                yield numero, linha
+        elif marca and marca.group(1)[0] == cerca[0] and len(marca.group(1)) >= len(cerca):
+            if not linha.strip().strip(cerca[0]):
+                cerca = None
+
+
+def paragrafos(texto):
+    """(primeira linha, texto) de cada parágrafo fora de blocos de código.
+
+    Cada linha de tabela é um parágrafo, para um `|` solto não casar crases de
+    linhas diferentes.
+    """
+    atual, inicio = [], 0
+
+    def fechar():
+        if atual:
+            yield inicio, "\n".join(atual)
+            atual.clear()
+
+    for numero, linha in linhas_fora_de_codigo(texto):
+        if not linha.strip() or linha.lstrip().startswith("|"):
+            yield from fechar()
+            if linha.strip():
+                yield numero, linha
+        else:
+            if not atual:
+                inicio = numero
+            atual.append(linha)
+    yield from fechar()
+
+
+def trechos_de_codigo(texto):
+    """(linha, conteúdo) de cada trecho entre crases fora de blocos de código."""
+    for inicio, paragrafo in paragrafos(texto):
+        for m in RE_TRECHO_DE_CODIGO.finditer(paragrafo):
+            yield inicio + paragrafo.count("\n", 0, m.start()), m.group(2).strip()
+
+
+def links_relativos(texto):
+    """(linha, destino) de cada link `[…](…)` fora de blocos de código."""
+    for inicio, paragrafo in paragrafos(texto):
+        for m in RE_LINK.finditer(paragrafo):
+            yield inicio + paragrafo.count("\n", 0, m.start()), m.group(1)
+
+
+def frontmatter(texto):
+    """Os pares `chave: valor` simples do frontmatter, ou {} se não houver."""
+    linhas = texto.split("\n")
+    if not linhas or linhas[0].strip() != "---":
+        return {}
+    pares = {}
+    for linha in linhas[1:]:
+        if linha.strip() == "---":
+            break
+        m = re.match(r"([\w-]+):\s*(.*)$", linha)
+        if m:
+            pares[m.group(1)] = m.group(2).strip().strip("\"'")
+    return pares
+
+
+def skills_do_plugin(raiz):
+    """Os nomes das pastas de `plugins/fluxo/skills/` que têm `SKILL.md`."""
+    pasta = raiz / SKILLS_DIR
+    if not pasta.is_dir():
+        return []
+    return sorted(p.name for p in pasta.iterdir() if (p / "SKILL.md").is_file())
+
+
+def ler(raiz, nome):
+    """O texto de `raiz/nome`, ou None se o arquivo não existir."""
+    caminho = raiz / nome
+    return caminho.read_text(encoding="utf-8") if caminho.is_file() else None
+
+
+def checar_skills(args):
+    """Toda skill tem linha no README e no CLAUDE.md, e o `name:` é o da pasta."""
+    raiz = Path(args.raiz).resolve()
+    rel = Relatorio()
+    readme = ler(raiz, README)
+    claude = ler(raiz, CLAUDE_MD)
+
+    for nome in skills_do_plugin(raiz):
+        arquivo = f"{SKILLS_DIR}/{nome}/SKILL.md"
+        declarado = frontmatter((raiz / arquivo).read_text(encoding="utf-8")).get("name")
+        if declarado != nome:
+            rel.erro(
+                arquivo,
+                1,
+                f"o `name:` do frontmatter é {declarado!r}, não o da pasta `{nome}`",
+            )
+
+        na_tabela = readme is not None and re.search(
+            rf"^\s*\|[^\n]*`/fluxo:{re.escape(nome)}[ `]", readme, re.MULTILINE
+        )
+        if not na_tabela:
+            rel.erro(
+                arquivo,
+                1,
+                f"a skill `{nome}` não tem linha `/fluxo:{nome}` na tabela do {README}",
+            )
+        na_lista = claude is not None and re.search(
+            rf"^- `{re.escape(nome)}`", claude, re.MULTILINE
+        )
+        if not na_lista:
+            rel.erro(
+                arquivo,
+                1,
+                f"a skill `{nome}` não tem linha `- `{nome}`` na lista do {CLAUDE_MD}",
+            )
+    return rel.codigo
+
+
+def resolver_referencia(raiz, arquivo, referencia, link=False):
+    """O caminho em `raiz` que `referencia` aponta, ou None se não há o que conferir.
+
+    `arquivo` é o caminho, relativo à raiz, do .md que cita. Em link, o que não
+    começa por um prefixo conhecido vale a partir da pasta do arquivo.
+    """
+    if referencia.startswith(VARIAVEL_PLUGIN):
+        return raiz / PLUGIN_DIR / referencia[len(VARIAVEL_PLUGIN) :]
+    if referencia.startswith(INICIOS_DA_RAIZ):
+        if referencia.startswith(EXCECOES_REFERENCIAS):
+            return None
+        return raiz / referencia
+    if referencia.startswith(INICIOS_DO_PLUGIN):
+        return raiz / PLUGIN_DIR / referencia
+    if referencia.startswith("modelos/"):
+        partes = Path(arquivo).parts
+        skills = Path(SKILLS_DIR).parts
+        if partes[: len(skills)] == skills and len(partes) > len(skills) + 1:
+            return raiz.joinpath(*partes[: len(skills) + 1], referencia)
+        return None
+    if referencia.startswith("../") or link:
+        return raiz / Path(arquivo).parent / referencia
+    return None
+
+
+def referencia_conferivel(texto, link=False):
+    """O caminho do texto, sem `:linha` nem `#âncora`, se for um para conferir."""
+    texto = texto.split("#", 1)[0] if link else texto
+    texto = RE_LINHA_NO_CAMINHO.sub("", texto)
+    sem_variavel = texto.removeprefix(VARIAVEL_PLUGIN)
+    if not sem_variavel or not RE_CAMINHO.fullmatch(sem_variavel) or "//" in texto:
+        return None
+    if not (sem_variavel.endswith("/") or sem_variavel.endswith(EXTENSOES)):
+        return None
+    return texto
+
+
+def checar_referencias(args):
+    """Os caminhos entre crases e os links relativos dos .md existem."""
+    raiz = Path(args.raiz).resolve()
+    rel = Relatorio()
+    for caminho in arquivos(raiz, GLOBS_MD):
+        nome = caminho.relative_to(raiz).as_posix()
+        texto = caminho.read_text(encoding="utf-8")
+        citados = [(n, c, False) for n, c in trechos_de_codigo(texto)]
+        citados += [(n, c, True) for n, c in links_relativos(texto)]
+        for linha, bruto, link in sorted(citados, key=lambda c: c[0]):
+            referencia = referencia_conferivel(bruto, link)
+            if referencia is None:
+                continue
+            destino = resolver_referencia(raiz, nome, referencia, link)
+            if destino is not None and not destino.exists():
+                rel.erro(nome, linha, f"`{referencia}` não existe")
+    return rel.codigo
+
+
+def operacoes_conhecidas(raiz):
+    """Os nomes de `scripts/operacoes-atlassian.txt`, sem comentários, ou None."""
+    texto = ler(raiz, OPERACOES_TXT)
+    if texto is None:
+        return None
+    return {
+        linha.split("#", 1)[0].strip()
+        for linha in texto.splitlines()
+        if linha.split("#", 1)[0].strip()
+    }
+
+
+def checar_operacoes(args):
+    """Toda operação do Atlassian MCP citada está em `operacoes-atlassian.txt`."""
+    raiz = Path(args.raiz).resolve()
+    rel = Relatorio()
+    conhecidas = operacoes_conhecidas(raiz)
+    if conhecidas is None:
+        rel.erro(OPERACOES_TXT, 1, "a lista de operações confirmadas não existe")
+        return rel.codigo
+    for caminho in arquivos(raiz, GLOBS_MD):
+        nome = caminho.relative_to(raiz).as_posix()
+        if nome == README:
+            continue
+        for linha, trecho in trechos_de_codigo(caminho.read_text(encoding="utf-8")):
+            if RE_OPERACAO.fullmatch(trecho):
+                operacao = RE_NOME_OPERACAO.match(trecho).group(0)
+                if operacao not in conhecidas:
+                    rel.erro(
+                        nome,
+                        linha,
+                        f"operação `{operacao}` fora de {OPERACOES_TXT}: confirme "
+                        "pelo `discover` e acrescente a ela",
+                    )
+    return rel.codigo
+
+
+def ultima_linha_do_frontmatter(texto):
+    """O número da linha que fecha o frontmatter, ou 0 se o texto não tem um."""
+    linhas = texto.split("\n")
+    if not linhas or linhas[0].strip() != "---":
+        return 0
+    for numero, linha in enumerate(linhas[1:], 2):
+        if linha.strip() == "---":
+            return numero
+    return 0
+
+
+def checar_estilo(args):
+    """Avisa de prosa acima de 85 colunas e de palavras sem acento; nunca erra.
+
+    Lê os mesmos .md do `referencias` (`GLOBS_MD`). Fora do frontmatter e dos blocos
+    de código: a coluna vale para toda linha menos as de tabela e as com URL; as
+    palavras sem acento valem fora de trechos entre crases.
+    """
+    raiz = Path(args.raiz).resolve()
+    rel = Relatorio()
+    for caminho in arquivos(raiz, GLOBS_MD):
+        nome = caminho.relative_to(raiz).as_posix()
+        texto = caminho.read_text(encoding="utf-8")
+        inicio = ultima_linha_do_frontmatter(texto)
+
+        for numero, linha in linhas_fora_de_codigo(texto):
+            if (
+                numero > inicio
+                and len(linha) > LIMITE_COLUNAS
+                and not linha.lstrip().startswith("|")
+                and "://" not in linha
+            ):
+                rel.aviso(
+                    nome, numero, f"linha com {len(linha)} colunas (limite {LIMITE_COLUNAS})"
+                )
+
+        for primeira, paragrafo in paragrafos(texto):
+            limpo = RE_TRECHO_DE_CODIGO.sub(
+                lambda m: re.sub(r"[^\n]", " ", m.group(0)), paragrafo
+            )
+            for deslocamento, linha in enumerate(limpo.split("\n")):
+                numero = primeira + deslocamento
+                if numero <= inicio:
+                    continue
+                for m in RE_SEM_ACENTO.finditer(linha):
+                    certo = SEM_ACENTO[m.group(1).lower()]
+                    rel.aviso(nome, numero, f"`{m.group(1)}` sem acento: `{certo}`")
+    return 0
+
+
 def montar_parser():
     parser = argparse.ArgumentParser(
         description="Verificações do repositório do plugin fluxo."
@@ -330,6 +676,37 @@ def montar_parser():
         "--base", default=BASE_PADRAO, help="aceito por uniformidade; não é usado"
     )
     titulo.set_defaults(func=checar_titulo)
+
+    for nome, funcao, ajuda in (
+        (
+            "skills",
+            checar_skills,
+            "toda skill tem linha no README e no CLAUDE.md e `name:` igual à pasta",
+        ),
+        (
+            "referencias",
+            checar_referencias,
+            "os caminhos e links relativos citados nos .md existem",
+        ),
+        (
+            "operacoes",
+            checar_operacoes,
+            f"as operações do Atlassian MCP citadas estão em {OPERACOES_TXT}",
+        ),
+        (
+            "estilo",
+            checar_estilo,
+            f"avisa (sem reprovar) de linhas com mais de {LIMITE_COLUNAS} colunas "
+            "e de palavras sem acento",
+        ),
+    ):
+        doc = sub.add_parser(nome, help=ajuda)
+        doc.add_argument(
+            "--raiz",
+            default=str(RAIZ_PADRAO),
+            help="raiz do repositório (padrão: a deste script)",
+        )
+        doc.set_defaults(func=funcao)
     return parser
 
 

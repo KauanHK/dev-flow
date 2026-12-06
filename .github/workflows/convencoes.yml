@@ -42,3 +42,12 @@ jobs:
         run: |
           printf '%s' "$CORPO" > "$RUNNER_TEMP/corpo.md"
           python3 scripts/checar.py titulo --corpo-arquivo "$RUNNER_TEMP/corpo.md" -- "$TITULO"
+      # A documentação confere com o plugin. `estilo` só avisa: os avisos viram
+      # anotações no diff do PR e o passo não reprova.
+      - name: Skills, caminhos e operações documentados
+        run: |
+          python3 scripts/checar.py skills
+          python3 scripts/checar.py referencias
+          python3 scripts/checar.py operacoes
+      - name: Estilo da documentação (avisos)
+        run: python3 scripts/checar.py estilo

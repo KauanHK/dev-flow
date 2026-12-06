@@ -22,6 +22,10 @@ node plugins/fluxo/skills/specs/specs.mjs --self-check   # casos embutidos do sp
 python3 scripts/checar.py stdlib                         # só biblioteca padrão (Python e Node)
 python3 scripts/checar.py versao --base origin/main         # bump do version, antes do push
 python3 scripts/checar.py commits --base origin/main        # títulos e coautoria dos commits
+python3 scripts/checar.py skills                         # toda skill no README e no CLAUDE.md
+python3 scripts/checar.py referencias                    # caminhos e links citados nos .md existem
+python3 scripts/checar.py operacoes                      # operações do Atlassian MCP confirmadas
+python3 scripts/checar.py estilo                         # avisos: prosa longa e palavras sem acento
 python3 -m unittest testes.test_guarda_git.GuardaGit.test_push_para_base_ou_producao_pergunta  # um teste
 claude --plugin-dir /home/kauan/Documentos/claude/agent/plugins/fluxo  # testar o plugin sem reinstalar
 ```
@@ -216,7 +220,9 @@ novo de comando vira um teste em `testes/test_guarda_git.py`.
 
 - Tudo em português correto, com acentos; texto quebrado em torno de 85 colunas.
 - As skills citam operações do Atlassian MCP pelo nome; a que não é ferramenta
-  primária é chamada via `discover` + `execute*`. Nunca inventar nome de operação.
+  primária é chamada via `discover` + `execute*`. Nunca inventar nome de operação:
+  a operação nova entra em `scripts/operacoes-atlassian.txt` depois de confirmada
+  pelo `discover`, senão o `checar.py operacoes` reprova o PR.
 - Regras que as skills preservam: nada de push na base, na produção ou numa
   protegida, nem force push sem perguntar; merge só de PR de spec, com a
   autorização do plano do `implementar` e os checks verdes (na produção, com

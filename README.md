@@ -261,6 +261,10 @@ node plugins/fluxo/skills/specs/specs.mjs --self-check   # sem a suíte, onde o 
 python3 scripts/checar.py stdlib                         # só biblioteca padrão
 python3 scripts/checar.py versao --base origin/main         # bump do version, antes do push
 python3 scripts/checar.py commits --base origin/main        # títulos e coautoria dos commits
+python3 scripts/checar.py skills                         # toda skill no README e no CLAUDE.md
+python3 scripts/checar.py referencias                    # caminhos e links citados nos .md existem
+python3 scripts/checar.py operacoes                      # operações do Atlassian MCP confirmadas
+python3 scripts/checar.py estilo                         # avisos: prosa longa e palavras sem acento
 ```
 
 ## Qualidade (CI)
@@ -269,10 +273,11 @@ python3 scripts/checar.py commits --base origin/main        # títulos e coautor
 LLM e sem secret além do `GITHUB_TOKEN` (`permissions: contents: read`; as actions de
 terceiros ficam fixadas por SHA, com a versão num comentário):
 
-- `testes (<os>, py<versão>, node<versão>)`: a `verificacao` do `.claude/fluxo.yml`
-  (os quatro comandos acima) em três casos: ubuntu com Python 3.11 e Node 22 em
-  `America/Sao_Paulo`, ubuntu com Python 3.14 e Node 26 em `UTC`, e macOS com Python
-  3.14 e Node 26 em `America/Sao_Paulo`. O `TZ` de cada caso vai no `env` do job.
+- `testes (<os>, py<versão>, node<versão>)`: os quatro primeiros comandos da
+  `verificacao` do `.claude/fluxo.yml` (os quatro acima) em três casos: ubuntu com
+  Python 3.11 e Node 22 em `America/Sao_Paulo`, ubuntu com Python 3.14 e Node 26 em
+  `UTC`, e macOS com Python 3.14 e Node 26 em `America/Sao_Paulo`. O `TZ` de cada
+  caso vai no `env` do job.
 - `plugin`: instala o Claude CLI do npm (`@anthropic-ai/claude-code`, numa versão
   fixa no workflow) e roda `claude plugin validate .` (marketplace) e
   `claude plugin validate plugins/fluxo` (plugin), sem login.
@@ -304,6 +309,36 @@ três checagens do `checar.py`:
 Localmente, `python3 scripts/checar.py versao|commits [--base <ref>]` (padrão
 `origin/main`) confere a branch antes do push, e
 `python3 scripts/checar.py titulo "<texto>" [--corpo-arquivo <arquivo>]`, o título.
+
+O mesmo job `convencoes` confere ainda a documentação contra o plugin, com mais
+quatro subcomandos do `checar.py` (nos `.md` de `plugins/fluxo/`, no `README.md` e no
+`.claude/CLAUDE.md`):
+
+- `skills`: toda pasta de `plugins/fluxo/skills/` com `SKILL.md` aparece como
+  `/fluxo:<nome>` numa linha de tabela do `README.md` e como `- <nome>` (entre
+  crases) na lista de skills do `.claude/CLAUDE.md`, e o `name:` do frontmatter é o
+  nome da pasta. Erro.
+- `referencias`: os caminhos entre crases e os links relativos fora de blocos de
+  código existem (só os que terminam em `.md`, `.py`, `.mjs`, `.json`, `.yml` ou `/`
+  e não têm `<`, `*`, `{` nem espaço). `${CLAUDE_PLUGIN_ROOT}/…`, `skills/…`,
+  `agents/…`, `padroes/…` e `hooks/…` valem a partir de `plugins/fluxo/`;
+  `plugins/…`, `testes/…`, `scripts/…`, `docs/…` e `.claude/…`, da raiz; `modelos/…`,
+  da pasta da skill; `../…`, do arquivo. Os caminhos do projeto consumidor, como
+  `.claude/rules/…`, ficam numa lista de exceções no script. Erro.
+- `operacoes`: os nomes de operação do Atlassian MCP entre crases (`getJiraIssue`,
+  `executeRead` etc.) estão em `scripts/operacoes-atlassian.txt`, um nome por linha,
+  com comentários `#`. Operação nova entra na lista depois de confirmada pelo
+  `discover`; o check não chama o servidor. Erro.
+- `estilo`: só avisa, nunca reprova. Linhas de prosa acima de 85 colunas (fora de
+  frontmatter, blocos de código, tabelas e linhas com URL) e dez palavras sem acento
+  (`nao`, `voce`, `codigo`, `sessao`, `funcao`, `especificacao`, `numero`, `ja`,
+  `tambem`, `entao`), fora de crases.
+
+Os avisos e os erros saem como anotações do GitHub (`::warning file=…,line=…::` e
+`::error …::`), que aparecem no diff do PR. Localmente, saem como
+`aviso: caminho:linha: …` e `erro: caminho:linha: …`. Os três primeiros também
+estão na `verificacao` do `.claude/fluxo.yml`; o `estilo` fica de fora dela, porque
+só avisa.
 
 Para a `main` exigir esses checks, o dono aplica a proteção uma vez, depois do merge
 (os nomes são os que o GitHub mostra; `enforce_admins: false` deixa o dono dar push
