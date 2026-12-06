@@ -38,7 +38,8 @@ Conferido no repositório:
 - As skills citam 20 operações do Atlassian MCP, mais `discover`, `executeRead` e
   `executeWrite`, todas entre crases e sem prefixo `mcp__`.
 
-Suposição: `node --test testes/` acha os testes no Node 22 (pergunta da spec 02).
+O `node --test testes/` não acha os testes no Node 22: o comando é
+`node --test testes/*.test.mjs` (respondido na spec 02).
 
 Fora do grupo, por decisão do usuário: `anthropics/claude-code-action`, o
 `/fluxo:revisar` no CI, `claude plugin eval` e qualquer outra coisa que chame LLM.

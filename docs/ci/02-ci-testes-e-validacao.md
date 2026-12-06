@@ -100,7 +100,6 @@ tarefa do implementador.
 
 ## Nota para a implementação
 
-- `node --test testes/` acha `testes/specs.test.mjs` no Node 22, que passou a tratar
-  o argumento como glob? Não deu para conferir localmente (Node 26). Se não achar, o
-  comando vira `node --test testes/*.test.mjs` na `verificacao`, no `ci.yml` e nos
-  "Comandos" do `.claude/CLAUDE.md`. Responde quem implementa, rodando no CI.
+- Respondida na implementação: o `node --test testes/` não acha os testes no Node
+  22 (conferido no 22.23.5). O comando é `node --test testes/*.test.mjs`, na
+  `verificacao`, no `ci.yml`, nos "Comandos" do `.claude/CLAUDE.md` e no `README.md`.
