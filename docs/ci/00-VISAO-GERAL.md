@@ -69,7 +69,16 @@ Fora do grupo, por decisão do usuário: `anthropics/claude-code-action`, o
 | [05](05-release-com-tag.md) | tag `fluxo--vX.Y.Z` e GitHub Release a cada versão nova na `main` | ci-02 | 4h |
 | [06](06-lint-e-manutencao-dos-workflows.md) | `actionlint` e `zizmor` nos workflows, Dependabot e validação semanal | ci-04, ci-05 | 4h |
 | [07](07-licenca-e-icone.md) | licença MIT, ícone e validate no perfil `directory` | ci-02 | 2h |
-| | **Total** | | **28h** |
+| [08](08-cadeia-de-bumps.md) | o `versao` aceita uma cadeia de bumps, um por commit que muda o `version` | ci-03 | 2h |
+| | **Total** | | **30h** |
+
+## Mudanças de escopo
+
+| CR | Data | Pedido | O que muda nas specs | Δ horas | Aditivo |
+|---|---|---|---|---|---|
+| CR1 | 2026-12-06 | o `checar.py versao` aceita uma cadeia de bumps, porque a branch de integração do grupo sobe a versão em dois commits e o PR #21 fica vermelho (Kauan, sessão do Claude Code, 2026-12-06) | nova 08 | +2h | — |
+
+Total: 28h antes da CR1 → 30h depois da CR1.
 
 ## Ordem de execução
 
@@ -77,6 +86,7 @@ Fora do grupo, por decisão do usuário: `anthropics/claude-code-action`, o
 01 janela ─► 02 ci-testes ─┬─► 03 convencoes ─► 04 documentacao ─┐
                            ├─► 05 release ───────────────────────┴─► 06 lint
                            └─► 07 licenca-e-icone
+03 convencoes ─► 08 cadeia-de-bumps
 ```
 
 A 01 vem antes de tudo porque sem ela o CI nasce vermelho e nenhum PR do grupo passa
@@ -98,11 +108,15 @@ usa essa branch como base.
 | 5 | 05 | 04 pronta (desce por tocar o `README.md` da 03 e da 04) |
 | 6 | 06 | 04 e 05 prontas |
 | 7 | 07 | 06 pronta (desce por tocar o `README.md` das anteriores) |
+| 8 | 08 | 07 pronta (desce por tocar o `README.md` e o `testes/test_checar.py` das anteriores) |
 
 Todas as specs da 02 em diante acrescentam um trecho à seção "Qualidade (CI)" do
 `README.md`: por isso 05 e 07, que pelas dependências poderiam começar logo depois
 da 02, saem uma de cada vez. O grupo é todo em sequência. A 07 vem depois da 06, e o
 lint da 06 confere o `ci.yml` que a 07 muda no próprio PR dela.
+
+A 08 entrou pela CR1, com as outras já na branch de integração `feat/dev-1-ci`. Ela
+nasce dessa branch e o PR dela vai para ela, porque é o que deixa o PR #21 verde.
 
 ## Regras que valem para todas as specs
 
