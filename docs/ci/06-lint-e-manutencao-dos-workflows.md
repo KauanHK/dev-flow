@@ -5,7 +5,7 @@ depende_de: [ci-04, ci-05]
 estimativa_h: 4
 status: aprovada
 jira: DEV-7
-toca: [.github/workflows/workflows.yml, .github/workflows/semanal.yml, .github/dependabot.yml, README.md]
+toca: [.github/workflows/workflows.yml, .github/workflows/semanal.yml, .github/dependabot.yml, .github/workflows/ci.yml, .github/workflows/release.yml, testes/test_checar.py, README.md]
 ---
 
 # Spec 06 — Lint dos workflows, Dependabot e validação semanal
@@ -65,11 +65,21 @@ automática das actions e uma rodada semanal com as versões mais novas.
 
 ## Critérios de aceite
 
-- [ ] O `actionlint` e o `zizmor` passam em todos os workflows do repositório.
-- [ ] Um PR que põe `${{ github.event.pull_request.title }}` dentro de um `run:`
+- [x] O `actionlint` e o `zizmor` passam em todos os workflows do repositório.
+      (actionlint 1.7.12 e zizmor 1.33.1 locais, rc=0; o job roda neste PR)
+- [x] Um PR que põe `${{ github.event.pull_request.title }}` dentro de um `run:`
       fica vermelho no `zizmor`.
+      (zizmor em arquivo temporário: `error[template-injection]`, rc=14)
 - [ ] O `dependabot.yml` é aceito pelo GitHub (aba Insights → Dependency graph →
       Dependabot sem erro) e agrupa as actions num PR semanal.
+      (esquema oficial validado com `check-jsonschema`; a aba Insights e o
+      primeiro PR agrupado só se conferem depois do merge na `main`)
 - [ ] O `semanal.yml` roda pelo `workflow_dispatch` com o CLI `latest` e passa.
-- [ ] Nenhum dos três usa secret além do `GITHUB_TOKEN`; actions fixadas por SHA.
-- [ ] O `README.md` descreve os três e o desligamento do cron depois de 60 dias.
+      (o `workflow_dispatch` só aparece na branch padrão: rodar
+      `gh workflow run semanal.yml --ref main` depois do merge)
+- [x] Nenhum dos três usa secret além do `GITHUB_TOKEN`; actions fixadas por SHA.
+      (`WorkflowsDeManutencao.test_nenhum_secret_alem_do_github_token`,
+      `test_actions_por_sha_com_a_versao_no_comentario`; zizmor `unpinned-uses`)
+- [x] O `README.md` descreve os três e o desligamento do cron depois de 60 dias.
+      (conferido no texto pelo implementador; passa em `skills`,
+      `referencias` e `operacoes`)

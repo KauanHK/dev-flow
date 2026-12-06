@@ -67,7 +67,8 @@ jobs:
         with:
           node-version: "26"
       - name: Instala o Claude CLI (versão fixa)
-        run: npm i -g @anthropic-ai/claude-code@2.1.337
+        # Sem package.json nem lockfile no repositório: a versão exata é o que fixa.
+        run: npm i -g @anthropic-ai/claude-code@2.1.337 # zizmor: ignore[adhoc-packages]
       - name: Valida o marketplace
         run: claude plugin validate .
       - name: Valida o plugin

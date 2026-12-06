@@ -1,0 +1,72 @@
+name: Semanal
+
+# Roda toda segunda às 09:00 UTC (e à mão) com o Claude CLI, o Python e o Node mais
+# novos, para avisar quando uma versão nova quebrar o plugin. Falha vira o e-mail
+# padrão do GitHub para workflow agendado; não abre issue. Sem LLM e sem secret.
+# O GitHub desliga o `schedule` de repositório público sem atividade por 60 dias
+# (ver "Qualidade (CI)" no README.md).
+on:
+  schedule:
+    - cron: "0 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plugin:
+    name: plugin (claude latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: latest
+      # A versão mais nova de propósito: o `ci.yml` fixa a dele (X7) e este job avisa
+      # quando uma versão nova do CLI recusar o plugin.
+      - name: Instala o Claude CLI (mais novo)
+        run: npm i -g @anthropic-ai/claude-code@latest # zizmor: ignore[adhoc-packages]
+      - name: Versão do CLI
+        run: claude --version
+      - name: Valida o marketplace
+        run: claude plugin validate .
+      - name: Valida o plugin
+        run: claude plugin validate plugins/fluxo
+
+  testes:
+    name: testes (python 3.x, node latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TZ: UTC
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.x"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: latest
+      # Os comandos da `verificacao` do .claude/fluxo.yml.
+      - name: Testes do hook, do horas.py e do checar.py
+        run: python3 -m unittest discover testes
+      - name: Testes do specs.mjs
+        run: node --test testes/*.test.mjs
+      - name: Casos embutidos do specs.mjs
+        run: node plugins/fluxo/skills/specs/specs.mjs --self-check
+      - name: Só biblioteca padrão
+        run: python3 scripts/checar.py stdlib
+      - name: Skills, caminhos e operações documentados
+        run: |
+          python3 scripts/checar.py skills
+          python3 scripts/checar.py referencias
+          python3 scripts/checar.py operacoes

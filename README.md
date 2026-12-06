@@ -372,6 +372,40 @@ só no job `release`). Roda no push na `main` que muda o
   com `gh release create` ou apague a tag remota (`git push origin :refs/tags/<tag>`)
   e rode de novo.
 
+Os workflows e as actions também são conferidos e mantidos, sem LLM e sem secret
+além do `GITHUB_TOKEN` (`contents: read`, actions fixadas por SHA):
+
+- **Lint dos workflows.** `.github/workflows/workflows.yml` roda nos pull requests e
+  nos pushes na `main` que mexem em `.github/`, com dois jobs. `actionlint` confere a
+  sintaxe e as expressões (e roda o `shellcheck` nos `run:`), com o binário oficial
+  numa versão fixa e o checksum conferido. `zizmor` confere a segurança (como a
+  interpolação de `${{ github.event.pull_request.title }}` num `run:`, que o deixa
+  vermelho) com `pipx run zizmor==<versão> --format plain .github/`, sem token e sem
+  chamar a API. Os dois também cobrem o `dependabot.yml`, no caso do `zizmor`. As
+  exceções ao `zizmor` ficam num comentário `# zizmor: ignore[…]` na própria linha,
+  com o motivo: hoje, só o `npm i -g` do Claude CLI, sem `package.json` nem lockfile
+  (a versão exata é o que fixa). Para subir o `actionlint`, troque no workflow a
+  versão e o `sha256` (do `actionlint_<versão>_checksums.txt` da release) juntos; o
+  `zizmor` sobe pela versão no comando. Os dois ficam de fora da proteção da `main`,
+  porque só rodam quando `.github/` muda.
+- **Dependabot.** `.github/dependabot.yml` abre, toda segunda, um PR só com as
+  atualizações das actions (`github-actions`, diretório `/`, agrupadas), que mexe no
+  SHA e no comentário da versão juntos. O título sai como `ci: bump …`, que passa no
+  check de títulos, e uma versão recém-publicada espera sete dias (`cooldown`).
+  Não há `pip` nem `npm` aqui: o projeto não tem dependências.
+- **Validação semanal.** `.github/workflows/semanal.yml` roda toda segunda às 09:00
+  UTC e à mão (`workflow_dispatch`), com o Claude CLI `latest`, Python `3.x` e Node
+  `latest` (o `ci.yml` fixa as versões). O job `plugin` roda os dois
+  `claude plugin validate`; o job `testes` roda a `verificacao` do
+  `.claude/fluxo.yml` com `TZ=UTC`. Quando falha, o GitHub manda o e-mail padrão de
+  workflow agendado; não abre issue. Para rodar já: "Actions" → "Semanal" → "Run
+  workflow", ou `gh workflow run semanal.yml`.
+- **O cron desliga sozinho.** O GitHub desativa os workflows agendados de um
+  repositório público sem atividade (commits, PRs, issues) por 60 dias, e o
+  semanal para de rodar sem aviso. Para religar: "Actions" → "Semanal" → "Enable
+  workflow", ou `gh workflow enable semanal.yml`. Qualquer atividade nova no
+  repositório recomeça a contagem dos 60 dias.
+
 Para a `main` exigir esses checks, o dono aplica a proteção uma vez, depois do merge
 (os nomes são os que o GitHub mostra; `enforce_admins: false` deixa o dono dar push
 direto numa emergência):

@@ -476,10 +476,104 @@ class WorkflowRelease(unittest.TestCase):
         self.assertIn("concurrency:\n  group: release\n  cancel-in-progress: false\n", self.codigo)
         self.assertIn("timeout-minutes:", self.codigo)
 
+    def test_credencial_so_no_passo_do_push(self):
+        self.assertEqual(self.codigo.count("persist-credentials: false"), 1)
+        antes, passo = self.codigo.split("name: Cria a tag e a envia")
+        passo = passo.split("name: Cria a release")[0]
+        self.assertIn("GIT_CONFIG_VALUE_0", passo)
+        self.assertNotIn("extraheader", antes)
+        self.assertIn("::add-mask::", passo)
+
     def test_idempotente_pelo_ls_remote_e_so_na_main(self):
         self.assertIn("git ls-remote --tags origin", self.codigo)
         self.assertIn("if: github.ref == 'refs/heads/main'", self.codigo)
         self.assertIn("claude plugin tag plugins/fluxo --push", self.codigo)
+
+
+class WorkflowsDeManutencao(unittest.TestCase):
+    """workflows.yml, semanal.yml e dependabot.yml: SHA, permissões, limites, secrets."""
+
+    ARQUIVOS = ("workflows.yml", "semanal.yml")
+
+    def bruto(self, *partes):
+        caminho = os.path.join(RAIZ_REPO, ".github", *partes)
+        with open(caminho, encoding="utf-8") as arquivo:
+            return arquivo.read()
+
+    def codigo(self, *partes):
+        # O texto sem comentários: os testes olham o YAML, não as explicações.
+        return "\n".join(
+            linha
+            for linha in self.bruto(*partes).splitlines()
+            if not linha.lstrip().startswith("#")
+        )
+
+    def test_actions_por_sha_com_a_versao_no_comentario(self):
+        for nome in self.ARQUIVOS:
+            usos = [l for l in self.bruto("workflows", nome).splitlines() if "uses:" in l]
+            self.assertTrue(usos, nome)
+            for linha in usos:
+                self.assertRegex(linha, r"@[0-9a-f]{40} # v\d+\.\d+\.\d+$", nome)
+
+    def test_nenhum_secret_alem_do_github_token(self):
+        for nome in self.ARQUIVOS:
+            codigo = self.codigo("workflows", nome)
+            self.assertNotIn("secrets.", codigo, nome)
+            self.assertNotIn("claude-code-action", codigo, nome)
+
+    def test_permissoes_so_de_leitura(self):
+        for nome in self.ARQUIVOS:
+            codigo = self.codigo("workflows", nome)
+            self.assertIn("permissions:\n  contents: read\n", codigo, nome)
+            self.assertNotIn("write", codigo, nome)
+
+    def test_concurrency_e_timeout_em_cada_job(self):
+        for nome in self.ARQUIVOS:
+            codigo = self.codigo("workflows", nome)
+            antes, jobs = codigo.split("\njobs:\n")
+            self.assertIn("concurrency:\n  group: ${{ github.workflow }}-${{ github.ref }}\n", antes, nome)
+            nomes = re.findall(r"^  \S.*:$", jobs, re.M)
+            self.assertTrue(nomes, nome)
+            self.assertEqual(jobs.count("timeout-minutes:"), len(nomes), nome)
+
+    def test_workflows_so_em_pr_e_main_com_cancelamento(self):
+        codigo = self.codigo("workflows", "workflows.yml")
+        gatilho = codigo.split("permissions:")[0]
+        self.assertIn("pull_request:\n    paths:\n      - \".github/**\"", gatilho)
+        self.assertIn("push:\n    branches: [main]\n    paths:\n      - \".github/**\"", gatilho)
+        self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", codigo)
+
+    def test_versoes_fixas_do_actionlint_e_do_zizmor(self):
+        codigo = self.codigo("workflows", "workflows.yml")
+        self.assertRegex(codigo, r'VERSAO: "\d+\.\d+\.\d+"')
+        self.assertRegex(codigo, r"SHA256: [0-9a-f]{64}\n")
+        self.assertIn("sha256sum --check", codigo)
+        self.assertRegex(codigo, r"pipx run zizmor==\d+\.\d+\.\d+ ")
+        self.assertNotIn("gh-token", codigo)
+        self.assertEqual(expressoes_no_run(codigo), [])
+
+    def test_semanal_agenda_e_roda_a_mao_com_o_cli_mais_novo(self):
+        codigo = self.codigo("workflows", "semanal.yml")
+        self.assertIn('cron: "0 9 * * 1"', codigo)
+        self.assertIn("workflow_dispatch:", codigo)
+        self.assertNotIn("pull_request", codigo)
+        self.assertIn("npm i -g @anthropic-ai/claude-code@latest", codigo)
+        self.assertIn("claude plugin validate .\n", codigo)
+        self.assertIn("claude plugin validate plugins/fluxo\n", codigo)
+        self.assertIn("TZ: UTC", codigo)
+        self.assertIn('python-version: "3.x"', codigo)
+        self.assertIn("node-version: latest", codigo)
+        self.assertEqual(expressoes_no_run(codigo), [])
+
+    def test_dependabot_actions_semanal_agrupado_com_prefixo_ci(self):
+        codigo = self.codigo("dependabot.yml")
+        self.assertIn("package-ecosystem: github-actions", codigo)
+        self.assertIn("directory: /\n", codigo)
+        self.assertIn("interval: weekly", codigo)
+        self.assertIn('patterns: ["*"]', codigo)
+        self.assertIn("prefix: ci\n", codigo)
+        self.assertNotIn("pip", codigo)
+        self.assertNotIn("npm", codigo)
 
 
 README_COM = "| `/fluxo:{nome}` | Faz {nome} |\n"
