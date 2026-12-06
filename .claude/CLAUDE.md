@@ -17,13 +17,17 @@ processo completo, incluindo as etapas ainda não feitas, está em `fluxo.json`
 
 ```bash
 python3 -m unittest discover testes                      # testes do hook e do horas.py
-node --test testes/                                      # testes do specs.mjs
+node --test testes/*.test.mjs                            # testes do specs.mjs
 node plugins/fluxo/skills/specs/specs.mjs --self-check   # casos embutidos do specs.mjs
+python3 scripts/checar.py stdlib                         # só biblioteca padrão (Python e Node)
 python3 -m unittest testes.test_guarda_git.GuardaGit.test_push_para_base_ou_producao_pergunta  # um teste
 claude --plugin-dir /home/kauan/Documentos/claude/agent/plugins/fluxo  # testar o plugin sem reinstalar
 ```
 
-Não há build nem lint. O hook e o `horas.py` usam só a biblioteca padrão do Python
+Não há build nem lint, mas o CI (`.github/workflows/ci.yml`) roda os quatro
+primeiros comandos acima em matriz e valida o plugin com `claude plugin validate`.
+O glob `*.test.mjs` é necessário porque o `node --test testes/` não acha os testes
+no Node 22. O hook e o `horas.py` usam só a biblioteca padrão do Python
 (de propósito: leem o `fluxo.yml` sem PyYAML), e o `specs.mjs` só a do Node (lê o
 frontmatter sem biblioteca de YAML).
 

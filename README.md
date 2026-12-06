@@ -256,8 +256,53 @@ esforço e, na dúvida, pergunta. Os testes ficam em `testes/`, com os do
 
 ```
 python3 -m unittest discover testes
-node --test testes/
+node --test testes/*.test.mjs
 node plugins/fluxo/skills/specs/specs.mjs --self-check   # sem a suíte, onde o plugin está instalado
+python3 scripts/checar.py stdlib                         # só biblioteca padrão
+```
+
+## Qualidade (CI)
+
+`.github/workflows/ci.yml` roda em todo pull request e em todo push na `main`, sem
+LLM e sem secret além do `GITHUB_TOKEN` (`permissions: contents: read`; as actions de
+terceiros ficam fixadas por SHA, com a versão num comentário):
+
+- `testes (<os>, py<versão>, node<versão>)`: a `verificacao` do `.claude/fluxo.yml`
+  (os quatro comandos acima) em três casos: ubuntu com Python 3.11 e Node 22 em
+  `America/Sao_Paulo`, ubuntu com Python 3.14 e Node 26 em `UTC`, e macOS com Python
+  3.14 e Node 26 em `America/Sao_Paulo`. O `TZ` de cada caso vai no `env` do job.
+- `plugin`: instala o Claude CLI do npm (`@anthropic-ai/claude-code`, numa versão
+  fixa no workflow) e roda `claude plugin validate .` (marketplace) e
+  `claude plugin validate plugins/fluxo` (plugin), sem login.
+
+`scripts/checar.py` reúne as checagens do repositório, só com a biblioteca padrão do
+Python. O subcomando `stdlib` lê os imports de `plugins/fluxo/hooks/*.py`,
+`plugins/fluxo/skills/**/*.py` e `scripts/*.py` e erra no módulo que não é da
+biblioteca padrão; nos `.mjs` e `.js` de `plugins/fluxo/`, erra no import que não é
+`node:*` nem relativo. Cada erro sai como `erro: caminho:linha: …` e o código de saída
+é 1.
+
+Para a `main` exigir esses checks, o dono aplica a proteção uma vez, depois do merge
+(os nomes são os que o GitHub mostra; `enforce_admins: false` deixa o dono dar push
+direto numa emergência):
+
+```bash
+gh api -X PUT repos/{owner}/{repo}/branches/main/protection --input - <<'JSON'
+{
+  "required_status_checks": {
+    "strict": false,
+    "contexts": [
+      "testes (ubuntu-latest, py3.11, node22)",
+      "testes (ubuntu-latest, py3.14, node26)",
+      "testes (macos-latest, py3.14, node26)",
+      "plugin"
+    ]
+  },
+  "enforce_admins": false,
+  "required_pull_request_reviews": null,
+  "restrictions": null
+}
+JSON
 ```
 
 ## Próximos passos
