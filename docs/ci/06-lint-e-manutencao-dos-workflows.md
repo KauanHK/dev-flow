@@ -5,7 +5,7 @@ depende_de: [ci-04, ci-05]
 estimativa_h: 4
 status: aprovada
 jira: DEV-7
-toca: [.github/workflows/workflows.yml, .github/workflows/semanal.yml, .github/dependabot.yml, README.md]
+toca: [.github/workflows/workflows.yml, .github/workflows/semanal.yml, .github/dependabot.yml, .github/workflows/ci.yml, .github/workflows/release.yml, testes/test_checar.py, README.md]
 ---
 
 # Spec 06 — Lint dos workflows, Dependabot e validação semanal
