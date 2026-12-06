@@ -418,6 +418,10 @@ class Workflow(unittest.TestCase):
         self.assertIn("fetch-depth: 0", self.texto)
         self.assertIn("\n  convencoes:\n", self.texto)
 
+    def test_roda_os_checks_da_documentacao(self):
+        for comando in ("skills", "referencias", "operacoes", "estilo"):
+            self.assertIn(f"python3 scripts/checar.py {comando}\n", self.texto)
+
 
 README_COM = "| `/fluxo:{nome}` | Faz {nome} |\n"
 CLAUDE_COM = "- `{nome}` grava o que {nome} grava.\n"
