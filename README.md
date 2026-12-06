@@ -280,7 +280,8 @@ terceiros ficam fixadas por SHA, com a versão num comentário):
   caso vai no `env` do job.
 - `plugin`: instala o Claude CLI do npm (`@anthropic-ai/claude-code`, numa versão
   fixa no workflow) e roda `claude plugin validate .` (marketplace) e
-  `claude plugin validate plugins/fluxo` (plugin), sem login.
+  `claude plugin validate plugins/fluxo --profile directory` (plugin, com as regras
+  do diretório de plugins: licença e ícone), sem login.
 
 `scripts/checar.py` reúne as checagens do repositório, só com a biblioteca padrão do
 Python. O subcomando `stdlib` lê os imports de `plugins/fluxo/hooks/*.py`,
@@ -396,8 +397,8 @@ além do `GITHUB_TOKEN` (`contents: read`, actions fixadas por SHA):
 - **Validação semanal.** `.github/workflows/semanal.yml` roda toda segunda às 09:00
   UTC e à mão (`workflow_dispatch`), com o Claude CLI `latest`, Python `3.x` e Node
   `latest` (o `ci.yml` fixa as versões). O job `plugin` roda os dois
-  `claude plugin validate`; o job `testes` roda a `verificacao` do
-  `.claude/fluxo.yml` com `TZ=UTC`. Quando falha, o GitHub manda o e-mail padrão de
+  `claude plugin validate` (o do plugin com `--profile directory`); o job `testes`
+  roda a `verificacao` do `.claude/fluxo.yml` com `TZ=UTC`. Quando falha, o GitHub manda o e-mail padrão de
   workflow agendado; não abre issue. Para rodar já: "Actions" → "Semanal" → "Run
   workflow", ou `gh workflow run semanal.yml`.
 - **O cron desliga sozinho.** O GitHub desativa os workflows agendados de um
@@ -405,6 +406,19 @@ além do `GITHUB_TOKEN` (`contents: read`, actions fixadas por SHA):
   semanal para de rodar sem aviso. Para religar: "Actions" → "Semanal" → "Enable
   workflow", ou `gh workflow enable semanal.yml`. Qualquer atividade nova no
   repositório recomeça a contagem dos 60 dias.
+
+**Licença e ícone.** O plugin é MIT (`LICENSE` na raiz, `"license": "MIT"` no
+`plugin.json`). O ícone, `plugins/fluxo/.claude-plugin/icon.png` (PNG RGB de
+512 × 512 px, três blocos ligados por setas), sai de um script só com a biblioteca
+padrão e sempre com os mesmos bytes; para regenerá-lo depois de mudar o desenho:
+
+```bash
+python3 scripts/gerar_icone.py          # grava o icon.png do plugin
+python3 scripts/gerar_icone.py saida.png  # grava em outro caminho
+```
+
+O `testes/test_gerar_icone.py` confere o cabeçalho e que o PNG commitado é idêntico
+ao que o script gera.
 
 Para a `main` exigir esses checks, o dono aplica a proteção uma vez, depois do merge
 (os nomes são os que o GitHub mostra; `enforce_admins: false` deixa o dono dar push
