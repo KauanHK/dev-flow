@@ -2,7 +2,6 @@
 name: implementar
 description: Implementa uma spec ou um grupo de specs na máquina do dev — confere o grupo com o specs.mjs, roda em paralelo, cada uma na sua worktree, as specs da mesma onda que não tocam os mesmos arquivos, divide cada spec em etapas, implementa, revisa e corrige com subagentes, e entrega em branches locais ou em PRs, empilhados ou não, com o card do Jira atualizado. Com a autorização do usuário no plano, espera os checks de cada PR e faz o merge no alvo escolhido, a branch de integração do grupo ou a base.
 argument-hint: <caminho da spec ou do grupo | chave do Jira> [--merge <branch>]
-disable-model-invocation: true
 ---
 
 # Implementar specs

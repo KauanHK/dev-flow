@@ -2,7 +2,6 @@
 name: apontar-horas
 description: Mede o tempo que o usuário passou interagindo com o Claude Code num dia, em todos os projetos, propõe os apontamentos por card ou épico do Jira e, com a confirmação dele, lança os worklogs. O planejamento (intake, estimativa, specs) vai para o épico do grupo; o que ainda não tem épico fica pendente até o /fluxo:jira criá-lo. Use no fim do dia.
 argument-hint: "[AAAA-MM-DD]"
-disable-model-invocation: true
 ---
 
 # Apontar as horas do dia
