@@ -4,7 +4,7 @@ tipo: fix
 depende_de: [ci-03]
 estimativa_h: 2
 status: aprovada
-jira:
+jira: DEV-9
 toca: [scripts/checar.py, testes/test_checar.py, README.md]
 ---
 
