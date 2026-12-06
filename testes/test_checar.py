@@ -559,11 +559,18 @@ class WorkflowsDeManutencao(unittest.TestCase):
         self.assertNotIn("pull_request", codigo)
         self.assertIn("npm i -g @anthropic-ai/claude-code@latest", codigo)
         self.assertIn("claude plugin validate .\n", codigo)
-        self.assertIn("claude plugin validate plugins/fluxo\n", codigo)
+        self.assertIn("claude plugin validate plugins/fluxo --profile directory\n", codigo)
         self.assertIn("TZ: UTC", codigo)
         self.assertIn('python-version: "3.x"', codigo)
         self.assertIn("node-version: latest", codigo)
         self.assertEqual(expressoes_no_run(codigo), [])
+
+    def test_ci_valida_o_plugin_no_perfil_directory_e_o_marketplace_no_comum(self):
+        codigo = self.codigo("workflows", "ci.yml")
+        self.assertIn("claude plugin validate .\n", codigo)
+        self.assertTrue(
+            codigo.endswith("claude plugin validate plugins/fluxo --profile directory")
+        )
 
     def test_dependabot_actions_semanal_agrupado_com_prefixo_ci(self):
         codigo = self.codigo("dependabot.yml")

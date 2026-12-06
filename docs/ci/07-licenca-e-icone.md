@@ -5,7 +5,7 @@ depende_de: [ci-02]
 estimativa_h: 2
 status: aprovada
 jira: DEV-8
-toca: [LICENSE, plugins/fluxo/.claude-plugin/plugin.json, plugins/fluxo/.claude-plugin/icon.png, scripts/gerar_icone.py, testes/test_gerar_icone.py, .github/workflows/ci.yml, .github/workflows/semanal.yml, README.md]
+toca: [LICENSE, plugins/fluxo/.claude-plugin/plugin.json, plugins/fluxo/.claude-plugin/icon.png, scripts/gerar_icone.py, testes/test_gerar_icone.py, .github/workflows/ci.yml, .github/workflows/semanal.yml, testes/test_checar.py, README.md]
 ---
 
 # Spec 07 — Licença MIT, ícone e validação no perfil `directory`
