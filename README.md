@@ -398,9 +398,9 @@ além do `GITHUB_TOKEN` (`contents: read`, actions fixadas por SHA):
   UTC e à mão (`workflow_dispatch`), com o Claude CLI `latest`, Python `3.x` e Node
   `latest` (o `ci.yml` fixa as versões). O job `plugin` roda os dois
   `claude plugin validate` (o do plugin com `--profile directory`); o job `testes`
-  roda a `verificacao` do `.claude/fluxo.yml` com `TZ=UTC`. Quando falha, o GitHub manda o e-mail padrão de
-  workflow agendado; não abre issue. Para rodar já: "Actions" → "Semanal" → "Run
-  workflow", ou `gh workflow run semanal.yml`.
+  roda a `verificacao` do `.claude/fluxo.yml` com `TZ=UTC`. Quando falha, o GitHub
+  manda o e-mail padrão de workflow agendado; não abre issue. Para rodar já:
+  "Actions" → "Semanal" → "Run workflow", ou `gh workflow run semanal.yml`.
 - **O cron desliga sozinho.** O GitHub desativa os workflows agendados de um
   repositório público sem atividade (commits, PRs, issues) por 60 dias, e o
   semanal para de rodar sem aviso. Para religar: "Actions" → "Semanal" → "Enable
