@@ -1,0 +1,44 @@
+name: Convenções
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  convencoes:
+    name: convencoes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      # O título, o corpo e a base do PR chegam só por `env:` e por arquivo, nunca
+      # interpolados no `run:` (injeção de shell). Os PRs do grupo vão para branches
+      # de integração, então a base é a do PR e não a `main`.
+      - name: Versão do plugin e linha `Bump X -> Y.`
+        env:
+          BASE: origin/${{ github.base_ref }}
+        run: python3 scripts/checar.py versao --base "$BASE"
+      - name: Títulos e coautoria dos commits do PR
+        env:
+          BASE: origin/${{ github.base_ref }}
+        run: python3 scripts/checar.py commits --base "$BASE"
+      - name: Título e corpo do PR
+        env:
+          TITULO: ${{ github.event.pull_request.title }}
+          CORPO: ${{ github.event.pull_request.body }}
+        run: |
+          printf '%s' "$CORPO" > "$RUNNER_TEMP/corpo.md"
+          python3 scripts/checar.py titulo --corpo-arquivo "$RUNNER_TEMP/corpo.md" -- "$TITULO"

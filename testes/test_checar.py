@@ -383,6 +383,39 @@ class Titulo(unittest.TestCase):
         self.assertEqual(self.titulo("feat: x", "Resumo.\n").returncode, 0)
 
 
+class Workflow(unittest.TestCase):
+    """O convencoes.yml não interpola o PR no `run:` (injeção de shell)."""
+
+    def setUp(self):
+        caminho = os.path.join(RAIZ_REPO, ".github", "workflows", "convencoes.yml")
+        with open(caminho, encoding="utf-8") as arquivo:
+            self.texto = arquivo.read()
+
+    def test_titulo_e_corpo_nao_vao_no_run(self):
+        linhas = self.texto.splitlines()
+        em_run = False
+        indent = 0
+        for linha in linhas:
+            atual = len(linha) - len(linha.lstrip())
+            if em_run and linha.strip() and atual <= indent:
+                em_run = False
+            if em_run or linha.lstrip().lstrip("- ").startswith("run:"):
+                if not em_run:
+                    indent = atual
+                    em_run = linha.rstrip().endswith(("|", ">", "|-", ">-"))
+                self.assertNotIn("${{", linha, f"expressão no run: {linha!r}")
+
+    def test_titulo_e_corpo_chegam_por_env(self):
+        self.assertIn("TITULO: ${{ github.event.pull_request.title }}", self.texto)
+        self.assertIn("CORPO: ${{ github.event.pull_request.body }}", self.texto)
+
+    def test_gatilho_e_job_estavel(self):
+        for tipo in ("opened", "synchronize", "reopened", "edited"):
+            self.assertIn(tipo, self.texto)
+        self.assertIn("fetch-depth: 0", self.texto)
+        self.assertIn("\n  convencoes:\n", self.texto)
+
+
 class Cli(unittest.TestCase):
     def test_sem_subcomando_falha(self):
         self.assertNotEqual(checar().returncode, 0)
