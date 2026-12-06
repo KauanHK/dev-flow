@@ -38,7 +38,7 @@ jobs:
       - name: Valida o marketplace
         run: claude plugin validate .
       - name: Valida o plugin
-        run: claude plugin validate plugins/fluxo
+        run: claude plugin validate plugins/fluxo --profile directory
 
   testes:
     name: testes (python 3.x, node latest)
