@@ -2,16 +2,16 @@
 
 jira:
   site: kauanhk.atlassian.net
-  projeto: PES
-  cliente: fluxo-dev           # sem componentes no PES (team-managed): vira o prefixo do título e a label
+  projeto: DEV
+  cliente: fluxo-dev           # sem componentes no DEV (team-managed): vira o prefixo do título e a label
   tipo_epico: Epic
   tipo_card: Tarefa
   link_dependencia: Blocks
-  estimativa: timetracking
-  quadro:                      # vazio: o quadro PES é Kanban, o fluxo não mexe em sprint
+  estimativa: nenhuma            # DEV não tem controle de tempo; a estimativa fica na descrição
+  quadro:                      # vazio: o quadro do DEV não foi configurado, o fluxo não mexe em sprint
   status:
-    em_andamento: Em andamento
-    em_revisao: Em revisão
+    em_andamento: Em desenvolvimento
+    em_revisao: Em teste
     concluido: Concluído
 
 git:
