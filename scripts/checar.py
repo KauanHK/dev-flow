@@ -10,6 +10,7 @@ Uso, da raiz do repositório:
     python3 scripts/checar.py skills [--raiz <pasta>]
     python3 scripts/checar.py referencias [--raiz <pasta>]
     python3 scripts/checar.py operacoes [--raiz <pasta>]
+    python3 scripts/checar.py estilo [--raiz <pasta>]
 
 Cada subcomando imprime `erro:`/`aviso:` com `caminho:linha` e sai com 1 se houver
 erro. Com `GITHUB_ACTIONS` no ambiente, imprime anotações `::error file=…,line=…::`
@@ -89,6 +90,27 @@ RE_OPERACAO = re.compile(
     r"(?:\(.*\))?"
 )
 RE_NOME_OPERACAO = re.compile(r"[A-Za-z]\w*")
+
+# Estilo (só avisos): prosa longa e palavras sem acento nos mesmos .md do `referencias`
+# (`GLOBS_MD`).
+LIMITE_COLUNAS = 85
+SEM_ACENTO = {
+    "nao": "não",
+    "voce": "você",
+    "codigo": "código",
+    "sessao": "sessão",
+    "funcao": "função",
+    "especificacao": "especificação",
+    "numero": "número",
+    "ja": "já",
+    "tambem": "também",
+    "entao": "então",
+}
+# Palavra inteira: sem letra, número, `/`, `.` ou `-` colado antes (um caminho ou um
+# arquivo) e sem letra, número, `/` ou `-` depois (o ponto final da frase vale).
+RE_SEM_ACENTO = re.compile(
+    r"(?<![\w./-])(" + "|".join(SEM_ACENTO) + r")(?![\w/-])", re.IGNORECASE
+)
 
 
 class ErroGit(Exception):
@@ -550,6 +572,56 @@ def checar_operacoes(args):
     return rel.codigo
 
 
+def ultima_linha_do_frontmatter(texto):
+    """O número da linha que fecha o frontmatter, ou 0 se o texto não tem um."""
+    linhas = texto.split("\n")
+    if not linhas or linhas[0].strip() != "---":
+        return 0
+    for numero, linha in enumerate(linhas[1:], 2):
+        if linha.strip() == "---":
+            return numero
+    return 0
+
+
+def checar_estilo(args):
+    """Avisa de prosa acima de 85 colunas e de palavras sem acento; nunca erra.
+
+    Lê os mesmos .md do `referencias` (`GLOBS_MD`). Fora do frontmatter e dos blocos
+    de código: a coluna vale para toda linha menos as de tabela e as com URL; as
+    palavras sem acento valem fora de trechos entre crases.
+    """
+    raiz = Path(args.raiz).resolve()
+    rel = Relatorio()
+    for caminho in arquivos(raiz, GLOBS_MD):
+        nome = caminho.relative_to(raiz).as_posix()
+        texto = caminho.read_text(encoding="utf-8")
+        inicio = ultima_linha_do_frontmatter(texto)
+
+        for numero, linha in linhas_fora_de_codigo(texto):
+            if (
+                numero > inicio
+                and len(linha) > LIMITE_COLUNAS
+                and not linha.lstrip().startswith("|")
+                and "://" not in linha
+            ):
+                rel.aviso(
+                    nome, numero, f"linha com {len(linha)} colunas (limite {LIMITE_COLUNAS})"
+                )
+
+        for primeira, paragrafo in paragrafos(texto):
+            limpo = RE_TRECHO_DE_CODIGO.sub(
+                lambda m: re.sub(r"[^\n]", " ", m.group(0)), paragrafo
+            )
+            for deslocamento, linha in enumerate(limpo.split("\n")):
+                numero = primeira + deslocamento
+                if numero <= inicio:
+                    continue
+                for m in RE_SEM_ACENTO.finditer(linha):
+                    certo = SEM_ACENTO[m.group(1).lower()]
+                    rel.aviso(nome, numero, f"`{m.group(1)}` sem acento: `{certo}`")
+    return 0
+
+
 def montar_parser():
     parser = argparse.ArgumentParser(
         description="Verificações do repositório do plugin fluxo."
@@ -620,6 +692,12 @@ def montar_parser():
             "operacoes",
             checar_operacoes,
             f"as operações do Atlassian MCP citadas estão em {OPERACOES_TXT}",
+        ),
+        (
+            "estilo",
+            checar_estilo,
+            f"avisa (sem reprovar) de linhas com mais de {LIMITE_COLUNAS} colunas "
+            "e de palavras sem acento",
         ),
     ):
         doc = sub.add_parser(nome, help=ajuda)

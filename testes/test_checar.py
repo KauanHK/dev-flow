@@ -722,6 +722,93 @@ class Operacoes(Documentacao):
         self.assertEqual(r.returncode, 1)
 
 
+class Estilo(Documentacao):
+    """O `estilo` só avisa: nenhum caso sai com código diferente de 0."""
+
+    def prosa(self, texto, caminho="plugins/fluxo/skills/iniciar/SKILL.md"):
+        self.escrever(caminho, texto)
+        return self.rodar("estilo")
+
+    def test_repositorio_atual_sai_com_zero_e_imprime_avisos(self):
+        r = checar("estilo")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("aviso:", r.stdout)
+        self.assertNotIn("erro:", r.stdout)
+
+    def test_linha_de_90_colunas_gera_aviso_e_sai_com_zero(self):
+        linha = ("palavra " * 12)[:90]
+        self.assertEqual(len(linha), 90)
+        r = self.prosa(f"# Iniciar\n\n{linha}\n")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn(
+            "aviso: plugins/fluxo/skills/iniciar/SKILL.md:3: linha com 90 colunas",
+            r.stdout,
+        )
+
+    def test_linha_de_85_colunas_nao_avisa(self):
+        r = self.prosa(("palavra " * 12)[:85] + "\n")
+        self.assertEqual(r.returncode, 0)
+        self.assertEqual(r.stdout, "")
+
+    def test_nao_sem_acento_gera_aviso_e_sai_com_zero(self):
+        r = self.prosa("# Iniciar\n\nIsto nao funciona.\n")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("aviso: plugins/fluxo/skills/iniciar/SKILL.md:3:", r.stdout)
+        self.assertIn("`nao` sem acento: `não`", r.stdout)
+
+    def test_cada_palavra_da_lista_e_maiuscula_ou_no_fim_da_frase(self):
+        palavras = (
+            "nao voce codigo sessao funcao especificacao numero ja tambem entao"
+        ).split()
+        r = self.prosa(" ".join(palavras[:-1]) + f" {palavras[-1]}. Nao!\n")
+        self.assertEqual(r.stdout.count("aviso:"), len(palavras) + 1, r.stdout)
+
+    def test_com_acento_e_dentro_de_palavra_nao_avisa(self):
+        r = self.prosa(
+            "Não, você, código, já; naoter, janela, numeros, nao-sei, a/nao,"
+            " x.ja e codigos.\n"
+        )
+        self.assertEqual(r.stdout, "")
+
+    def test_crases_blocos_e_frontmatter_ficam_de_fora(self):
+        longa = "x " * 60
+        r = self.prosa(
+            f"---\nname: nao\ndescription: {longa}\n---\n\n"
+            "Veja `nao` e `um codigo\nquebrado` aqui.\n\n"
+            f"```\nnao {longa}\n```\n\n"
+            f"| nada | {longa} |\n"
+            f"Ver https://exemplo.com/{longa}\n"
+        )
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(r.stdout, "")
+
+    def test_palavra_na_linha_apos_crase_quebrada_acha_a_linha(self):
+        r = self.prosa("Um `trecho com\nquebra` e depois nao.\n")
+        self.assertIn("SKILL.md:2:", r.stdout)
+
+    def test_le_os_mesmos_md_do_referencias(self):
+        self.escrever("README.md", "nao\n")
+        self.escrever(".claude/CLAUDE.md", "voce\n")
+        self.escrever("docs/x.md", "tambem\n")
+        r = self.rodar("estilo")
+        self.assertIn("aviso: README.md:1:", r.stdout)
+        self.assertIn("aviso: .claude/CLAUDE.md:1:", r.stdout)
+        self.assertNotIn("docs/x.md", r.stdout)
+
+    def test_no_github_actions_o_aviso_sai_como_anotacao(self):
+        self.escrever("README.md", "# R\n\nIsto nao funciona.\n")
+        r = self.rodar("estilo", GITHUB_ACTIONS="true")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("::warning file=README.md,line=3::", r.stdout)
+        self.assertNotIn("aviso:", r.stdout)
+
+    def test_coluna_no_github_actions_tambem_e_anotacao(self):
+        self.escrever("README.md", "palavra " * 12 + "\n")
+        r = self.rodar("estilo", GITHUB_ACTIONS="true")
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("::warning file=README.md,line=1::linha com 96 colunas", r.stdout)
+
+
 class Anotacoes(Documentacao):
     """Com `GITHUB_ACTIONS`, erros e avisos saem como anotações do GitHub."""
 
