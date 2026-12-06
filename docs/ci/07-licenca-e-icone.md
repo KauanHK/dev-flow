@@ -56,12 +56,20 @@ o CI com `--profile directory`, para não regredir.
 
 ## Critérios de aceite
 
-- [ ] `claude plugin validate plugins/fluxo --profile directory` sai com 0, sem
+- [x] `claude plugin validate plugins/fluxo --profile directory` sai com 0, sem
       erro de licença nem aviso de ícone.
-- [ ] `python3 scripts/gerar_icone.py` gera um PNG de 512 × 512 px idêntico, byte a
+      (CLI 2.1.337 local: "Validation passed", sem `LICENSE_MISSING` nem
+      `ICON_MISSING`)
+- [x] `python3 scripts/gerar_icone.py` gera um PNG de 512 × 512 px idêntico, byte a
       byte, ao commitado (teste em `testes/test_gerar_icone.py`, que lê o cabeçalho
       `IHDR` e compara os bytes).
-- [ ] `LICENSE` com o texto MIT na raiz e `"license": "MIT"` no `plugin.json`, com
+      (`testes/test_gerar_icone.py`: IHDR 512×512 e bytes iguais ao commitado;
+      duas execuções dão os mesmos bytes)
+- [x] `LICENSE` com o texto MIT na raiz e `"license": "MIT"` no `plugin.json`, com
       `Bump X -> Y.` no commit.
-- [ ] O job `plugin` do `ci.yml` usa `--profile directory` no plugin.
-- [ ] O `README.md` cita a licença e o comando para regenerar o ícone.
+      (commit `feat: licencia o plugin sob MIT [DEV-8]`, `Bump 0.12.2 -> 0.13.0.`;
+      `checar.py versao` sai com 0)
+- [x] O job `plugin` do `ci.yml` usa `--profile directory` no plugin.
+      (teste novo em `testes/test_checar.py`)
+- [x] O `README.md` cita a licença e o comando para regenerar o ícone.
+      (conferido no texto pelo implementador)
