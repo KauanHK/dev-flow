@@ -63,10 +63,21 @@ tag e a release, e que não faz nada quando a versão já tem tag.
 - [ ] O merge de um PR que sobe o `version` para `0.13.0` cria a tag
       `fluxo--v0.13.0` e a release "fluxo v0.13.0" com os corpos dos commits desde a
       tag anterior.
-- [ ] Rodar de novo (`workflow_dispatch`) na mesma versão termina verde sem criar
+      (simulado com remoto local: tag e notas com os corpos dos commits; o
+      `gh release create` e o push pelo `GITHUB_TOKEN` só se verificam no primeiro
+      merge na `main`)
+- [x] Rodar de novo (`workflow_dispatch`) na mesma versão termina verde sem criar
       nada.
-- [ ] Um push na `main` que não muda o `plugin.json` não dispara o workflow.
-- [ ] Só o job `release` tem `contents: write`; nenhum secret além do
+      (simulação local: "já existe; nada a fazer", saída 0;
+      `WorkflowRelease.test_idempotente_pelo_ls_remote_e_so_na_main`)
+- [x] Um push na `main` que não muda o `plugin.json` não dispara o workflow.
+      (`WorkflowRelease.test_gatilho_so_o_plugin_json_e_a_mao`; o filtro
+      `paths` é do GitHub)
+- [x] Só o job `release` tem `contents: write`; nenhum secret além do
       `GITHUB_TOKEN`.
-- [ ] O `README.md` explica as tags, como instalar uma versão fixa e como disparar
+      (`WorkflowRelease.test_escrita_so_no_job_release`,
+      `test_nenhum_secret_alem_do_github_token`)
+- [x] O `README.md` explica as tags, como instalar uma versão fixa e como disparar
       o workflow à mão.
+      (conferido no texto pelo implementador; passa em `skills`,
+      `referencias` e `operacoes`)

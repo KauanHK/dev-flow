@@ -17,13 +17,23 @@ processo completo, incluindo as etapas ainda não feitas, está em `fluxo.json`
 
 ```bash
 python3 -m unittest discover testes                      # testes do hook e do horas.py
-node --test testes/                                      # testes do specs.mjs
+node --test testes/*.test.mjs                            # testes do specs.mjs
 node plugins/fluxo/skills/specs/specs.mjs --self-check   # casos embutidos do specs.mjs
+python3 scripts/checar.py stdlib                         # só biblioteca padrão (Python e Node)
+python3 scripts/checar.py versao --base origin/main         # bump do version, antes do push
+python3 scripts/checar.py commits --base origin/main        # títulos e coautoria dos commits
+python3 scripts/checar.py skills                         # toda skill no README e no CLAUDE.md
+python3 scripts/checar.py referencias                    # caminhos e links citados nos .md existem
+python3 scripts/checar.py operacoes                      # operações do Atlassian MCP confirmadas
+python3 scripts/checar.py estilo                         # avisos: prosa longa e palavras sem acento
 python3 -m unittest testes.test_guarda_git.GuardaGit.test_push_para_base_ou_producao_pergunta  # um teste
 claude --plugin-dir /home/kauan/Documentos/claude/agent/plugins/fluxo  # testar o plugin sem reinstalar
 ```
 
-Não há build nem lint. O hook e o `horas.py` usam só a biblioteca padrão do Python
+Não há build nem lint, mas o CI (`.github/workflows/ci.yml`) roda os quatro
+primeiros comandos acima em matriz e valida o plugin com `claude plugin validate`.
+O glob `*.test.mjs` é necessário porque o `node --test testes/` não acha os testes
+no Node 22. O hook e o `horas.py` usam só a biblioteca padrão do Python
 (de propósito: leem o `fluxo.yml` sem PyYAML), e o `specs.mjs` só a do Node (lê o
 frontmatter sem biblioteca de YAML).
 
@@ -148,19 +158,19 @@ gravam no repositório do projeto:
   integração sem PR estão em trânsito, não perdidos, e chegam à produção com o PR
   dela. É idempotente: cada rodada para no próximo merge humano.
 - `apontar-horas` mede o tempo do usuário, não o do agente: o `horas.py medir` lê os
-  transcripts do dia em `~/.claude/projects/*/*.jsonl` (só a sessão principal) e
-  abre uma janela por mensagem dele (até 15 min antes, até 5 min depois; resposta
-  ao `AskUserQuestion` e recusa de ferramenta contam). Sessões simultâneas dividem
-  a sobreposição. O destino vem do comando do fluxo ativo e da branch: comandos de
-  planejamento e gestão vão para o épico do grupo (sem épico, pendente pelo tema),
-  o `implementar` é dividido entre os cards das branches que usou, branch com
+  transcripts do dia em `~/.claude/projects/*/*.jsonl` (só a sessão principal) e abre
+  uma janela por mensagem dele (até 15 min antes, até 5 min depois; resposta ao
+  `AskUserQuestion` e recusa de ferramenta contam). A janela conta no dia da mensagem
+  que a abriu, inteira e sem corte na meia-noite. Sessões simultâneas dividem a
+  sobreposição. O destino vem do comando do fluxo ativo e da branch: comandos de
+  planejamento e gestão vão para o épico do grupo (sem épico, pendente pelo tema), o
+  `implementar` é dividido entre os cards das branches que usou, branch com
   `<PROJ>-<n>` ou `id` de spec vai para o card, e o resto fica sem destino para o
-  usuário decidir. Propõe um worklog por destino por dia (para cima, em 5 min),
-  lança com `addOrEditJiraIssueWorklog` só depois do "pode lançar" e grava cada
-  um com `horas.py registrar` em `~/.claude/fluxo/apontamentos/<dia>.json` (fora
-  dos repositórios), que torna a rodada idempotente. `horas.py planejamento
-  <tema>` soma o planejamento de um grupo para o `estimator`, o `reporter` e o
-  `jira`.
+  usuário decidir. Propõe um worklog por destino por dia (para cima, em 5 min), lança
+  com `addOrEditJiraIssueWorklog` só depois do "pode lançar" e grava cada um com
+  `horas.py registrar` em `~/.claude/fluxo/apontamentos/<dia>.json` (fora dos
+  repositórios), que torna a rodada idempotente. `horas.py planejamento <tema>` soma
+  o planejamento de um grupo para o `estimator`, o `reporter` e o `jira`.
 - `reporter` só lê o Jira e compara as horas lançadas (worklog) com o
   `estimativa_h` das specs. Por grupo (pasta ou épico): desvio por spec e por tipo,
   o planejamento (o worklog do próprio épico) contra o `planejamento_h`, real
@@ -210,7 +220,9 @@ novo de comando vira um teste em `testes/test_guarda_git.py`.
 
 - Tudo em português correto, com acentos; texto quebrado em torno de 85 colunas.
 - As skills citam operações do Atlassian MCP pelo nome; a que não é ferramenta
-  primária é chamada via `discover` + `execute*`. Nunca inventar nome de operação.
+  primária é chamada via `discover` + `execute*`. Nunca inventar nome de operação:
+  a operação nova entra em `scripts/operacoes-atlassian.txt` depois de confirmada
+  pelo `discover`, senão o `checar.py operacoes` reprova o PR.
 - Regras que as skills preservam: nada de push na base, na produção ou numa
   protegida, nem force push sem perguntar; merge só de PR de spec, com a
   autorização do plano do `implementar` e os checks verdes (na produção, com

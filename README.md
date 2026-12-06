@@ -256,8 +256,196 @@ esforço e, na dúvida, pergunta. Os testes ficam em `testes/`, com os do
 
 ```
 python3 -m unittest discover testes
-node --test testes/
+node --test testes/*.test.mjs
 node plugins/fluxo/skills/specs/specs.mjs --self-check   # sem a suíte, onde o plugin está instalado
+python3 scripts/checar.py stdlib                         # só biblioteca padrão
+python3 scripts/checar.py versao --base origin/main         # bump do version, antes do push
+python3 scripts/checar.py commits --base origin/main        # títulos e coautoria dos commits
+python3 scripts/checar.py skills                         # toda skill no README e no CLAUDE.md
+python3 scripts/checar.py referencias                    # caminhos e links citados nos .md existem
+python3 scripts/checar.py operacoes                      # operações do Atlassian MCP confirmadas
+python3 scripts/checar.py estilo                         # avisos: prosa longa e palavras sem acento
+```
+
+## Qualidade (CI)
+
+`.github/workflows/ci.yml` roda em todo pull request e em todo push na `main`, sem
+LLM e sem secret além do `GITHUB_TOKEN` (`permissions: contents: read`; as actions de
+terceiros ficam fixadas por SHA, com a versão num comentário):
+
+- `testes (<os>, py<versão>, node<versão>)`: os quatro primeiros comandos da
+  `verificacao` do `.claude/fluxo.yml` (os quatro acima) em três casos: ubuntu com
+  Python 3.11 e Node 22 em `America/Sao_Paulo`, ubuntu com Python 3.14 e Node 26 em
+  `UTC`, e macOS com Python 3.14 e Node 26 em `America/Sao_Paulo`. O `TZ` de cada
+  caso vai no `env` do job.
+- `plugin`: instala o Claude CLI do npm (`@anthropic-ai/claude-code`, numa versão
+  fixa no workflow) e roda `claude plugin validate .` (marketplace) e
+  `claude plugin validate plugins/fluxo --profile directory` (plugin, com as regras
+  do diretório de plugins: licença e ícone), sem login.
+
+`scripts/checar.py` reúne as checagens do repositório, só com a biblioteca padrão do
+Python. O subcomando `stdlib` lê os imports de `plugins/fluxo/hooks/*.py`,
+`plugins/fluxo/skills/**/*.py` e `scripts/*.py` e erra no módulo que não é da
+biblioteca padrão; nos `.mjs` e `.js` de `plugins/fluxo/`, erra no import que não é
+`node:*` nem relativo. Cada erro sai como `erro: caminho:linha: …` e o código de saída
+é 1.
+
+`.github/workflows/convencoes.yml` roda nos pull requests (`opened`, `synchronize`,
+`reopened` e `edited`, para reagir ao título editado), contra a base do PR, seja a
+`main` ou uma branch de integração, e olha só os commits do PR (os de
+`git log --no-merges <base>..HEAD`), nunca o histórico antigo. É um job, `convencoes`, com
+três checagens do `checar.py`:
+
+- `versao`: se o PR muda algo em `plugins/fluxo/`, o `version` do `plugin.json` tem
+  que ser maior que o da base (comparado como números, `0.9.0 < 0.12.0`) e cada
+  commit do PR que muda o `version` é um elo da cadeia: leva no corpo
+  `Bump <versão do pai> -> <versão do commit>.` e tem que subir a versão. Os elos
+  ligam a base ao HEAD (`Bump 0.12.1 -> 0.12.2.`, depois `Bump 0.12.2 -> 0.13.0.`), e
+  o último tem que chegar à versão do HEAD. Cada elo errado é um erro, com o sha e a
+  linha esperada. Um bump só na branch continua valendo.
+  PR que só muda `testes/`, `docs/` etc. não exige bump.
+- `commits`: cada título é `<tipo>(<escopo>)?: <descrição>` com `[<CHAVE>]` opcional
+  no fim, e `tipo` em `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `ci` ou
+  `perf` (`wip` passa com aviso, por causa da parada do `/fluxo:implementar`). Nenhum
+  commit leva `Co-Authored-By: Nome <e-mail>` nem "Generated with Claude Code".
+- `titulo`: o mesmo formato no título do PR e a mesma proibição no corpo. O título e
+  o corpo chegam ao script por `env:` e por arquivo, nunca interpolados no `run:`.
+
+Localmente, `python3 scripts/checar.py versao|commits [--base <ref>]` (padrão
+`origin/main`) confere a branch antes do push, e
+`python3 scripts/checar.py titulo "<texto>" [--corpo-arquivo <arquivo>]`, o título.
+
+O mesmo job `convencoes` confere ainda a documentação contra o plugin, com mais
+quatro subcomandos do `checar.py` (nos `.md` de `plugins/fluxo/`, no `README.md` e no
+`.claude/CLAUDE.md`):
+
+- `skills`: toda pasta de `plugins/fluxo/skills/` com `SKILL.md` aparece como
+  `/fluxo:<nome>` numa linha de tabela do `README.md` e como `- <nome>` (entre
+  crases) na lista de skills do `.claude/CLAUDE.md`, e o `name:` do frontmatter é o
+  nome da pasta. Erro.
+- `referencias`: os caminhos entre crases e os links relativos fora de blocos de
+  código existem (só os que terminam em `.md`, `.py`, `.mjs`, `.json`, `.yml` ou `/`
+  e não têm `<`, `*`, `{` nem espaço). `${CLAUDE_PLUGIN_ROOT}/…`, `skills/…`,
+  `agents/…`, `padroes/…` e `hooks/…` valem a partir de `plugins/fluxo/`;
+  `plugins/…`, `testes/…`, `scripts/…`, `docs/…` e `.claude/…`, da raiz; `modelos/…`,
+  da pasta da skill; `../…`, do arquivo. Os caminhos do projeto consumidor, como
+  `.claude/rules/…`, ficam numa lista de exceções no script. Erro.
+- `operacoes`: os nomes de operação do Atlassian MCP entre crases (`getJiraIssue`,
+  `executeRead` etc.) estão em `scripts/operacoes-atlassian.txt`, um nome por linha,
+  com comentários `#`. Operação nova entra na lista depois de confirmada pelo
+  `discover`; o check não chama o servidor. Erro.
+- `estilo`: só avisa, nunca reprova. Linhas de prosa acima de 85 colunas (fora de
+  frontmatter, blocos de código, tabelas e linhas com URL) e dez palavras sem acento
+  (`nao`, `voce`, `codigo`, `sessao`, `funcao`, `especificacao`, `numero`, `ja`,
+  `tambem`, `entao`), fora de crases.
+
+Os avisos e os erros saem como anotações do GitHub (`::warning file=…,line=…::` e
+`::error …::`), que aparecem no diff do PR. Localmente, saem como
+`aviso: caminho:linha: …` e `erro: caminho:linha: …`. Os três primeiros também
+estão na `verificacao` do `.claude/fluxo.yml`; o `estilo` fica de fora dela, porque
+só avisa.
+
+`.github/workflows/release.yml` marca cada versão do plugin que chega à `main`, sem
+LLM e sem secret além do `GITHUB_TOKEN` (`contents: read` no topo e `contents: write`
+só no job `release`). Roda no push na `main` que muda o
+`plugins/fluxo/.claude-plugin/plugin.json` (um push que não mexe nele não dispara) e
+à mão:
+
+- **Tags.** Lê o `version` do `plugin.json`. Se a tag `fluxo--v<version>` já existe
+  no GitHub (`git ls-remote --tags`), termina verde sem fazer nada. Senão, o
+  `claude plugin tag plugins/fluxo --push` confere que o `plugin.json` e a entrada
+  do `.claude-plugin/marketplace.json` concordam, cria a tag anotada
+  `fluxo--v<version>` e a envia (a identidade git é a do `github-actions[bot]`), e o
+  `gh release create` abre a release "fluxo v<version>". As notas são os corpos dos
+  commits sem merge desde a tag `fluxo--v*` anterior, cada um sob o título dele. A
+  primeira release, sem tag anterior, diz "Primeira versão com release" e linka o
+  histórico; não há tags retroativas das versões antigas.
+- **Versão fixa.** Adicione o marketplace na tag e instale dele, e o plugin fica
+  naquela versão:
+
+  ```bash
+  claude plugin marketplace add KauanHK/dev-flow#fluxo--v0.13.0
+  claude plugin install fluxo@kauan-plugins --scope user
+  ```
+
+  Sem o `#<tag>`, vale a `main`. As versões e as notas estão na página de releases
+  do repositório.
+- **À mão.** Em "Actions" → "Release" → "Run workflow" na `main` (ou
+  `gh workflow run release.yml --ref main`). Na versão que já tem tag, não cria nada.
+  O workflow só roda na `main`; em outra branch, o job é pulado. Se a tag subir e a
+  release falhar, a nova rodada não repara (a tag já existe): crie a release à mão
+  com `gh release create` ou apague a tag remota (`git push origin :refs/tags/<tag>`)
+  e rode de novo.
+
+Os workflows e as actions também são conferidos e mantidos, sem LLM e sem secret
+além do `GITHUB_TOKEN` (`contents: read`, actions fixadas por SHA):
+
+- **Lint dos workflows.** `.github/workflows/workflows.yml` roda nos pull requests e
+  nos pushes na `main` que mexem em `.github/`, com dois jobs. `actionlint` confere a
+  sintaxe e as expressões (e roda o `shellcheck` nos `run:`), com o binário oficial
+  numa versão fixa e o checksum conferido. `zizmor` confere a segurança (como a
+  interpolação de `${{ github.event.pull_request.title }}` num `run:`, que o deixa
+  vermelho) com `pipx run zizmor==<versão> --format plain .github/`, sem token e sem
+  chamar a API. Os dois também cobrem o `dependabot.yml`, no caso do `zizmor`. As
+  exceções ao `zizmor` ficam num comentário `# zizmor: ignore[…]` na própria linha,
+  com o motivo: hoje, só o `npm i -g` do Claude CLI, sem `package.json` nem lockfile
+  (a versão exata é o que fixa). Para subir o `actionlint`, troque no workflow a
+  versão e o `sha256` (do `actionlint_<versão>_checksums.txt` da release) juntos; o
+  `zizmor` sobe pela versão no comando. Os dois ficam de fora da proteção da `main`,
+  porque só rodam quando `.github/` muda.
+- **Dependabot.** `.github/dependabot.yml` abre, toda segunda, um PR só com as
+  atualizações das actions (`github-actions`, diretório `/`, agrupadas), que mexe no
+  SHA e no comentário da versão juntos. O título sai como `ci: bump …`, que passa no
+  check de títulos, e uma versão recém-publicada espera sete dias (`cooldown`).
+  Não há `pip` nem `npm` aqui: o projeto não tem dependências.
+- **Validação semanal.** `.github/workflows/semanal.yml` roda toda segunda às 09:00
+  UTC e à mão (`workflow_dispatch`), com o Claude CLI `latest`, Python `3.x` e Node
+  `latest` (o `ci.yml` fixa as versões). O job `plugin` roda os dois
+  `claude plugin validate` (o do plugin com `--profile directory`); o job `testes`
+  roda a `verificacao` do `.claude/fluxo.yml` com `TZ=UTC`. Quando falha, o GitHub
+  manda o e-mail padrão de workflow agendado; não abre issue. Para rodar já:
+  "Actions" → "Semanal" → "Run workflow", ou `gh workflow run semanal.yml`.
+- **O cron desliga sozinho.** O GitHub desativa os workflows agendados de um
+  repositório público sem atividade (commits, PRs, issues) por 60 dias, e o
+  semanal para de rodar sem aviso. Para religar: "Actions" → "Semanal" → "Enable
+  workflow", ou `gh workflow enable semanal.yml`. Qualquer atividade nova no
+  repositório recomeça a contagem dos 60 dias.
+
+**Licença e ícone.** O plugin é MIT (`LICENSE` na raiz, `"license": "MIT"` no
+`plugin.json`). O ícone, `plugins/fluxo/.claude-plugin/icon.png` (PNG RGB de
+512 × 512 px, três blocos ligados por setas), sai de um script só com a biblioteca
+padrão e sempre com os mesmos bytes; para regenerá-lo depois de mudar o desenho:
+
+```bash
+python3 scripts/gerar_icone.py          # grava o icon.png do plugin
+python3 scripts/gerar_icone.py saida.png  # grava em outro caminho
+```
+
+O `testes/test_gerar_icone.py` confere o cabeçalho e que o PNG commitado é idêntico
+ao que o script gera.
+
+Para a `main` exigir esses checks, o dono aplica a proteção uma vez, depois do merge
+(os nomes são os que o GitHub mostra; `enforce_admins: false` deixa o dono dar push
+direto numa emergência):
+
+```bash
+gh api -X PUT repos/{owner}/{repo}/branches/main/protection --input - <<'JSON'
+{
+  "required_status_checks": {
+    "strict": false,
+    "contexts": [
+      "testes (ubuntu-latest, py3.11, node22)",
+      "testes (ubuntu-latest, py3.14, node26)",
+      "testes (macos-latest, py3.14, node26)",
+      "plugin",
+      "convencoes"
+    ]
+  },
+  "enforce_admins": false,
+  "required_pull_request_reviews": null,
+  "restrictions": null
+}
+JSON
 ```
 
 ## Próximos passos

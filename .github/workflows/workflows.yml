@@ -1,0 +1,59 @@
+name: Workflows
+
+# Lint de sintaxe (actionlint) e de segurança (zizmor) dos workflows e do
+# dependabot.yml, em todo PR e push na `main` que mexe em `.github/`. Sem LLM, sem
+# secret e sem chamada à API do GitHub.
+on:
+  pull_request:
+    paths:
+      - ".github/**"
+  push:
+    branches: [main]
+    paths:
+      - ".github/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  actionlint:
+    name: actionlint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # O binário oficial, numa versão fixa e com o checksum conferido (o `sha256` vem
+      # do `actionlint_<versão>_checksums.txt` da release). Subir a versão é trocar as
+      # duas linhas juntas. O `shellcheck` já vem na imagem e o actionlint o usa nos
+      # `run:`.
+      - name: Instala o actionlint (versão fixa, checksum conferido)
+        env:
+          VERSAO: "1.7.12"
+          SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          arquivo="actionlint_${VERSAO}_linux_amd64.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$arquivo" \
+            "https://github.com/rhysd/actionlint/releases/download/v${VERSAO}/${arquivo}"
+          echo "$SHA256  $RUNNER_TEMP/$arquivo" | sha256sum --check -
+          tar -xzf "$RUNNER_TEMP/$arquivo" -C "$RUNNER_TEMP" actionlint
+      - name: Confere os workflows
+        run: '"$RUNNER_TEMP/actionlint" -color'
+
+  zizmor:
+    name: zizmor
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Sem `--gh-token`: o zizmor roda offline, sem chamar a API nem usar secret.
+      # Apontar para `.github/` cobre também o `dependabot.yml`.
+      - name: Confere a segurança dos workflows
+        run: pipx run zizmor==1.33.1 --format plain .github/

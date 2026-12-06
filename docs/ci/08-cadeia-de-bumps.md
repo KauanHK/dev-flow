@@ -73,15 +73,15 @@ e aonde chegou. Juntos, eles formam uma cadeia da versão da base à do `HEAD`.
 
 ## Critérios de aceite
 
-- [ ] Base 0.12.1, commits com `Bump 0.12.1 -> 0.12.2.` e `Bump 0.12.2 -> 0.13.0.`:
+- [x] Base 0.12.1, commits com `Bump 0.12.1 -> 0.12.2.` e `Bump 0.12.2 -> 0.13.0.`:
       `checar.py versao` sai com 0.
-- [ ] Mesmos commits, com o segundo trazendo `Bump 0.12.1 -> 0.13.0.`: sai com 1, e
+- [x] Mesmos commits, com o segundo trazendo `Bump 0.12.1 -> 0.13.0.`: sai com 1, e
       a saída cita o sha do segundo e `Bump 0.12.2 -> 0.13.0.`.
-- [ ] Dois elos errados na mesma branch: a saída tem um erro para cada.
-- [ ] Um elo que desce (`Bump 0.12.3 -> 0.12.2.`) entre dois que sobem: sai com 1,
+- [x] Dois elos errados na mesma branch: a saída tem um erro para cada.
+- [x] Um elo que desce (`Bump 0.12.3 -> 0.12.2.`) entre dois que sobem: sai com 1,
       mesmo com o `HEAD` acima da base.
-- [ ] Um commit só, de 0.12.2 para 0.13.0 com `Bump 0.12.2 -> 0.13.0.`, continua
+- [x] Um commit só, de 0.12.2 para 0.13.0 com `Bump 0.12.2 -> 0.13.0.`, continua
       passando, e sem a linha continua falhando.
 - [ ] Na branch `feat/dev-1-ci`, `python3 scripts/checar.py versao --base
       origin/main` sai com 0, e o check `convencoes` do PR #21 fica verde.
-- [ ] O item `versao` do `README.md` descreve a cadeia.
+- [x] O item `versao` do `README.md` descreve a cadeia.
