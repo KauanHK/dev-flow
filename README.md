@@ -259,6 +259,8 @@ python3 -m unittest discover testes
 node --test testes/*.test.mjs
 node plugins/fluxo/skills/specs/specs.mjs --self-check   # sem a suíte, onde o plugin está instalado
 python3 scripts/checar.py stdlib                         # só biblioteca padrão
+python3 scripts/checar.py versao --base origin/main         # bump do version, antes do push
+python3 scripts/checar.py commits --base origin/main        # títulos e coautoria dos commits
 ```
 
 ## Qualidade (CI)

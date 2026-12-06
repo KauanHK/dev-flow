@@ -5,7 +5,7 @@ depende_de: [ci-02]
 estimativa_h: 4
 status: aprovada
 jira: DEV-4
-toca: [.github/workflows/convencoes.yml, scripts/checar.py, testes/test_checar.py, README.md]
+toca: [.github/workflows/convencoes.yml, scripts/checar.py, testes/test_checar.py, README.md, .claude/CLAUDE.md]
 ---
 
 # Spec 03 — Bump de versão, títulos e coautoria conferidos no PR
@@ -53,6 +53,10 @@ lendo o git por `subprocess`:
   (`env: TITULO: ${{ github.event.pull_request.title }}`) e por arquivo, nunca
   interpolados no `run:`, para não haver injeção de shell.
 - Um job `convencoes`; o nome é estável, para a proteção da `main`.
+
+`versao` e `commits` entram nos Comandos do `.claude/CLAUDE.md` e do `README.md`,
+para rodar antes do push, mas ficam fora da `verificacao` do `.claude/fluxo.yml`,
+porque dependem da base do PR.
 
 ## Pontos de partida
 
