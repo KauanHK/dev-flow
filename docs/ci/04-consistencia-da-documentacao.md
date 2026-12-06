@@ -5,7 +5,7 @@ depende_de: [ci-03]
 estimativa_h: 6
 status: aprovada
 jira: DEV-5
-toca: [scripts/checar.py, scripts/operacoes-atlassian.txt, testes/test_checar.py, .github/workflows/convencoes.yml, README.md, .claude/CLAUDE.md]
+toca: [scripts/checar.py, scripts/operacoes-atlassian.txt, testes/test_checar.py, .github/workflows/convencoes.yml, README.md, .claude/CLAUDE.md, .claude/fluxo.yml]
 ---
 
 # Spec 04 — Skills documentadas, caminhos que existem e operações conhecidas
@@ -64,6 +64,9 @@ Os avisos aparecem no log e, com `GITHUB_ACTIONS`, como anotações
 O `.claude/CLAUDE.md` ganha, em "Convenções", a regra: operação nova do Atlassian
 MCP entra em `scripts/operacoes-atlassian.txt` depois de confirmada pelo
 `discover`.
+
+A `verificacao` do `.claude/fluxo.yml` ganha `skills`, `referencias` e `operacoes`;
+o `estilo` fica de fora, porque só avisa e não tem o que reprovar.
 
 ## Pontos de partida
 
