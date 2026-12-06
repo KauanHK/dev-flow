@@ -259,6 +259,8 @@ python3 -m unittest discover testes
 node --test testes/*.test.mjs
 node plugins/fluxo/skills/specs/specs.mjs --self-check   # sem a suíte, onde o plugin está instalado
 python3 scripts/checar.py stdlib                         # só biblioteca padrão
+python3 scripts/checar.py versao --base origin/main         # bump do version, antes do push
+python3 scripts/checar.py commits --base origin/main        # títulos e coautoria dos commits
 ```
 
 ## Qualidade (CI)
@@ -282,6 +284,27 @@ biblioteca padrão; nos `.mjs` e `.js` de `plugins/fluxo/`, erra no import que n
 `node:*` nem relativo. Cada erro sai como `erro: caminho:linha: …` e o código de saída
 é 1.
 
+`.github/workflows/convencoes.yml` roda nos pull requests (`opened`, `synchronize`,
+`reopened` e `edited`, para reagir ao título editado), contra a base do PR, seja a
+`main` ou uma branch de integração, e olha só os commits do PR (os de
+`git log --no-merges <base>..HEAD`), nunca o histórico antigo. É um job, `convencoes`, com
+três checagens do `checar.py`:
+
+- `versao`: se o PR muda algo em `plugins/fluxo/`, o `version` do `plugin.json` tem
+  que ser maior que o da base (comparado como números, `0.9.0 < 0.12.0`) e o último
+  commit do PR que muda o `version` leva no corpo `Bump <da base> -> <do HEAD>.`.
+  PR que só muda `testes/`, `docs/` etc. não exige bump.
+- `commits`: cada título é `<tipo>(<escopo>)?: <descrição>` com `[<CHAVE>]` opcional
+  no fim, e `tipo` em `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `ci` ou
+  `perf` (`wip` passa com aviso, por causa da parada do `/fluxo:implementar`). Nenhum
+  commit leva `Co-Authored-By: Nome <e-mail>` nem "Generated with Claude Code".
+- `titulo`: o mesmo formato no título do PR e a mesma proibição no corpo. O título e
+  o corpo chegam ao script por `env:` e por arquivo, nunca interpolados no `run:`.
+
+Localmente, `python3 scripts/checar.py versao|commits [--base <ref>]` (padrão
+`origin/main`) confere a branch antes do push, e
+`python3 scripts/checar.py titulo "<texto>" [--corpo-arquivo <arquivo>]`, o título.
+
 Para a `main` exigir esses checks, o dono aplica a proteção uma vez, depois do merge
 (os nomes são os que o GitHub mostra; `enforce_admins: false` deixa o dono dar push
 direto numa emergência):
@@ -295,7 +318,8 @@ gh api -X PUT repos/{owner}/{repo}/branches/main/protection --input - <<'JSON'
       "testes (ubuntu-latest, py3.11, node22)",
       "testes (ubuntu-latest, py3.14, node26)",
       "testes (macos-latest, py3.14, node26)",
-      "plugin"
+      "plugin",
+      "convencoes"
     ]
   },
   "enforce_admins": false,
