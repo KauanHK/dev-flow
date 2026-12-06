@@ -1,0 +1,33 @@
+# Configuração do plugin fluxo. O modelo do plugin explica cada chave.
+
+jira:
+  site: kauanhk.atlassian.net
+  projeto: PES
+  cliente: fluxo-dev           # sem componentes no PES (team-managed): vira o prefixo do título e a label
+  tipo_epico: Epic
+  tipo_card: Tarefa
+  link_dependencia: Blocks
+  estimativa: timetracking
+  quadro:                      # vazio: o quadro PES é Kanban, o fluxo não mexe em sprint
+  status:
+    em_andamento: Em andamento
+    em_revisao: Em revisão
+    concluido: Concluído
+
+git:
+  base: main
+  producao: main
+  protegidas: []
+  limite_prs: 3                # vazio = sem limite
+
+specs:
+  dir: docs
+
+verificacao:
+  - python3 -m unittest discover testes
+  - node --test testes/
+  - node plugins/fluxo/skills/specs/specs.mjs --self-check
+
+changelog:                     # vazio: o projeto não versiona por changelog
+
+padroes: nenhum                # sem perfil; vale só o CLAUDE.md e .claude/rules/<camada>.md
