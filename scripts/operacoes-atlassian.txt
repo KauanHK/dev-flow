@@ -1,0 +1,35 @@
+# Operações do Atlassian MCP que as skills e o .claude/CLAUDE.md podem citar.
+# Um nome por linha. Só entra aqui o que foi confirmado pelo `discover` (ou que é
+# ferramenta primária do servidor): o `checar.py operacoes` erra em nome fora
+# desta lista. O `discover` em si não é conferido, porque colide com
+# `unittest discover`.
+
+# Ferramentas primárias e de contexto
+getAccessibleAtlassianResources
+
+# Meta-operações: rodam as operações achadas pelo `discover`
+executeRead
+executeWrite
+
+# Issues
+getJiraIssue
+createJiraIssue
+editJiraIssue
+createJiraIssueLink
+createJiraIssueRemoteIssueLink
+addOrEditJiraIssueComment
+addOrEditJiraIssueWorklog
+listJiraIssueLinkTypes
+listJiraIssueTransitions
+listJiraIssueWorklogs
+transitionJiraIssue
+searchJiraIssuesUsingJql
+
+# Projetos, status e quadros
+getJiraProjectIssueTypesMetadata
+listJiraProjectIssueTypesMetadata
+listJiraProjectComponents
+listJiraStatuses
+listJiraBoards
+listJiraBoardSprints
+manageJiraSprint
