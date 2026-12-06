@@ -14,6 +14,9 @@ sessão: a pessoa lendo a resposta e escrevendo) até `RESPOSTA` depois (a pesso
 acompanhando a resposta, que termina no último evento antes da próxima mensagem).
 Execução autônoma além disso não conta. Janelas de sessões diferentes que se
 sobrepõem são divididas igualmente, para o total do dia ser o tempo de relógio.
+A janela conta no dia da mensagem que a abriu, inteira e sem corte na meia-noite:
+uma conversa que atravessa a virada fica toda no dia em que começou, e os 15 min de
+leitura antes de uma mensagem às 00:05 contam no dia dela.
 
 O destino de cada janela sai do comando do fluxo ativo na sessão e da branch:
 
@@ -454,10 +457,11 @@ def medir(dia, projetos, registro_dir):
         sessao = os.path.splitext(os.path.basename(caminho))[0]
         por_evento = segmentos(eventos)
         for inicio, fim, i in janelas_da_sessao(eventos):
-            inicio, fim = max(inicio, inicio_dia), min(fim, fim_dia)
-            if fim <= inicio:
-                continue
             evento = eventos[i]
+            # A janela conta inteira no dia da mensagem que a abriu, sem corte na
+            # meia-noite: os minutos que passam dela ficam com esse dia.
+            if not inicio_dia <= evento["t"] < fim_dia or fim <= inicio:
+                continue
             repo = achar_repo(evento["cwd"])
             if repo is None:
                 continue

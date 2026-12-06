@@ -192,14 +192,34 @@ class Horas(unittest.TestCase):
         self.assertEqual(self.medir()["total_s"], 21 * 60)
 
     def test_corta_no_limite_do_dia(self):
+        # A janela conta inteira no dia da mensagem que a abriu: 23:58 → 00:03 são
+        # 5 min em 29/11 e nada em 30/11.
         s = Sessao(self.repo, "feat/des-11-um")
         s.linhas.append({**s._base("user", "23:58"), "message": {"content": "a"}})
         s.linhas.append({**s._base("assistant", "23:59"),
                          "timestamp": ts("00:03", date(2026, 11, 30)),
                          "message": {"content": [{"type": "text", "text": "ok"}]}})
         s.gravar(self.projetos, "a")
-        self.assertEqual(self.medir()["total_s"], 2 * 60)
+        self.assertEqual(self.medir()["total_s"], 5 * 60)
         self.assertEqual(self.medir(date(2026, 11, 30))["total_s"], 0)
+
+    def test_leitura_antes_da_meia_noite_conta_no_dia_da_mensagem(self):
+        # Evento às 23:40 de 29/11 e mensagem às 00:05 de 30/11: os 15 min de
+        # leitura (23:50–00:05) e os 5 de resposta contam em 30/11, nada em 29/11.
+        dia_seguinte = date(2026, 11, 30)
+        s = Sessao(self.repo, "feat/des-11-um")
+        s.linhas.append({**s._base("user", "23:40"), "message": {"content": "a"}})
+        s.linhas.append({**s._base("assistant", "23:40"),
+                         "message": {"content": [{"type": "text", "text": "ok"}]}})
+        s.linhas.append({**s._base("user", "00:05"), "timestamp": ts("00:05", dia_seguinte),
+                         "message": {"content": "b"}})
+        s.linhas.append({**s._base("assistant", "00:10"),
+                         "timestamp": ts("00:10", dia_seguinte),
+                         "message": {"content": [{"type": "text", "text": "ok"}]}})
+        s.gravar(self.projetos, "a")
+        # 29/11: só a janela da primeira mensagem (23:40, sem tempo depois dela)
+        self.assertEqual(self.medir()["total_s"], 0)
+        self.assertEqual(self.medir(dia_seguinte)["total_s"], 20 * 60)
 
     def test_registro_evita_lancar_duas_vezes(self):
         sessao = self.sessao("feat/des-11-um").eu("10:00", "a").claude("10:04")
