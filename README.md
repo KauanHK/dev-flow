@@ -297,8 +297,12 @@ biblioteca padrão; nos `.mjs` e `.js` de `plugins/fluxo/`, erra no import que n
 três checagens do `checar.py`:
 
 - `versao`: se o PR muda algo em `plugins/fluxo/`, o `version` do `plugin.json` tem
-  que ser maior que o da base (comparado como números, `0.9.0 < 0.12.0`) e o último
-  commit do PR que muda o `version` leva no corpo `Bump <da base> -> <do HEAD>.`.
+  que ser maior que o da base (comparado como números, `0.9.0 < 0.12.0`) e cada
+  commit do PR que muda o `version` é um elo da cadeia: leva no corpo
+  `Bump <versão do pai> -> <versão do commit>.` e tem que subir a versão. Os elos
+  ligam a base ao HEAD (`Bump 0.12.1 -> 0.12.2.`, depois `Bump 0.12.2 -> 0.13.0.`), e
+  o último tem que chegar à versão do HEAD. Cada elo errado é um erro, com o sha e a
+  linha esperada. Um bump só na branch continua valendo.
   PR que só muda `testes/`, `docs/` etc. não exige bump.
 - `commits`: cada título é `<tipo>(<escopo>)?: <descrição>` com `[<CHAVE>]` opcional
   no fim, e `tipo` em `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `ci` ou
