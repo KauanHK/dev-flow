@@ -28,10 +28,12 @@ jobs:
       contents: write
     steps:
       # O `claude plugin tag --push` e o `git describe` precisam do histórico e das
-      # tags; o push da tag usa a credencial que o checkout deixa no git.
+      # tags. O checkout não deixa a credencial no `.git/config`: ela entra só no
+      # passo do push (abaixo), por variáveis de ambiente do git.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Lê a versão e confere se a tag já existe
         id: tag
         run: |
@@ -79,10 +81,21 @@ jobs:
       # A mesma versão do `ci.yml`: as duas sobem juntas.
       - name: Instala o Claude CLI (versão fixa)
         if: steps.tag.outputs.nova == 'true'
-        run: npm i -g @anthropic-ai/claude-code@2.1.337
+        # Sem package.json nem lockfile no repositório: a versão exata é o que fixa.
+        run: npm i -g @anthropic-ai/claude-code@2.1.337 # zizmor: ignore[adhoc-packages]
+      # A credencial vale só neste passo e neste processo (`GIT_CONFIG_*` é lido pelo
+      # git, e pelo `claude`, que o chama), no mesmo cabeçalho que o checkout usaria;
+      # nada fica gravado no repositório para os passos seguintes.
       - name: Cria a tag e a envia
         if: steps.tag.outputs.nova == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          credencial="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$credencial"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.${GITHUB_SERVER_URL}/.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $credencial"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           claude plugin tag plugins/fluxo --push -m "fluxo %s"
