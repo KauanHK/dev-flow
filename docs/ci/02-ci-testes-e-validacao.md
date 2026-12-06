@@ -85,16 +85,16 @@ tarefa do implementador.
 
 ## Critérios de aceite
 
-- [ ] `python3 scripts/checar.py stdlib` sai com 0 no repositório atual.
-- [ ] Com um `import yaml` num arquivo de `plugins/fluxo/hooks/`, sai com 1 e cita
+- [x] `python3 scripts/checar.py stdlib` sai com 0 no repositório atual.
+- [x] Com um `import yaml` num arquivo de `plugins/fluxo/hooks/`, sai com 1 e cita
       `caminho:linha` (teste em `testes/test_checar.py`).
-- [ ] Com `import x from "lodash"` num `.mjs` do plugin, sai com 1; com
+- [x] Com `import x from "lodash"` num `.mjs` do plugin, sai com 1; com
       `"node:fs"` ou `"./a.mjs"`, sai com 0 (teste).
-- [ ] O `ci.yml` roda nos três casos da matriz, com o `TZ` de cada um, e o job
+- [x] O `ci.yml` roda nos três casos da matriz, com o `TZ` de cada um, e o job
       `plugin` valida o marketplace e o plugin.
-- [ ] Nenhum passo usa secret além do `GITHUB_TOKEN`; actions fixadas por SHA;
+- [x] Nenhum passo usa secret além do `GITHUB_TOKEN`; actions fixadas por SHA;
       `permissions: contents: read`.
-- [ ] A `verificacao` do `.claude/fluxo.yml`, os "Comandos" do `.claude/CLAUDE.md`
+- [x] A `verificacao` do `.claude/fluxo.yml`, os "Comandos" do `.claude/CLAUDE.md`
       e o `README.md` citam o `checar.py stdlib`, e o `README.md` traz o comando da
       proteção da `main`.
 
