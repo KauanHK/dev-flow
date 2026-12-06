@@ -68,12 +68,12 @@ A suíte do Python passa.
 
 ## Critérios de aceite
 
-- [ ] Mensagem às 23:58 de 29/11 com resposta às 00:03 de 30/11: `medir` dá 5 min
+- [x] Mensagem às 23:58 de 29/11 com resposta às 00:03 de 30/11: `medir` dá 5 min
       em 29/11 e 0 em 30/11 (`test_corta_no_limite_do_dia` ajustado).
-- [ ] Mensagem às 00:05 de 30/11 depois de um evento às 23:40 de 29/11: os 15 min
+- [x] Mensagem às 00:05 de 30/11 depois de um evento às 23:40 de 29/11: os 15 min
       de leitura contam em 30/11 e nada em 29/11.
-- [ ] Duas sessões simultâneas no mesmo dia continuam dividindo a sobreposição (os
+- [x] Duas sessões simultâneas no mesmo dia continuam dividindo a sobreposição (os
       testes atuais passam sem mudar).
-- [ ] `python3 -m unittest discover testes` passa com `TZ=UTC` e com
+- [x] `python3 -m unittest discover testes` passa com `TZ=UTC` e com
       `TZ=America/Sao_Paulo`.
-- [ ] `plugin.json` em `0.12.2`, com `Bump 0.12.1 -> 0.12.2.` no corpo do commit.
+- [x] `plugin.json` em `0.12.2`, com `Bump 0.12.1 -> 0.12.2.` no corpo do commit.
