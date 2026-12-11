@@ -75,7 +75,7 @@ ou por que nada foi.
 
 ## Critérios de aceite
 
-- [ ] `--executar` com um arquivo diferente do de `FLUXO_PLANO_APROVADO`, ou sem a
+- [x] `--executar` com um arquivo diferente do de `FLUXO_PLANO_APROVADO`, ou sem a
       variável, grava `falhou` e não publica nada.
 - [ ] Passo manual, num repositório de teste: o plano da spec 02, executado num
       clone novo, faz o rebase, o push passa pelo hook sem pergunta, o PR muda de
@@ -84,6 +84,6 @@ ou por que nada foi.
       relatório dizer `divergiu`, e nenhum PR, branch ou card muda.
 - [ ] Passo manual: uma ação de PR já fechado faz o relatório dizer `falhou` com o
       motivo, e as outras ações independentes acontecem.
-- [ ] Sem `--executar`, o `SKILL.md` segue igual ao da spec 02.
-- [ ] O `version` sobe, e o README descreve os dois modos na tabela de comandos e
+- [x] Sem `--executar`, o `SKILL.md` segue igual ao da spec 02.
+- [x] O `version` sobe, e o README descreve os dois modos na tabela de comandos e
       na seção de rotinas.
