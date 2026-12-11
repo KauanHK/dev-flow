@@ -386,11 +386,50 @@ if "--list" in sys.argv and "GIT_FALSO_SAIDA" in os.environ:
 os.execv(os.environ["GIT_REAL"], [os.environ["GIT_REAL"], *sys.argv[1:]])
 """
 URL_DO_PLANO = "https://github.com/kauan/projeto.git"
-# Variáveis que impedem a liberação; os testes as tiram do ambiente de quem roda.
+# Variáveis que impedem a liberação; os testes as tiram do ambiente de quem roda,
+# com toda `GIT_SSL_*`.
 AMBIENTE_PROIBIDO = (
     "GIT_SSH", "GIT_SSH_COMMAND", "GIT_PROXY_COMMAND", "GIT_ASKPASS", "SSH_ASKPASS",
     "GIT_EXEC_PATH", "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_NAMESPACE",
 )
+AMBIENTE_DE_TLS = (
+    "GIT_SSL_NO_VERIFY", "GIT_SSL_CAINFO", "GIT_SSL_CAPATH", "GIT_SSL_CERT", "GIT_SSL_KEY",
+)
+# Config global de uma máquina com `gh auth setup-git` e preferências comuns.
+GLOBAL_TIPICO = """\
+[user]
+\tname = Kauan
+\temail = kauan@example.com
+[init]
+\tdefaultBranch = main
+[pull]
+\trebase = true
+[push]
+\tautoSetupRemote = true
+\tdefault = simple
+[fetch]
+\tprune = true
+[rebase]
+\tautoStash = true
+[safe]
+\tdirectory = *
+[advice]
+\tdetachedHead = false
+[color]
+\tui = auto
+[color "diff"]
+\tmeta = yellow bold
+[core]
+\tautocrlf = input
+[gc]
+\tauto = 256
+[credential "https://github.com"]
+\thelper =
+\thelper = !/usr/bin/gh auth git-credential
+[credential "https://gist.github.com"]
+\thelper =
+\thelper = !/usr/bin/gh auth git-credential
+"""
 
 
 def plano(*acoes, base="dev", producao="main"):
@@ -447,6 +486,7 @@ class PlanoAprovado(unittest.TestCase):
             if not k.startswith("FLUXO_PLANO_")
             and not k.startswith("GIT_CONFIG")
             and k not in AMBIENTE_PROIBIDO
+            and not k.startswith("GIT_SSL_")
         }
         # Sem o config global e o do sistema de quem roda os testes.
         env["HOME"] = self.tmp.name
@@ -500,8 +540,18 @@ class PlanoAprovado(unittest.TestCase):
         )
 
     def git_config(self, chave, valor):
-        """Põe uma chave no config do repositório até o fim do teste."""
+        """Põe uma chave no config do repositório até o fim do teste.
+
+        No fim, a chave volta aos valores de antes (o `remote.origin.fetch` do
+        `git remote add`, por exemplo).
+        """
+        antes = subprocess.run(
+            ["git", "config", "--local", "--null", "--get-all", chave],
+            cwd=self.repo, capture_output=True, text=True,
+        ).stdout.split("\0")[:-1]
         sh(self.repo, "git", "config", "--add", chave, valor)
+        for valor_antes in reversed(antes):
+            self.addCleanup(sh, self.repo, "git", "config", "--add", chave, valor_antes)
         self.addCleanup(sh, self.repo, "git", "config", "--unset-all", chave)
 
     def test_sem_o_hash_ou_com_outro_hash_o_plano_e_invalido(self):
@@ -644,8 +694,6 @@ class PlanoAprovado(unittest.TestCase):
 
     def test_remoto_que_nao_e_origin_pergunta(self):
         env = self.com_plano(force_push())
-        sh(self.repo, "git", "remote", "add", "tmp", os.path.join(self.tmp.name, "remoto.git"))
-        self.addCleanup(sh, self.repo, "git", "remote", "remove", "tmp")
         refspec = f"--force-with-lease=feat/x-02:{DE}"
         for remoto in ("tmp", "Origin", os.path.join(self.tmp.name, "remoto.git"), "outro"):
             with self.subTest(remoto=remoto):
@@ -653,6 +701,11 @@ class PlanoAprovado(unittest.TestCase):
                     f"git push {refspec} {remoto} feat/x-02:feat/x-02", env, "force push"
                 )
         self.assertLibera(LEASE, env)
+        # Outro remoto configurado está fora da lista do config: nem o origin libera.
+        sh(self.repo, "git", "remote", "add", "tmp", os.path.join(self.tmp.name, "remoto.git"))
+        self.addCleanup(sh, self.repo, "git", "remote", "remove", "tmp")
+        self.assertPergunta(f"git push {refspec} tmp feat/x-02:feat/x-02", env, "force push")
+        self.assertPergunta(LEASE, env, "force push")
 
     def test_config_que_desvia_o_push_pergunta(self):
         env = self.com_plano(force_push())
@@ -743,10 +796,6 @@ class PlanoAprovado(unittest.TestCase):
             "https://github.com/kauan/projeto",
             "https://github.com/kauan/projeto.git",
             "https://github.com/Kauan/Projeto.git",
-            "ssh://git@github.com/kauan/projeto",
-            "ssh://git@github.com/kauan/projeto.git",
-            "git@github.com:kauan/projeto",
-            "git@github.com:kauan/projeto.git",
         ):
             with self.subTest(url=url):
                 self.trocar_url(url)
@@ -766,8 +815,13 @@ class PlanoAprovado(unittest.TestCase):
             ("http://github.com/kauan/projeto.git",),
             ("https://x@github.com/kauan/projeto.git",),
             ("https://x:senha@github.com/kauan/projeto.git",),
+            # ssh depende do `~/.ssh/config` (ProxyCommand, HostName), que o hook não vê
+            ("ssh://git@github.com/kauan/projeto.git",),
+            ("ssh://git@github.com/kauan/projeto",),
+            ("git@github.com:kauan/projeto.git",),
+            ("git@github.com:kauan/projeto",),
             ("ssh://outro@github.com/kauan/projeto.git",),
-            ("git@github.com:kauan/projeto.git ",),
+            ("https://github.com/kauan/projeto.git ",),
             (os.path.join(self.tmp.name, "outro.git"),),
             ("ext::sh -c touch% /tmp/fluxo-ext",),
             # duas URLs: o git envia para as duas
@@ -791,36 +845,74 @@ class PlanoAprovado(unittest.TestCase):
         self.doCleanups()
         self.assertLibera(LEASE, env)
 
-    def test_config_que_roda_programa_no_push_pergunta(self):
+    def test_config_fora_da_lista_pergunta(self):
+        # Lista do que é permitido: qualquer chave fora dela, ou com valor fora da
+        # regra dela, pergunta. (Valor que o git mesmo recusa, como `core.bare=true`
+        # ou `push.default=x`, quebra todo comando git, o hook inclusive.)
         env = self.com_plano(force_push())
         casos = (
-            ("remote.origin.receivepack", "touch /tmp/fluxo-x; git-receive-pack"),
-            ("remote.origin.uploadpack", "x"),
-            ("remote.origin.vcs", "x"),
-            ("remote.origin.proxy", "http://proxy"),
-            ("remote.origin.mirror", "true"),
-            ("core.sshCommand", "ssh -o ProxyCommand=x"),
-            ("core.gitProxy", "x"),
-            ("core.hooksPath", os.path.join(self.tmp.name, "hooks")),
-            ("core.askPass", "x"),
-            ("ssh.variant", "simple"),
-            ("protocol.allow", "always"),
-            ("protocol.ext.allow", "always"),
-            ("push.recurseSubmodules", "on-demand"),
-            ("push.recurseSubmodules", "check"),
-            ("push.followTags", "true"),
-            ("submodule.recurse", "true"),
-            ("submodule.x.url", "https://github.com/kauan/x"),
-            ("include.path", os.path.join(self.tmp.name, "nao-existe")),
-            ("includeIf.gitdir:/.path", os.path.join(self.tmp.name, "nao-existe")),
+            # http.*: desvia um origin https para outro servidor, com o token
+            ("http.curloptResolve", "github.com:443:127.0.0.1"),
+            ("http.https://github.com.curloptResolve", "github.com:443:127.0.0.1"),
+            ("http.sslVerify", "false"),
+            ("http.https://github.com.sslVerify", "false"),
+            ("http.sslCAInfo", "/tmp/ca.pem"),
+            ("http.https://github.com.sslCAPath", "/tmp/cas"),
+            ("http.proxy", "http://127.0.0.1:8080"),
+            ("http.https://github.com.proxy", "http://127.0.0.1:8080"),
+            ("http.extraHeader", "X-Evil: 1"),
+            ("http.https://github.com.extraHeader", "X-Evil: 1"),
+            # credential helper sem `!` roda `git-credential-<nome>` do PATH
+            ("credential.helper", "qualquer"),
+            ("credential.helper", "cache"),
+            ("credential.helper", "store"),
+            ("credential.helper", "osxkeychain"),
             ("credential.helper", "!touch /tmp/fluxo-x"),
             ("credential.https://github.com.helper", "!sh -c x"),
             ("credential.helper", "!gh auth git-credential; touch /tmp/fluxo-x"),
             ("credential.helper", "!/tmp/gh auth git-credential x"),
             ("credential.helper", "/tmp/programa"),
-            ("credential.helper", "../../tmp/programa"),
-            ("credential.helper", "cache; touch /tmp/fluxo-x"),
-            ("credential.helper", "store --file $(x)"),
+            ("credential.https://evil.com.helper", "!gh auth git-credential"),
+            ("credential.username", "x"),
+            # assinatura do push roda gpg.program
+            ("push.gpgSign", "if-asked"),
+            ("push.gpgSign", "true"),
+            ("gpg.program", "/tmp/programa"),
+            ("gpg.format", "ssh"),
+            # desvio, programa no push ou o que vai nele
+            ("remote.origin.push", "refs/heads/feat/x-02:refs/heads/main"),
+            ("remote.origin.pushurl", "https://github.com/outro/projeto.git"),
+            ("remote.origin.receivepack", "touch /tmp/fluxo-x; git-receive-pack"),
+            ("remote.origin.uploadpack", "x"),
+            ("remote.origin.vcs", "x"),
+            ("remote.origin.proxy", "http://proxy"),
+            ("remote.origin.mirror", "true"),
+            ("remote.origin.fetch", "+refs/heads/*:refs/heads/*"),
+            ("remote.outro.url", "https://github.com/outro/projeto.git"),
+            ("url.x.insteadOf", "https://github.com/"),
+            ("url.x.pushInsteadOf", "https://github.com/"),
+            ("include.path", os.path.join(self.tmp.name, "nao-existe")),
+            ("includeIf.gitdir:/.path", os.path.join(self.tmp.name, "nao-existe")),
+            ("core.sshCommand", "ssh -o ProxyCommand=x"),
+            ("core.gitProxy", "x"),
+            ("core.hooksPath", os.path.join(self.tmp.name, "hooks")),
+            ("core.askPass", "x"),
+            ("core.fsmonitor", "x"),
+            ("ssh.variant", "simple"),
+            ("submodule.x.url", "https://github.com/kauan/x"),
+            ("submodule.recurse", "true"),
+            ("protocol.allow", "always"),
+            ("protocol.ext.allow", "always"),
+            ("push.followTags", "true"),
+            ("push.recurseSubmodules", "no"),
+            ("alias.push", "!touch /tmp/fluxo-x"),
+            ("alias.st", "status"),
+            ("maintenance.auto", "true"),
+            ("branch.feat/x-02.remote", "outro"),
+            ("branch.feat/x-02.merge", "refs/tags/x"),
+            ("branch.feat/x-02.pushRemote", "outro"),
+            ("gc.auto", "1; x"),
+            ("foo.bar", "x"),
         )
         for chave, valor in casos:
             with self.subTest(chave=chave, valor=valor):
@@ -829,24 +921,70 @@ class PlanoAprovado(unittest.TestCase):
                 self.doCleanups()
         self.assertLibera(LEASE, env)
 
-    def test_config_que_nao_roda_programa_libera(self):
+    def test_config_da_lista_libera(self):
         env = self.com_plano(force_push())
         for chave, valor in (
             ("credential.helper", "!gh auth git-credential"),
-            ("credential.https://github.com.helper", "!/usr/bin/gh auth git-credential"),
             ("credential.helper", ""),
-            ("credential.helper", "cache --timeout=3600"),
-            ("credential.helper", "store"),
-            ("credential.helper", "osxkeychain"),
-            ("push.recurseSubmodules", "no"),
-            ("push.recurseSubmodules", "false"),
-            ("alias.push", "!touch /tmp/fluxo-x"),  # o git não deixa alias trocar o push
+            ("credential.https://github.com.helper", "!/usr/bin/gh auth git-credential"),
+            ("credential.https://gist.github.com.helper", "!gh auth git-credential"),
+            ("branch.feat/x-02.remote", "origin"),
+            ("branch.feat/x-02.merge", "refs/heads/feat/x-02"),
+            ("branch.feat/x-02.rebase", "true"),
+            ("remote.origin.fetch", "+refs/heads/feat/x-02:refs/remotes/origin/feat/x-02"),
+            ("core.bare", "false"),
+            ("core.ignorecase", "true"),
+            ("core.autocrlf", "input"),
+            ("core.eol", "lf"),
+            ("core.safecrlf", "warn"),
+            ("safe.directory", "*"),
+            ("init.defaultBranch", "main"),
+            ("pull.rebase", "merges"),
+            ("pull.ff", "only"),
+            ("push.default", "current"),
+            ("push.autoSetupRemote", "true"),
+            ("fetch.prune", "true"),
+            ("rebase.autoSquash", "true"),
+            ("advice.skippedCherryPicks", "false"),
+            ("color.ui", "always"),
+            ("color.branch", "auto"),
+            ("color.status.added", "green bold"),
+            ("gc.auto", "0"),
             ("user.name", "t"),
         ):
             with self.subTest(chave=chave, valor=valor):
                 self.git_config(chave, valor)
                 self.assertLibera(LEASE, env)
                 self.doCleanups()
+
+    def test_clone_limpo_com_gh_setup_git_libera(self):
+        # A máquina do `entregador`: clone do zero e o global do `gh auth setup-git`.
+        raiz = tempfile.mkdtemp(dir=self.tmp.name)
+        env = dict(self.com_plano(force_push()), HOME=raiz, XDG_CONFIG_HOME=raiz)
+        with open(os.path.join(raiz, ".gitconfig"), "w", encoding="utf-8") as arquivo:
+            arquivo.write(GLOBAL_TIPICO)
+        remoto = os.path.join(raiz, "remoto.git")
+        subprocess.run(["git", "init", "-q", "--bare", remoto], check=True, env=env)
+        subprocess.run(
+            ["git", "push", "-q", remoto, "HEAD:refs/heads/feat/x-02"],
+            cwd=self.repo, check=True, capture_output=True, env=env,
+        )
+        clone = os.path.join(raiz, "clone")
+        subprocess.run(
+            ["git", "clone", "-q", "-b", "feat/x-02", remoto, clone],
+            check=True, capture_output=True, env=env,
+        )
+        subprocess.run(["git", "remote", "set-url", "origin", URL_DO_PLANO], cwd=clone,
+                       check=True, env=env)
+        os.makedirs(os.path.join(clone, ".claude"))
+        with open(os.path.join(clone, ".claude", "fluxo.yml"), "w") as arquivo:
+            arquivo.write(FLUXO_YML)
+        resultado = rodar_hook(LEASE, clone, env)
+        self.assertEqual(resultado["permissionDecision"], "allow", resultado)
+        # Uma chave a mais no global (o filtro do git-lfs, por exemplo) pergunta.
+        with open(os.path.join(raiz, ".gitconfig"), "a", encoding="utf-8") as arquivo:
+            arquivo.write('[filter "lfs"]\n\tprocess = git-lfs filter-process\n')
+        self.assertEqual(rodar_hook(LEASE, clone, env)["permissionDecision"], "ask")
 
     def test_hook_executavel_no_repositorio_pergunta(self):
         env = self.com_plano(force_push())
@@ -879,7 +1017,7 @@ class PlanoAprovado(unittest.TestCase):
 
     def test_ambiente_que_roda_programa_no_push_pergunta(self):
         env = self.com_plano(force_push())
-        for nome in AMBIENTE_PROIBIDO:
+        for nome in AMBIENTE_PROIBIDO + AMBIENTE_DE_TLS + ("GIT_SSL_VERSION",):
             with self.subTest(nome=nome):
                 # Valores que apontam para o próprio repositório: o hook acha o
                 # fluxo.yml e só a variável impede a liberação.
@@ -890,6 +1028,9 @@ class PlanoAprovado(unittest.TestCase):
                 }.get(nome, "x")
                 self.assertPergunta(LEASE, {**env, nome: valor}, "force push")
         self.assertLibera(LEASE, {**env, "GIT_TEMPLATE_DIR": "x"})
+        # Proxy https: o TLS até o GitHub continua verificado.
+        self.assertLibera(LEASE, {**env, "HTTPS_PROXY": "http://127.0.0.1:8080"})
+        self.assertLibera(LEASE, {**env, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"})
 
     def test_base_e_producao_do_plano_sao_protegidas(self):
         # O fluxo.yml pode ser editado na entrega; o estado do plano está no hash.

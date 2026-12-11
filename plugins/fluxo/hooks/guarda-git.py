@@ -30,10 +30,10 @@ plano: um `git push` sozinho para o `origin`, com refspecs de destino explícito
 (`<origem>:<branch>`) e `--force-with-lease=<branch>:<de>` para cada destino, cada
 destino uma `branch` do plano com esse `de` e fora das protegidas (as do fluxo.yml,
 mais a base e a produção do `estado` do plano), com uma `remote.origin.url` só, a
-do `repositorio` do plano no GitHub, sem nada no config que desvie o push, rode um
-programa nele ou mude o que vai nele (`CONFIG_PROIBIDO`, `SECOES_PROIBIDAS`,
-`credential.helper` com comando), sem hook executável no repositório e sem config
-nem programa no ambiente do hook. Qualquer outra coisa segue como acima;
+do `repositorio` do plano no GitHub por https, só chaves da lista do que é
+permitido no config (`CONFIG_PERMITIDO`, a de um clone limpo com o `gh auth
+setup-git`), sem hook executável no repositório e sem config, programa nem TLS
+mudado no ambiente do hook. Qualquer outra coisa segue como acima;
 plano sem o hash certo ou fora do contrato do `plano.py` acrescenta o motivo
 "plano aprovado inválido". Sem `FLUXO_PLANO_APROVADO`, nada disso roda.
 """
@@ -80,40 +80,109 @@ OPCOES_PUSH_LIBERADAS = {
 CARACTERES_DO_SHELL = set(";&|()<>$`\\\n\r*?[]{}~#!")
 REMOTO_LIBERADO = "origin"
 NOME_BRANCH = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._/-]*")
-# URLs do `origin` aceitas, antes do `dono/nome` do plano (com `.git` opcional).
-# Nada de usuário ou senha no https.
-PREFIXOS_URL_GITHUB = ("https://github.com/", "ssh://git@github.com/", "git@github.com:")
-# Chaves do config (como o `git config --list` as escreve: seção e nome em
-# minúsculas) que desviam o push sem aparecer no comando, rodam um programa no
-# push ou mudam o que vai nele. `<seção>.<subseção>.<nome>` casa com `*`.
-CONFIG_PROIBIDO = {
-    # para onde vai: refspec padrão e servidor
-    ("remote", "*", "push"), ("remote", "*", "pushurl"), ("remote", "*", "mirror"),
-    ("url", "*", "insteadof"), ("url", "*", "pushinsteadof"),
-    # programa que o push roda
-    ("remote", "*", "receivepack"), ("remote", "*", "uploadpack"),
-    ("remote", "*", "vcs"), ("remote", "*", "proxy"),
-    ("core", None, "sshcommand"), ("core", None, "gitproxy"), ("core", None, "hookspath"),
-    ("core", None, "askpass"), ("ssh", None, "variant"),
-    ("protocol", None, "allow"), ("protocol", "*", "allow"),
-    # o que vai no push
-    ("push", None, "followtags"),
+# URL do `origin` aceita, antes do `dono/nome` do plano (com `.git` opcional): só
+# https, sem usuário nem senha. Uma URL ssh dependeria do `~/.ssh/config`
+# (`ProxyCommand`, `HostName`), que o hook não vê.
+PREFIXO_URL_GITHUB = "https://github.com/"
+
+
+def booleano(valor):
+    """Valor booleano do git; None (chave sem `=`) é verdadeiro."""
+    return valor is None or valor.lower() in ("true", "false", "yes", "no", "on", "off", "1", "0", "")
+
+
+def booleano_ou(*extras):
+    return lambda valor: booleano(valor) or valor.lower() in extras
+
+
+def um_de(*valores):
+    return lambda valor: valor is not None and valor.lower() in valores
+
+
+def texto(valor):
+    return valor is not None
+
+
+def padrao(expressao):
+    regex = re.compile(expressao)
+    return lambda valor: valor is not None and bool(regex.fullmatch(valor))
+
+
+def fetch_normal(valor):
+    """`+refs/heads/*:refs/remotes/origin/*` ou o mesmo de uma branch só."""
+    achado = re.fullmatch(r"\+?refs/heads/(.+):refs/remotes/origin/(.+)", valor or "")
+    return bool(achado) and achado.group(1) == achado.group(2) and (
+        achado.group(1) == "*" or nome_de_branch_seguro(achado.group(1))
+    )
+
+
+def merge_normal(valor):
+    return (valor or "").startswith("refs/heads/") and nome_de_branch_seguro(valor[11:])
+
+
+# O `gh auth setup-git` grava o valor vazio (que zera a lista de helpers) e
+# `!<caminho>/gh auth git-credential`. Nenhum helper sem `!`: o git roda
+# `git-credential-<nome>` achado no PATH.
+helper_gh = padrao(r"(!(/[A-Za-z0-9._+/-]*/)?gh auth git-credential)?")
+
+# Lista do que é permitido no config efetivo: a de um clone limpo mais o config
+# global de uma máquina com `gh auth setup-git`. Chave como o `git config --list`
+# a escreve (seção e nome em minúsculas, subseção com a caixa original), em
+# `(seção, subseção, nome)`: subseção None é chave sem subseção e `*` qualquer
+# uma; nome `*` é qualquer nome. O valor é a regra que o valor tem de seguir.
+# Qualquer chave fora daqui (`http.*`, `gpg.*`, `url.*`, `include*`,
+# `submodule.*`, `alias.*`, `core.*` e `remote.*` fora destas…) não libera.
+CONFIG_PERMITIDO = {
+    ("core", None, "repositoryformatversion"): um_de("0", "1"),
+    ("core", None, "filemode"): booleano,
+    ("core", None, "bare"): um_de("false", "no", "off", "0"),
+    ("core", None, "logallrefupdates"): booleano_ou("always"),
+    ("core", None, "ignorecase"): booleano,
+    ("core", None, "precomposeunicode"): booleano,
+    ("core", None, "symlinks"): booleano,
+    ("core", None, "autocrlf"): booleano_ou("input"),
+    ("core", None, "eol"): um_de("lf", "crlf", "native"),
+    ("core", None, "safecrlf"): booleano_ou("warn"),
+    # `remote.origin.url` é conferida à parte: exatamente uma, a do plano.
+    ("remote", "origin", "url"): texto,
+    ("remote", "origin", "fetch"): fetch_normal,
+    ("branch", "*", "remote"): padrao(re.escape(REMOTO_LIBERADO)),
+    ("branch", "*", "merge"): merge_normal,
+    ("branch", "*", "rebase"): booleano,
+    ("user", None, "name"): texto,
+    ("user", None, "email"): texto,
+    ("credential", None, "helper"): helper_gh,
+    ("credential", "https://github.com", "helper"): helper_gh,
+    ("credential", "https://gist.github.com", "helper"): helper_gh,
+    ("safe", None, "directory"): texto,
+    ("init", None, "defaultbranch"): texto,
+    ("pull", None, "rebase"): booleano_ou("merges", "interactive"),
+    ("pull", None, "ff"): booleano_ou("only"),
+    ("push", None, "default"): um_de("nothing", "current", "upstream", "tracking", "simple", "matching"),
+    ("push", None, "autosetupremote"): booleano,
+    ("fetch", None, "prune"): booleano,
+    ("rebase", None, "autostash"): booleano,
+    ("rebase", None, "autosquash"): booleano,
+    ("advice", None, "*"): booleano,
+    # `color.ui`, `color.diff`…: liga ou desliga; `color.diff.meta`…: uma cor.
+    ("color", None, "*"): booleano_ou("auto", "always", "never"),
+    ("color", "*", "*"): padrao(r"[A-Za-z0-9# -]*"),
+    ("gc", None, "auto"): padrao(r"-?[0-9]+[kKmMgG]?"),
 }
-# Seções proibidas por inteiro: submódulos e config trazido de outro arquivo.
-SECOES_PROIBIDAS = {"submodule", "include", "includeif"}
-# `credential.helper` com `!` roda no shell; só o que o `gh auth setup-git` grava
-# passa. Sem `!`, o git roda `git credential-<valor>` também pelo shell: passa um
-# nome sem `/` (não um caminho) com argumentos sem nada que o shell interprete.
-HELPER_GH = re.compile(r"!(/[A-Za-z0-9._+/-]*/)?gh auth git-credential")
-HELPER_SIMPLES = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*( [A-Za-z0-9._=/:+,@-]+)*")
 # Variáveis que acrescentam config (como `git -c`) ou trocam o arquivo que o
-# `git config` lê sem mudar o do `git push` (`GIT_CONFIG`).
+# `git config` lê sem mudar o do `git push` (`GIT_CONFIG`). `GIT_CONFIG_GLOBAL`,
+# `GIT_CONFIG_SYSTEM` e `GIT_CONFIG_NOSYSTEM` valem igual para os dois e passam.
 AMBIENTE_DE_CONFIG = re.compile(r"GIT_CONFIG(_PARAMETERS|_COUNT|_KEY_.*|_VALUE_.*)?")
 # Variáveis que rodam um programa no push ou trocam o repositório ou o git.
 AMBIENTE_PROIBIDO = {
     "GIT_SSH", "GIT_SSH_COMMAND", "GIT_PROXY_COMMAND", "GIT_ASKPASS", "SSH_ASKPASS",
     "GIT_EXEC_PATH", "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_NAMESPACE",
 }
+# Variáveis que mudam a verificação do TLS do git (`GIT_SSL_NO_VERIFY`,
+# `GIT_SSL_CAINFO`, `GIT_SSL_CAPATH`, `GIT_SSL_CERT`, `GIT_SSL_KEY`…): toda
+# `GIT_SSL_*`. `HTTPS_PROXY` passa: o TLS até o GitHub continua verificado.
+AMBIENTE_DE_TLS = re.compile(r"GIT_SSL_.*")
+
 
 def git(diretorio, *args):
     resultado = subprocess.run(
@@ -539,32 +608,25 @@ def ler_config(diretorio):
     return entradas
 
 
-def chave_proibida(chave, valor):
-    """Se a chave do config desvia o push, roda um programa nele ou muda o que vai."""
+def chave_permitida(chave, valor):
+    """Se a chave está no `CONFIG_PERMITIDO` e o valor segue a regra dela."""
     secao, _, resto = chave.partition(".")
     subsecao, ponto, nome = resto.rpartition(".")
     secao, nome = secao.lower(), nome.lower()
-    if secao in SECOES_PROIBIDAS:
-        return True
-    if (secao, "*" if ponto else None, nome) in CONFIG_PROIBIDO:
-        return True
-    if (secao, nome) == ("push", "recursesubmodules"):
-        return (valor or "").strip().lower() not in ("no", "false")
-    if secao == "credential" and nome == "helper":
-        valor = (valor or "").strip()
-        return bool(valor) and not (
-            HELPER_GH.fullmatch(valor) or HELPER_SIMPLES.fullmatch(valor)
-        )
+    for sub in (subsecao, "*") if ponto else (None,):
+        for nome_ in (nome, "*"):
+            regra = CONFIG_PERMITIDO.get((secao, sub, nome_))
+            if regra is not None:
+                return regra(valor)
     return False
 
 
 def url_do_plano(url, repositorio):
-    """Se a URL é a do `dono/nome` do plano no GitHub, num dos formatos aceitos."""
-    for prefixo in PREFIXOS_URL_GITHUB:
-        if url.startswith(prefixo):
-            resto = url[len(prefixo):].lower()
-            return resto in (repositorio.lower(), repositorio.lower() + ".git")
-    return False
+    """Se a URL é `https://github.com/<dono>/<nome>` do plano, `.git` opcional."""
+    if not url.startswith(PREFIXO_URL_GITHUB):
+        return False
+    resto = url[len(PREFIXO_URL_GITHUB):].lower()
+    return resto in (repositorio.lower(), repositorio.lower() + ".git")
 
 
 def hooks_executaveis(diretorio):
@@ -593,20 +655,24 @@ def hooks_executaveis(diretorio):
 def config_sem_desvio(diretorio, repositorio):
     """Se o push vai para o repositório do plano sem rodar nada que o config escolhe.
 
-    Exige uma `remote.origin.url` só, igual à URL do GitHub do `repositorio` do
-    plano, e nada de `CONFIG_PROIBIDO`, `SECOES_PROIBIDAS` ou `credential.helper`
-    que rode um comando no config efetivo, nenhum hook executável no repositório
-    e nada de `AMBIENTE_DE_CONFIG` ou `AMBIENTE_PROIBIDO` no ambiente do hook.
-    Falso com erro, timeout ou saída inesperada.
+    Exige uma `remote.origin.url` só, igual à URL https do GitHub do
+    `repositorio` do plano, só chaves do `CONFIG_PERMITIDO` no config efetivo,
+    cada uma com um valor que segue a regra dela, nenhum hook executável no
+    repositório e nada de `AMBIENTE_DE_CONFIG`, `AMBIENTE_PROIBIDO` ou
+    `AMBIENTE_DE_TLS` no ambiente do hook. Falso com erro, timeout ou saída
+    inesperada.
     """
     if any(
-        AMBIENTE_DE_CONFIG.fullmatch(nome) or nome in AMBIENTE_PROIBIDO for nome in os.environ
+        AMBIENTE_DE_CONFIG.fullmatch(nome)
+        or nome in AMBIENTE_PROIBIDO
+        or AMBIENTE_DE_TLS.fullmatch(nome)
+        for nome in os.environ
     ):
         return False
     config = ler_config(diretorio)
     if config is None:
         return False
-    if any(chave_proibida(chave, valor) for chave, valor in config):
+    if not all(chave_permitida(chave, valor) for chave, valor in config):
         return False
     urls = [valor for chave, valor in config if chave == f"remote.{REMOTO_LIBERADO}.url"]
     if len(urls) != 1 or urls[0] is None or not url_do_plano(urls[0], repositorio):
