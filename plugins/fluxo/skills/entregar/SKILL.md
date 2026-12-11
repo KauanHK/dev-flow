@@ -1,12 +1,16 @@
 ---
 name: entregar
 description: Fecha o ciclo depois dos merges — redireciona para a base os PRs filhos cujo pai teve merge, escreve a entrada do changelog num PR para a base, abre o PR de release da base para a produção, conclui no Jira os cards que chegaram à produção e fecha o épico do grupo entregue por inteiro. Idempotente, cada rodada faz o que o estado permite e diz qual merge destrava o resto.
-argument-hint: "[vX.Y.Z]"
+argument-hint: "[vX.Y.Z] [--plano | --executar <arquivo>]"
 ---
 
 # Entregar
 
 Entrada: $ARGUMENTS
+
+Com `--plano` ou `--executar` na entrada, leia o `sem-terminal.md` desta pasta
+(`${CLAUDE_PLUGIN_ROOT}/skills/entregar/sem-terminal.md`) e siga o que ele diz no
+lugar dos passos 3 a 8; os passos 1 e 2 continuam valendo, com as trocas dele.
 
 Esta skill cuida do que vem depois da implementação. Ela lê o estado do GitHub e do
 Jira e faz o que estiver pendente:
