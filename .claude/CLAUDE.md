@@ -8,15 +8,16 @@ O plugin `fluxo` do Claude Code (entrega guiada por specs: conversa com o client
 requisitos → estimativa → specs → Jira → PR → release → horas apontadas e reais) e o
 marketplace local `kauan-plugins` que o instala. Quase tudo é Markdown que
 instrui o Claude; o código executável é o hook `guarda-git.py`, o validador de
-specs `plugins/fluxo/skills/specs/specs.mjs` e o medidor de horas
-`plugins/fluxo/skills/apontar-horas/horas.py`. O desenho do
+specs `plugins/fluxo/skills/specs/specs.mjs`, o medidor de horas
+`plugins/fluxo/skills/apontar-horas/horas.py` e o validador do plano da entrega
+sem terminal `plugins/fluxo/skills/entregar/plano.py`. O desenho do
 processo completo, incluindo as etapas ainda não feitas, está em `fluxo.json`
 (Excalidraw).
 
 ## Comandos
 
 ```bash
-python3 -m unittest discover testes                      # testes do hook e do horas.py
+python3 -m unittest discover testes                      # testes do hook, do horas.py e do plano.py
 node --test testes/*.test.mjs                            # testes do specs.mjs
 node plugins/fluxo/skills/specs/specs.mjs --self-check   # casos embutidos do specs.mjs
 python3 scripts/checar.py stdlib                         # só biblioteca padrão (Python e Node)
@@ -33,9 +34,9 @@ claude --plugin-dir /home/kauan/Documentos/claude/agent/plugins/fluxo  # testar 
 Não há build nem lint, mas o CI (`.github/workflows/ci.yml`) roda os quatro
 primeiros comandos acima em matriz e valida o plugin com `claude plugin validate`.
 O glob `*.test.mjs` é necessário porque o `node --test testes/` não acha os testes
-no Node 22. O hook e o `horas.py` usam só a biblioteca padrão do Python
-(de propósito: leem o `fluxo.yml` sem PyYAML), e o `specs.mjs` só a do Node (lê o
-frontmatter sem biblioteca de YAML).
+no Node 22. O hook, o `horas.py` e o `plano.py` usam só a biblioteca padrão do
+Python (de propósito: leem o `fluxo.yml` sem PyYAML), e o `specs.mjs` só a do
+Node (lê o frontmatter sem biblioteca de YAML).
 
 Instalação via `/plugin` é uma **cópia**: depois de editar skills, suba o `version`
 em `plugins/fluxo/.claude-plugin/plugin.json` e atualize pelo `/plugin`. O bump vai
@@ -156,7 +157,12 @@ gravam no repositório do projeto:
   `git.protegidas` nunca é pai de pilha; uma protegida entre a base e a produção
   é promovida à mão, e o relatório lembra. Os PRs com merge numa branch de
   integração sem PR estão em trânsito, não perdidos, e chegam à produção com o PR
-  dela. É idempotente: cada rodada para no próximo merge humano.
+  dela. É idempotente: cada rodada para no próximo merge humano. Com `--plano`
+  (o `sem-terminal.md` da skill), só levanta: sem pergunta, push, PR nem Jira, grava
+  `.fluxo/entrega/plano.json` no contrato do `entregador` do `resumo-ia` (ações com
+  `force_push`, `jira`, `changelog` com a entrada inteira etc.), conferido pelo
+  `plano.py validar-plano`, e o que no terminal seria pergunta fica para depois. O
+  `--executar` ainda não existe: grava um relatório `falhou`, sem publicar.
 - `apontar-horas` mede o tempo do usuário, não o do agente: o `horas.py medir` lê os
   transcripts do dia em `~/.claude/projects/*/*.jsonl` (só a sessão principal) e abre
   uma janela por mensagem dele (até 15 min antes, até 5 min depois; resposta ao

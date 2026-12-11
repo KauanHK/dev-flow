@@ -116,8 +116,16 @@ por comando: o prompt da rotina começa com o comando, e um prompt roda um coman
 Passe nos argumentos o que a skill perguntaria (no `/fluxo:implementar`, a entrega,
 a aprovação do plano e, para o merge automático, `--merge <branch>`, que nunca vale
 para a produção); no `/fluxo:jira`, use
-`--confirmado`. O `/fluxo:entregar` ainda pede confirmação e não roda sem ninguém
-para responder.
+`--confirmado`. O `/fluxo:entregar` pede confirmação no terminal; sem ninguém para
+responder, use `/fluxo:entregar [vX.Y.Z] --plano`. Ele levanta o estado como no
+terminal, sem pergunta, sem push, sem PR e sem Jira, grava em
+`.fluxo/entrega/plano.json` o plano no contrato do `entregador` do `resumo-ia` (o
+estado da base e da produção, as ações com os commits do force push, a entrada do
+changelog inteira e um resumo para ler no Telegram) e o confere com o `plano.py` da
+skill. O que no terminal seria pergunta, como filho órfão, conflito de rebase ou
+card com mais de uma transição de conclusão, fica para depois, sem ação. O
+`--executar`, que faz as ações de um plano aprovado, ainda não existe: grava um
+relatório `falhou` e não publica nada.
 
 ## Subagentes do `implementar`
 

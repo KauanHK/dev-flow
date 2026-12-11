@@ -102,18 +102,18 @@ O formato do contrato do `resumo-ia`, com os campos de cada ação:
 
 ## Critérios de aceite
 
-- [ ] `plano.py validar-plano` aceita o exemplo do contrato com o `force_push` de E4
+- [x] `plano.py validar-plano` aceita o exemplo do contrato com o `force_push` de E4
       e recusa, com uma linha de erro cada: sem `estado`, sem `acoes`, `versao` 2,
       SHA curto, `resumo` com 3001 caracteres, tipo de ação desconhecido e campo a
       mais numa ação (testes em `testes/test_plano.py`).
-- [ ] `plano.py validar-relatorio` aceita as três situações e recusa outra.
-- [ ] O `SKILL.md` só ganha o `argument-hint` e a linha que desvia para o
+- [x] `plano.py validar-relatorio` aceita as três situações e recusa outra.
+- [x] O `SKILL.md` só ganha o `argument-hint` e a linha que desvia para o
       `sem-terminal.md`; os passos 1 a 8 não mudam.
-- [ ] O `sem-terminal.md` proíbe `AskUserQuestion`, push, PR e Jira no modo plano e
+- [x] O `sem-terminal.md` proíbe `AskUserQuestion`, push, PR e Jira no modo plano e
       põe em "fica para depois" cada ponto em que o passo 1 ou 2 perguntaria.
 - [ ] Passo manual: num repositório de teste com um PR filho cujo pai teve squash,
       `claude -p "/fluxo:entregar --plano" --allowedTools "Bash(git:*),Bash(gh:*),Read,Glob,Grep,Edit,Write"`
       termina sem pergunta, grava um plano válido com o `force_push`, e nenhum PR,
       branch remota ou card muda (descrito no PR).
-- [ ] `python3 scripts/checar.py stdlib` e `referencias` passam; o `version` sobe e o
+- [x] `python3 scripts/checar.py stdlib` e `referencias` passam; o `version` sobe e o
       README troca a frase de `README.md:119` pela descrição do modo plano.
