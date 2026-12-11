@@ -87,7 +87,12 @@ sem pergunta, e qualquer outro force push continua barrado como hoje.
       texto exato, sem normalizar: outro diretório (`/tmp/x/gh`,
       `~/.local/bin/gh`), `..`, `./` ou `//` no caminho perguntam, porque o
       diretório pode ser um que o agente escreve e o git roda o programa no push.
-      Nenhum helper sem `!`: o git roda `git-credential-<nome>` achado no `PATH`;
+      Nenhum helper sem `!`: o git roda `git-credential-<nome>` achado no `PATH`.
+      A exceção é o caminho absoluto `/usr/local/bin/git-credential-entregador`,
+      do entregador do resumo-ia (instalado pelo Dockerfile dele, do root), também
+      comparado como texto exato;
+    - `credential.usehttppath` (booleano), que o helper do entregador precisa
+      para saber o dono do repositório pelo `path=`;
     - `pull.rebase` (booleano, `merges` ou `interactive`), `pull.ff` (booleano ou
       `only`), `push.default` (`nothing`, `current`, `upstream`, `tracking`,
       `simple`, `matching`; com destino explícito ele não decide nada),
@@ -232,7 +237,9 @@ sem pergunta, e qualquer outro force push continua barrado como hoje.
       `test_remoto_que_nao_e_origin_pergunta`); as chaves da lista com valores
       aceitos liberam, o helper vazio, `!gh auth git-credential` e
       `!/usr/bin/gh auth git-credential` (e os outros três caminhos de
-      instalação) inclusive (`test_config_da_lista_libera`).
+      instalação), o helper do entregador e `credential.useHttpPath=true`
+      inclusive (`test_config_da_lista_libera`); o helper do entregador com
+      argumento, `..`, outro diretório ou `!` antes de um comando pergunta.
 - [x] Hook executável no diretório de hooks (`pre-push`, `reference-transaction`,
       `post-update`) responde `ask`; não executável ou `.sample`, libera; um
       `pre-push` em `core.hooksPath` responde `ask`
