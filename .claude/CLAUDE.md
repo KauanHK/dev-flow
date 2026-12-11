@@ -161,8 +161,15 @@ gravam no repositório do projeto:
   (o `sem-terminal.md` da skill), só levanta: sem pergunta, push, PR nem Jira, grava
   `.fluxo/entrega/plano.json` no contrato do `entregador` do `resumo-ia` (ações com
   `force_push`, `jira`, `changelog` com a entrada inteira etc.), conferido pelo
-  `plano.py validar-plano`, e o que no terminal seria pergunta fica para depois. O
-  `--executar` ainda não existe: grava um relatório `falhou`, sem publicar.
+  `plano.py validar-plano`, e o que no terminal seria pergunta fica para depois.
+  Com `--executar <arquivo>` (o mesmo de `FLUXO_PLANO_APROVADO`, que passa no
+  `validar-plano`; senão, relatório `falhou`), confere a base, a produção e a ponta
+  de cada `force_push` contra o plano (diferente: `divergiu`, sem publicar) e faz só
+  as ações da lista, sem pergunta nem merge, com o push
+  `git push --force-with-lease=<branch>:<de> origin <branch>:<branch>` que o hook
+  libera; ação que falha não segura as independentes, e o que estiver fora do plano
+  vai para o resumo. Grava `.fluxo/entrega/relatorio.json`, conferido pelo
+  `validar-relatorio`.
 - `apontar-horas` mede o tempo do usuário, não o do agente: o `horas.py medir` lê os
   transcripts do dia em `~/.claude/projects/*/*.jsonl` (só a sessão principal) e abre
   uma janela por mensagem dele (até 15 min antes, até 5 min depois; resposta ao
