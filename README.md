@@ -193,7 +193,8 @@ sozinhas fora do fluxo. Formato e como acrescentar um perfil:
   responder, o `--confirmado` do `/fluxo:jira` é essa confirmação; nesse modo
   toda pergunta vira parada.
 - Nenhum push na base, na produção nem nas `git.protegidas` e nenhum force push sem
-  perguntar. Um hook garante isso (veja abaixo).
+  perguntar, fora o que o plano aprovado da entrega sem terminal lista. Um hook
+  garante isso (veja abaixo).
 - Merge só de PR de spec, só com a sua autorização no plano do
   `/fluxo:implementar`, no alvo que você escolheu, e com todos os checks do PR
   verdes. Na produção, só depois de uma segunda confirmação. O PR da branch de
@@ -255,6 +256,71 @@ esteja liberado no settings.
 
 E nega o `git commit` e o `gh pr create`/`edit` com coautoria (`Co-Authored-By:
 Nome <e-mail>` ou "Generated with Claude Code").
+
+Na entrega sem terminal, `FLUXO_PLANO_APROVADO` aponta para o `plano.json` que você
+aprovou e `FLUXO_PLANO_SHA256` traz o SHA-256 dele. Com as duas, o hook deixa
+passar sem pergunta (`allow`) o force push que o plano lista, e só ele:
+
+- um `git push` sozinho no comando, sem `&&`, `;`, `|`, redirecionamento, `$` nem
+  curinga, para o remoto `origin`, com refspecs de destino explícito:
+  `git push --force-with-lease=<branch>:<de> origin <branch>:<branch>` (ou
+  `HEAD:<branch>`, `<origem>:refs/heads/<branch>`);
+- `--force-with-lease=<branch>:<de>` para cada destino, com a `branch` e o `de` de
+  uma ação `force_push` do plano;
+- nenhum destino protegido (as do `fluxo.yml` e também a base e a produção do
+  `estado` do plano) nem apagado, e nenhuma outra opção além de `-q`, `-v`, `-u`,
+  `--porcelain` e `--progress`;
+- o `origin` com uma `remote.origin.url` só, a do `repositorio` do plano no
+  GitHub em https: `https://github.com/<dono>/<nome>`, com `.git` opcional e sem
+  usuário nem senha (ssh não: depende do `~/.ssh/config`, que o hook não vê);
+- só chaves da lista do que é permitido no config do git (do repositório, global
+  e do sistema), cada uma com um valor aceito: a de um clone limpo mais o global
+  do `gh auth setup-git`. São `core.repositoryformatversion`, `core.filemode`,
+  `core.bare` (falso), `core.logallrefupdates`, `core.ignorecase`,
+  `core.precomposeunicode`, `core.symlinks`, `core.autocrlf`, `core.eol`,
+  `core.safecrlf`, `remote.origin.url`, `remote.origin.fetch` (o refspec normal),
+  `branch.<b>.remote` (`origin`), `branch.<b>.merge` (`refs/heads/…`),
+  `branch.<b>.rebase`, `user.name`, `user.email`, `safe.directory`,
+  `init.defaultBranch`, `pull.rebase`, `pull.ff`, `push.default`,
+  `push.autoSetupRemote`, `fetch.prune`, `rebase.autoStash`,
+  `rebase.autoSquash`, `advice.*`, `color.*`, `gc.auto` e `credential.helper`,
+  `credential.https://github.com.helper` e
+  `credential.https://gist.github.com.helper` vazios ou
+  `!gh auth git-credential`, sem caminho ou exatamente em `/usr/bin/gh`,
+  `/usr/local/bin/gh`, `/opt/homebrew/bin/gh` ou
+  `/home/linuxbrew/.linuxbrew/bin/gh` (outro diretório, `..` ou `./` no caminho
+  perguntam), ou o helper do entregador do resumo-ia, exatamente
+  `/usr/local/bin/git-credential-entregador`, com `credential.useHttpPath`
+  (booleano). Qualquer outra chave
+  pergunta: `http.*`, `gpg.*`, `push.gpgSign`, `url.*`, `include.*`,
+  `submodule.*`, `alias.*`, helper sem `!` (`cache`, `store`), etc.;
+- nenhum hook executável no repositório (fora os `.sample`);
+- no ambiente, nenhuma destas variáveis: `GIT_CONFIG`, `GIT_CONFIG_PARAMETERS`,
+  `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>`, `GIT_CONFIG_VALUE_<n>`, `GIT_SSH`,
+  `GIT_SSH_COMMAND`, `GIT_PROXY_COMMAND`, `GIT_ASKPASS`, `SSH_ASKPASS`,
+  `GIT_EXEC_PATH`, `GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR`, `GIT_NAMESPACE`
+  e toda `GIT_SSL_*` (`GIT_SSL_NO_VERIFY`, `GIT_SSL_CAINFO`…). `GIT_CONFIG_GLOBAL`,
+  `GIT_CONFIG_SYSTEM`, `GIT_CONFIG_NOSYSTEM`, `GIT_TEMPLATE_DIR` e
+  `HTTPS_PROXY`/`HTTP_PROXY` passam.
+
+A máquina que roda a entrega sem terminal tem de ser um clone limpo: um ambiente
+que injeta config (`url.*.insteadOf` por `GIT_CONFIG_COUNT`, por exemplo), um
+config global com chaves fora da lista (aliases, `http.*`, `commit.gpgSign`, o
+`filter.lfs` do git-lfs), um `origin` em ssh ou um repositório com hook
+executável (o `pre-push` do git-lfs) nunca recebem o `allow`, e o force push
+pergunta. A liberação não dá ao agente nada que as ferramentas da sessão já não
+deem; ela garante que o force push sem pergunta vai para o repositório, a branch
+e o lease do plano. O ambiente do hook é confiável (o agente não o define; uma CA
+a mais por `SSL_CERT_FILE` não é conferida), o `PATH` da máquina não pode ter
+diretório gravável pelo agente (o `git` do comando e o `gh` sem caminho do helper
+vêm dele), e uma mudança no config entre o hook e o push escapa.
+
+`--force`, `-f`, `+refspec`, lease sem valor, refspec sem `:<branch>`, outro
+remoto, `--all`, `--mirror`, `--prune`, `--delete` e qualquer outro motivo no mesmo
+comando continuam perguntando. Sem o
+hash, com outro hash ou com um plano que não abre ou que o `plano.py` recusa, o
+force push pergunta com o motivo "plano aprovado inválido". A coautoria continua
+negada. Sem `FLUXO_PLANO_APROVADO`, o hook faz o que fazia.
 
 Numa worktree, inclusive as do `/fluxo:implementar`, vale o `.claude/fluxo.yml` do
 checkout principal se a worktree não tiver o seu. Fora de um repositório do fluxo,

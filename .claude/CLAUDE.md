@@ -218,7 +218,41 @@ valor único; um item pode ser padrão `fnmatch`, como `release/*`), force push,
 "Generated with Claude Code"). Ele tokeniza o comando (heredocs,
 redirecionamentos, prefixos como `rtk`/`env`, `cd`, `git -C`, `bash -c`) e, em
 caso de erro de análise, pergunta. O merge numa branch não protegida passa em
-silêncio, e a permissão segue o fluxo normal do Claude Code. Os testes criam
+silêncio, e a permissão segue o fluxo normal do Claude Code. Entrega sem
+terminal: com `FLUXO_PLANO_APROVADO` (o `plano.json` aprovado) e
+`FLUXO_PLANO_SHA256` (o SHA-256 dele, conferido com `hmac.compare_digest` sobre os
+mesmos bytes que o `validar_plano` do `plano.py` valida, carregado pelo caminho a
+partir da pasta do hook), devolve `permissionDecision: allow` ao force push que
+bate com uma ação `force_push`: um `git push` sozinho, sem nada que o shell
+interprete, para o `origin`, com refspecs de destino explícito
+(`<origem>:<branch>` ou `<origem>:refs/heads/<branch>`) e
+`--force-with-lease=<branch>:<de>` para cada destino, cada um uma `branch` do
+plano com esse `de`, fora das protegidas (as do `fluxo.yml` e a base e a produção
+do `estado` do plano) e sem apagar, nenhuma opção além de
+`-q`/`-v`/`-u`/`--porcelain`/`--progress`, uma `remote.origin.url` só, igual à URL
+do GitHub do `repositorio` do plano, só em https (`https://github.com/<dono>/<nome>`,
+`.git` opcional; ssh depende do `~/.ssh/config`), só chaves da lista do que é
+permitido no config efetivo (lido uma vez com `git config --null --list`;
+`CONFIG_PERMITIDO`, a de um clone limpo mais o global do `gh auth setup-git`,
+cada chave com a regra do valor; qualquer outra, como `http.*`, `gpg.*`,
+`alias.*` ou helper sem `!`, pergunta; o helper só vazio ou
+`!gh auth git-credential` sem caminho ou com um dos caminhos exatos de
+`GH_PERMITIDOS`, sem normalizar), nenhum hook executável fora os
+`.sample` (`git rev-parse --git-path hooks`) e, no ambiente, nada de
+`GIT_CONFIG`, `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>`,
+`GIT_CONFIG_VALUE_<n>` (`AMBIENTE_DE_CONFIG`), `GIT_SSH`, `GIT_SSH_COMMAND`,
+`GIT_PROXY_COMMAND`, `GIT_ASKPASS`, `SSH_ASKPASS`, `GIT_EXEC_PATH`, `GIT_DIR`,
+`GIT_WORK_TREE`, `GIT_COMMON_DIR`, `GIT_NAMESPACE` (`AMBIENTE_PROIBIDO`) nem
+`GIT_SSL_*` (`AMBIENTE_DE_TLS`); erro nessas leituras pergunta. A máquina da
+entrega tem de ser um clone limpo: config fora da lista (inclusive o que o
+ambiente injeta) ou git-lfs nunca recebem o `allow`. O ambiente do hook é
+confiável (o agente não o define) e o `PATH` não tem diretório gravável pelo
+agente (o `git` e o `gh` sem caminho vêm dele); é o do hook, não o do shell, e mudança no
+config entre o hook e o push escapa (limites conhecidos, na spec entrega-03). O `plano.py` é compilado da fonte, sem
+`__pycache__`. Os únicos motivos têm de ser de force push; qualquer outro (merge,
+protegida, `--all`, coautoria) mantém a decisão de hoje. Sem hash, hash diferente ou plano
+que não abre ou não valida: `ask` com "plano aprovado inválido". Sem
+`FLUXO_PLANO_APROVADO`, nada muda. Os testes criam
 repositórios git temporários e um `gh` falso no `PATH` para a base do PR; um caso
 novo de comando vira um teste em `testes/test_guarda_git.py`.
 

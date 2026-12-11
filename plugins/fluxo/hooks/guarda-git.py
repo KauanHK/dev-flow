@@ -22,15 +22,33 @@ Claude Code". No fluxo, nada sai com coautoria.
 O resto passa sem saída, e a permissão segue o fluxo normal do Claude Code. É uma
 grade de proteção, não uma barreira de segurança: a análise do comando é de
 melhor esforço e erra para o lado de perguntar.
+
+Entrega sem terminal: com `FLUXO_PLANO_APROVADO` apontando para o `plano.json`
+aprovado e `FLUXO_PLANO_SHA256` com o SHA-256 dele, o hook libera
+(`permissionDecision: allow`) o force push que bate com uma ação `force_push` do
+plano: um `git push` sozinho para o `origin`, com refspecs de destino explícito
+(`<origem>:<branch>`) e `--force-with-lease=<branch>:<de>` para cada destino, cada
+destino uma `branch` do plano com esse `de` e fora das protegidas (as do fluxo.yml,
+mais a base e a produção do `estado` do plano), com uma `remote.origin.url` só, a
+do `repositorio` do plano no GitHub por https, só chaves da lista do que é
+permitido no config (`CONFIG_PERMITIDO`, a de um clone limpo com o `gh auth
+setup-git`), sem hook executável no repositório e sem config, programa nem TLS
+mudado no ambiente do hook. Qualquer outra coisa segue como acima;
+plano sem o hash certo ou fora do contrato do `plano.py` acrescenta o motivo
+"plano aprovado inválido". Sem `FLUXO_PLANO_APROVADO`, nada disso roda.
 """
 
 import fnmatch
+import hashlib
+import hmac
 import json
 import os
 import re
 import shlex
+import stat
 import subprocess
 import sys
+import types
 
 PONTUACAO = ";&|()"
 REDIRECAO = re.compile(r"^\d*(&>|>>?|<<?<?)")
@@ -46,6 +64,144 @@ PADRAO_PROTEGIDAS = {"main", "master"}
 COAUTORIA = re.compile(
     r"co-authored-by:[^\n<]*<[^>\n]*@[^>\n]*>|generated with \[?claude code", re.IGNORECASE
 )
+
+# Entrega sem terminal (spec entrega-03): o force push que o plano aprovado lista.
+PLANO_PY = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), os.pardir, "skills", "entregar", "plano.py"
+)
+PLANO_TAMANHO_MAXIMO = 1 << 20  # bytes; um plano de verdade tem poucos KB
+# Opções de `git push` que não impedem a liberação, além do lease com valor.
+OPCOES_PUSH_LIBERADAS = {
+    "-q", "--quiet", "-v", "--verbose", "-u", "--set-upstream",
+    "--porcelain", "--progress", "--no-progress",
+}
+# Caracteres que o shell interpreta (separador, redirecionamento, expansão,
+# comentário): com qualquer um no comando, o push não é liberado.
+CARACTERES_DO_SHELL = set(";&|()<>$`\\\n\r*?[]{}~#!")
+REMOTO_LIBERADO = "origin"
+NOME_BRANCH = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._/-]*")
+# URL do `origin` aceita, antes do `dono/nome` do plano (com `.git` opcional): só
+# https, sem usuário nem senha. Uma URL ssh dependeria do `~/.ssh/config`
+# (`ProxyCommand`, `HostName`), que o hook não vê.
+PREFIXO_URL_GITHUB = "https://github.com/"
+
+
+def booleano(valor):
+    """Valor booleano do git; None (chave sem `=`) é verdadeiro."""
+    return valor is None or valor.lower() in ("true", "false", "yes", "no", "on", "off", "1", "0", "")
+
+
+def booleano_ou(*extras):
+    return lambda valor: booleano(valor) or valor.lower() in extras
+
+
+def um_de(*valores):
+    return lambda valor: valor is not None and valor.lower() in valores
+
+
+def texto(valor):
+    return valor is not None
+
+
+def padrao(expressao):
+    regex = re.compile(expressao)
+    return lambda valor: valor is not None and bool(regex.fullmatch(valor))
+
+
+def fetch_normal(valor):
+    """`+refs/heads/*:refs/remotes/origin/*` ou o mesmo de uma branch só."""
+    achado = re.fullmatch(r"\+?refs/heads/(.+):refs/remotes/origin/(.+)", valor or "")
+    return bool(achado) and achado.group(1) == achado.group(2) and (
+        achado.group(1) == "*" or nome_de_branch_seguro(achado.group(1))
+    )
+
+
+def merge_normal(valor):
+    return (valor or "").startswith("refs/heads/") and nome_de_branch_seguro(valor[11:])
+
+
+# O `gh auth setup-git` grava o valor vazio (que zera a lista de helpers) e
+# `!<caminho>/gh auth git-credential`. Só os caminhos de instalação do `gh`
+# abaixo, comparados como texto exato (sem normalizar, sem `..`): qualquer outro
+# diretório pode ser um que o agente escreve, e o git roda o programa no push.
+# Nenhum helper sem `!`: o git roda `git-credential-<nome>` achado no PATH. A
+# exceção é o caminho absoluto do helper do entregador do resumo-ia, que o
+# Dockerfile dele instala em `/usr/local/bin` (do root), com
+# `credential.useHttpPath`: o `path=` diz o dono do repositório.
+GH_PERMITIDOS = (
+    "gh",
+    "/usr/bin/gh",
+    "/usr/local/bin/gh",
+    "/opt/homebrew/bin/gh",
+    "/home/linuxbrew/.linuxbrew/bin/gh",
+)
+HELPER_ENTREGADOR = "/usr/local/bin/git-credential-entregador"
+HELPERS_PERMITIDOS = frozenset(
+    ["", HELPER_ENTREGADOR] + ["!" + gh + " auth git-credential" for gh in GH_PERMITIDOS]
+)
+
+
+def helper_gh(valor):
+    return valor is not None and valor in HELPERS_PERMITIDOS
+
+# Lista do que é permitido no config efetivo: a de um clone limpo mais o config
+# global de uma máquina com `gh auth setup-git`. Chave como o `git config --list`
+# a escreve (seção e nome em minúsculas, subseção com a caixa original), em
+# `(seção, subseção, nome)`: subseção None é chave sem subseção e `*` qualquer
+# uma; nome `*` é qualquer nome. O valor é a regra que o valor tem de seguir.
+# Qualquer chave fora daqui (`http.*`, `gpg.*`, `url.*`, `include*`,
+# `submodule.*`, `alias.*`, `core.*` e `remote.*` fora destas…) não libera.
+CONFIG_PERMITIDO = {
+    ("core", None, "repositoryformatversion"): um_de("0", "1"),
+    ("core", None, "filemode"): booleano,
+    ("core", None, "bare"): um_de("false", "no", "off", "0"),
+    ("core", None, "logallrefupdates"): booleano_ou("always"),
+    ("core", None, "ignorecase"): booleano,
+    ("core", None, "precomposeunicode"): booleano,
+    ("core", None, "symlinks"): booleano,
+    ("core", None, "autocrlf"): booleano_ou("input"),
+    ("core", None, "eol"): um_de("lf", "crlf", "native"),
+    ("core", None, "safecrlf"): booleano_ou("warn"),
+    # `remote.origin.url` é conferida à parte: exatamente uma, a do plano.
+    ("remote", "origin", "url"): texto,
+    ("remote", "origin", "fetch"): fetch_normal,
+    ("branch", "*", "remote"): padrao(re.escape(REMOTO_LIBERADO)),
+    ("branch", "*", "merge"): merge_normal,
+    ("branch", "*", "rebase"): booleano,
+    ("user", None, "name"): texto,
+    ("user", None, "email"): texto,
+    ("credential", None, "helper"): helper_gh,
+    ("credential", "https://github.com", "helper"): helper_gh,
+    ("credential", "https://gist.github.com", "helper"): helper_gh,
+    ("credential", None, "usehttppath"): booleano,
+    ("safe", None, "directory"): texto,
+    ("init", None, "defaultbranch"): texto,
+    ("pull", None, "rebase"): booleano_ou("merges", "interactive"),
+    ("pull", None, "ff"): booleano_ou("only"),
+    ("push", None, "default"): um_de("nothing", "current", "upstream", "tracking", "simple", "matching"),
+    ("push", None, "autosetupremote"): booleano,
+    ("fetch", None, "prune"): booleano,
+    ("rebase", None, "autostash"): booleano,
+    ("rebase", None, "autosquash"): booleano,
+    ("advice", None, "*"): booleano,
+    # `color.ui`, `color.diff`…: liga ou desliga; `color.diff.meta`…: uma cor.
+    ("color", None, "*"): booleano_ou("auto", "always", "never"),
+    ("color", "*", "*"): padrao(r"[A-Za-z0-9# -]*"),
+    ("gc", None, "auto"): padrao(r"-?[0-9]+[kKmMgG]?"),
+}
+# Variáveis que acrescentam config (como `git -c`) ou trocam o arquivo que o
+# `git config` lê sem mudar o do `git push` (`GIT_CONFIG`). `GIT_CONFIG_GLOBAL`,
+# `GIT_CONFIG_SYSTEM` e `GIT_CONFIG_NOSYSTEM` valem igual para os dois e passam.
+AMBIENTE_DE_CONFIG = re.compile(r"GIT_CONFIG(_PARAMETERS|_COUNT|_KEY_.*|_VALUE_.*)?")
+# Variáveis que rodam um programa no push ou trocam o repositório ou o git.
+AMBIENTE_PROIBIDO = {
+    "GIT_SSH", "GIT_SSH_COMMAND", "GIT_PROXY_COMMAND", "GIT_ASKPASS", "SSH_ASKPASS",
+    "GIT_EXEC_PATH", "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_NAMESPACE",
+}
+# Variáveis que mudam a verificação do TLS do git (`GIT_SSL_NO_VERIFY`,
+# `GIT_SSL_CAINFO`, `GIT_SSL_CAPATH`, `GIT_SSL_CERT`, `GIT_SSL_KEY`…): toda
+# `GIT_SSL_*`. `HTTPS_PROXY` passa: o TLS até o GitHub continua verificado.
+AMBIENTE_DE_TLS = re.compile(r"GIT_SSL_.*")
 
 
 def git(diretorio, *args):
@@ -194,29 +350,53 @@ def destino_upstream(diretorio):
 
 
 def analisar_push(args, diretorio, protegidas):
-    """Motivos para pedir confirmação de um `git push`, ou lista vazia."""
+    """Motivos para pedir confirmação de um `git push` e o que o push faz.
+
+    Devolve `(motivos, push)`. `motivos` é a lista de motivos para perguntar, ou
+    vazia. `push` (None num `--dry-run`) traz o que o `main` compara com o plano
+    aprovado: `destinos` (branch -> se o push a apaga), `leases` (cada
+    `--force-with-lease=<branch>:<de>` como `(branch, de)`), `forca` (o que força o
+    push sem um lease com valor: `--force`, `-f`, `+refspec`, lease sem valor),
+    `opcoes`, `posicionais`, `protegidas` e `so_forca` (se os únicos motivos são de
+    force push).
+    """
     motivos = []
+    outros = []  # os motivos que não são de force push
     posicionais = []
+    opcoes = []
+    leases = []
+    forca = []
     apagar = False
     i = 0
     while i < len(args):
         arg = args[i]
         if arg in OPCOES_PUSH_COM_VALOR:
+            opcoes.append(arg)
             i += 2
             continue
         if arg in ("-n", "--dry-run"):
-            return []
+            return [], None
         if arg.startswith("--"):
-            nome = arg.split("=", 1)[0]
+            opcoes.append(arg)
+            nome, _, valor = arg.partition("=")
             if nome.startswith("--force"):
                 motivos.append("force push")
+                ref, dois_pontos, de = valor.partition(":")
+                if nome == "--force-with-lease" and ref and dois_pontos and de:
+                    leases.append((ref, de))
+                else:
+                    forca.append(arg)
             elif nome in ("--all", "--branches", "--mirror", "--prune"):
-                motivos.append(f"`{nome}` mexe em todas as branches, inclusive as protegidas")
+                motivo = f"`{nome}` mexe em todas as branches, inclusive as protegidas"
+                motivos.append(motivo)
+                outros.append(motivo)
             elif nome == "--delete":
                 apagar = True
         elif arg.startswith("-") and len(arg) > 1:
+            opcoes.append(arg)
             if "f" in arg[1:]:
                 motivos.append("force push")
+                forca.append(arg)
             if "d" in arg[1:]:
                 apagar = True
         else:
@@ -232,6 +412,7 @@ def analisar_push(args, diretorio, protegidas):
     for refspec in refspecs:
         if refspec.startswith("+"):
             motivos.append(f"force push (`{refspec}`)")
+            forca.append(refspec)
             refspec = refspec[1:]
         origem, dois_pontos, destino = refspec.partition(":")
         if not dois_pontos:
@@ -242,8 +423,21 @@ def analisar_push(args, diretorio, protegidas):
 
     for destino in sorted(d for d in destinos if protegida(d, protegidas)):
         acao = "apaga" if destinos[destino] else "envia direto para"
-        motivos.append(f"{acao} a branch protegida `{destino}`, que só recebe PR revisado")
-    return motivos
+        motivo = f"{acao} a branch protegida `{destino}`, que só recebe PR revisado"
+        motivos.append(motivo)
+        outros.append(motivo)
+    push = {
+        "motivos": list(motivos),
+        "so_forca": bool(motivos) and not outros,
+        "destinos": destinos,
+        "leases": leases,
+        "forca": forca,
+        "opcoes": opcoes,
+        "posicionais": posicionais,
+        "protegidas": protegidas,
+        "diretorio": diretorio,
+    }
+    return motivos, push
 
 
 def base_do_pr(seletor, repo, diretorio):
@@ -291,9 +485,14 @@ def analisar_merge(args, diretorio, protegidas):
     return motivos
 
 
-def analisar(comando, cwd, negar=None):
-    """Motivos para perguntar. Os motivos para negar vão para a lista `negar`."""
+def analisar(comando, cwd, negar=None, pushes=None):
+    """Motivos para perguntar. Os motivos para negar vão para a lista `negar`.
+
+    Cada `git push` num repositório do fluxo vai para a lista `pushes`, como o
+    `analisar_push` o descreve.
+    """
     negar = [] if negar is None else negar
+    pushes = [] if pushes is None else pushes
     motivos = []
     diretorio = cwd
     for palavras in segmentos(comando):
@@ -307,7 +506,7 @@ def analisar(comando, cwd, negar=None):
         elif programa in ("bash", "sh", "zsh") and "-c" in palavras:
             interno = palavras[palavras.index("-c") + 1 :]
             if interno:
-                motivos += analisar(interno[0], diretorio, negar)
+                motivos += analisar(interno[0], diretorio, negar, pushes)
         elif programa == "gh" and palavras[1:2] == ["pr"] and palavras[2:3] in (["create"], ["edit"]):
             if COAUTORIA.search(comando) and achar_config(diretorio):
                 negar.append("o corpo do PR leva coautoria (Generated with Claude Code)")
@@ -333,8 +532,239 @@ def analisar(comando, cwd, negar=None):
             elif i < len(palavras) and palavras[i] == "push":
                 config = achar_config(alvo)
                 if config:
-                    motivos += analisar_push(palavras[i + 1 :], alvo, ler_protegidas(config))
+                    mais, push = analisar_push(palavras[i + 1 :], alvo, ler_protegidas(config))
+                    motivos += mais
+                    if push is not None:
+                        pushes.append(push)
     return motivos
+
+
+def carregar_plano_py():
+    """O `plano.py` da skill entregar, compilado da fonte, sem `.pyc`.
+
+    Vem pelo caminho a partir desta pasta: nem o cwd nem o sys.path de quem roda o
+    hook decidem qual arquivo é carregado. A fonte é compilada aqui, sem ler nem
+    gravar o `__pycache__` da pasta do plugin.
+    """
+    with open(PLANO_PY, "rb") as arquivo:
+        fonte = arquivo.read()
+    modulo = types.ModuleType("fluxo_plano")
+    modulo.__file__ = PLANO_PY
+    exec(compile(fonte, PLANO_PY, "exec", dont_inherit=True), modulo.__dict__)
+    return modulo
+
+
+def ler_plano_aprovado(caminho, sha256):
+    """O plano aprovado, validado pelo `plano.py`; levanta exceção se não vale.
+
+    O arquivo é lido uma vez só: o SHA-256 é conferido (E9) e o plano validado
+    sobre os mesmos bytes, para nada mudar entre a conferência e a leitura.
+    """
+    if not sha256:
+        raise ValueError("sem FLUXO_PLANO_SHA256")
+    # O_NONBLOCK: um FIFO no lugar do plano não trava o hook no open.
+    descritor = os.open(caminho, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
+    with os.fdopen(descritor, "rb") as arquivo:
+        if not stat.S_ISREG(os.fstat(arquivo.fileno()).st_mode):
+            raise ValueError("o plano não é um arquivo comum")
+        dados = arquivo.read(PLANO_TAMANHO_MAXIMO + 1)
+    if len(dados) > PLANO_TAMANHO_MAXIMO:
+        raise ValueError("plano grande demais")
+    calculado = hashlib.sha256(dados).hexdigest().encode("ascii")
+    if not hmac.compare_digest(calculado, sha256.strip().lower().encode("utf-8")):
+        raise ValueError("o SHA-256 do plano não bate com FLUXO_PLANO_SHA256")
+    plano_py = carregar_plano_py()
+    plano = json.loads(dados.decode("utf-8"))
+    erros = plano_py.validar_plano(plano)  # a mesma validação do ler_plano
+    if erros:
+        raise plano_py.PlanoInvalido(erros)
+    return plano
+
+
+def so_force_push(motivos, pushes):
+    """Se os únicos motivos do comando são de force push, de um push só."""
+    return (
+        len(pushes) == 1
+        and pushes[0]["so_forca"]
+        and len(motivos) == len(pushes[0]["motivos"])
+    )
+
+
+def nome_de_branch_seguro(nome):
+    """Nome simples de branch: sem `-` no começo, sem curinga, sem `refs/`."""
+    return (
+        bool(NOME_BRANCH.fullmatch(nome))
+        and ".." not in nome
+        and "//" not in nome
+        and not nome.endswith(("/", ".", ".lock"))
+        and not nome.startswith("refs/")
+        and nome != "HEAD"
+    )
+
+
+def ler_config(diretorio):
+    """O config efetivo como lista de `(chave, valor)`, ou None se não deu para ler.
+
+    Lê pelo `git config --null --list` no diretório do comando: do repositório,
+    global e do sistema, com os includes. `valor` é None numa chave sem `=`.
+    """
+    try:
+        resultado = subprocess.run(
+            ["git", "-C", diretorio, "config", "--null", "--list"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if resultado.returncode != 0 or resultado.stderr or not resultado.stdout.endswith("\0"):
+        return None
+    entradas = []
+    for entrada in resultado.stdout[:-1].split("\0"):
+        chave, quebra, valor = entrada.partition("\n")
+        if "." not in chave.strip("."):
+            return None
+        entradas.append((chave, valor if quebra else None))
+    return entradas
+
+
+def chave_permitida(chave, valor):
+    """Se a chave está no `CONFIG_PERMITIDO` e o valor segue a regra dela."""
+    secao, _, resto = chave.partition(".")
+    subsecao, ponto, nome = resto.rpartition(".")
+    secao, nome = secao.lower(), nome.lower()
+    for sub in (subsecao, "*") if ponto else (None,):
+        for nome_ in (nome, "*"):
+            regra = CONFIG_PERMITIDO.get((secao, sub, nome_))
+            if regra is not None:
+                return regra(valor)
+    return False
+
+
+def url_do_plano(url, repositorio):
+    """Se a URL é `https://github.com/<dono>/<nome>` do plano, `.git` opcional."""
+    if not url.startswith(PREFIXO_URL_GITHUB):
+        return False
+    resto = url[len(PREFIXO_URL_GITHUB):].lower()
+    return resto in (repositorio.lower(), repositorio.lower() + ".git")
+
+
+def hooks_executaveis(diretorio):
+    """Se o diretório de hooks do repositório tem um executável (fora `.sample`).
+
+    Verdadeiro também quando não deu para descobrir ou listar o diretório.
+    """
+    caminho = git(diretorio, "rev-parse", "--path-format=absolute", "--git-path", "hooks")
+    if not caminho:
+        return True
+    try:
+        nomes = os.listdir(caminho)
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    for nome in nomes:
+        arquivo = os.path.join(caminho, nome)
+        if nome.endswith(".sample"):
+            continue
+        if os.path.isfile(arquivo) and os.access(arquivo, os.X_OK):
+            return True
+    return False
+
+
+def config_sem_desvio(diretorio, repositorio):
+    """Se o push vai para o repositório do plano sem rodar nada que o config escolhe.
+
+    Exige uma `remote.origin.url` só, igual à URL https do GitHub do
+    `repositorio` do plano, só chaves do `CONFIG_PERMITIDO` no config efetivo,
+    cada uma com um valor que segue a regra dela, nenhum hook executável no
+    repositório e nada de `AMBIENTE_DE_CONFIG`, `AMBIENTE_PROIBIDO` ou
+    `AMBIENTE_DE_TLS` no ambiente do hook. Falso com erro, timeout ou saída
+    inesperada.
+    """
+    if any(
+        AMBIENTE_DE_CONFIG.fullmatch(nome)
+        or nome in AMBIENTE_PROIBIDO
+        or AMBIENTE_DE_TLS.fullmatch(nome)
+        for nome in os.environ
+    ):
+        return False
+    config = ler_config(diretorio)
+    if config is None:
+        return False
+    if not all(chave_permitida(chave, valor) for chave, valor in config):
+        return False
+    urls = [valor for chave, valor in config if chave == f"remote.{REMOTO_LIBERADO}.url"]
+    if len(urls) != 1 or urls[0] is None or not url_do_plano(urls[0], repositorio):
+        return False
+    return not hooks_executaveis(diretorio)
+
+
+def destinos_explicitos(refspecs):
+    """Branches de destino de refspecs `<origem>:<branch>`, ou None se algum não é.
+
+    O destino vale como `<branch>` ou `refs/heads/<branch>`; sem `:`, sem origem,
+    `HEAD`, `@` ou outra ref, o destino depende do config ou da branch atual.
+    """
+    destinos = set()
+    for refspec in refspecs:
+        origem, dois_pontos, destino = refspec.partition(":")
+        branch = destino.removeprefix("refs/heads/")
+        if not (dois_pontos and origem and nome_de_branch_seguro(branch)):
+            return None
+        destinos.add(branch)
+    return destinos
+
+
+def branches_liberadas(comando, push, plano):
+    """Branches do force push que o plano libera, ou lista vazia se não bate.
+
+    Libera só um `git push` sozinho, sem nada que o shell interprete, para o
+    `origin`, com refspecs de destino explícito e
+    `--force-with-lease=<branch>:<de>` para cada destino e nenhuma outra forma de
+    forçar, sem apagar, cada destino uma `branch` de uma ação `force_push` do plano
+    com esse `de`, fora das protegidas do fluxo.yml e da base e da produção do
+    `estado` do plano, para o `origin` do `repositorio` do plano, num repositório cujo config,
+    hooks e ambiente não desviam o push nem rodam nada nele.
+    """
+    if any(c in CARACTERES_DO_SHELL for c in comando):
+        return []
+    if shlex.split(comando)[:2] != ["git", "push"]:
+        return []
+    if push["forca"]:
+        return []
+    for opcao in push["opcoes"]:
+        if opcao not in OPCOES_PUSH_LIBERADAS and not opcao.startswith("--force-with-lease="):
+            return []
+    if len(push["posicionais"]) < 2 or push["posicionais"][0] != REMOTO_LIBERADO:
+        return []
+    if destinos_explicitos(push["posicionais"][1:]) != set(push["destinos"]):
+        return []
+    # A base e a produção do plano estão presas pelo hash; o fluxo.yml, não.
+    protegidas = set(push["protegidas"]) | {
+        plano["estado"]["base"], plano["estado"]["producao"]
+    }
+    aprovados = {}  # branch -> os `de` das ações force_push dela
+    for acao in plano["acoes"]:
+        if acao["tipo"] == "force_push":
+            aprovados.setdefault(acao["branch"], set()).add(acao["de"])
+    leases = {}
+    for branch, de in push["leases"]:
+        if leases.setdefault(branch, de) != de:
+            return []
+    destinos = push["destinos"]
+    if not destinos or set(leases) != set(destinos):
+        return []
+    for destino, apaga in destinos.items():
+        if apaga or not nome_de_branch_seguro(destino):
+            return []
+        if protegida(destino, protegidas):
+            return []
+        if leases[destino] not in aprovados.get(destino, set()):
+            return []
+    if not config_sem_desvio(push["diretorio"], plano["repositorio"]):
+        return []
+    return sorted(destinos)
 
 
 def main():
@@ -344,13 +774,30 @@ def main():
         return
     cwd = entrada.get("cwd") or os.getcwd()
     negar = []
+    pushes = []
     try:
-        motivos = analisar(comando, cwd, negar)
+        motivos = analisar(comando, cwd, negar, pushes)
     except Exception as erro:  # comando que não deu para analisar: pergunte
         motivos = [f"não consegui analisar o comando ({erro})"]
+        pushes = []
+    liberadas = []
+    plano_aprovado = os.environ.get("FLUXO_PLANO_APROVADO")
+    if plano_aprovado and not negar and motivos and so_force_push(motivos, pushes):
+        try:
+            plano = ler_plano_aprovado(plano_aprovado, os.environ.get("FLUXO_PLANO_SHA256", ""))
+        except Exception:  # sem hash, hash diferente, não abre ou não valida
+            motivos.append("plano aprovado inválido")
+        else:
+            try:
+                liberadas = branches_liberadas(comando, pushes[0], plano)
+            except Exception:  # na dúvida, pergunte como hoje
+                liberadas = []
     if negar:
         decisao = "deny"
         razao = "; ".join(dict.fromkeys(negar)) + ". No fluxo, nada sai com coautoria: tire a linha e rode de novo"
+    elif liberadas:
+        decisao = "allow"
+        razao = "; ".join(f"force push de `{branch}` aprovado no plano" for branch in liberadas)
     elif motivos:
         decisao = "ask"
         razao = "; ".join(dict.fromkeys(motivos))

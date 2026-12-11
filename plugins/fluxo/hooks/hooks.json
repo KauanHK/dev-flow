@@ -1,5 +1,5 @@
 {
-  "description": "Pede confirmação antes de merge de PR na base, na produção ou numa branch protegida, push nelas e force push, em repositórios com .claude/fluxo.yml.",
+  "description": "Pede confirmação antes de merge de PR na base, na produção ou numa branch protegida, push nelas e force push (menos o force push que o plano aprovado da entrega sem terminal lista, com FLUXO_PLANO_APROVADO e FLUXO_PLANO_SHA256), em repositórios com .claude/fluxo.yml.",
   "hooks": {
     "PreToolUse": [
       {
