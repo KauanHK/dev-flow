@@ -4,8 +4,11 @@ Rode da raiz do repositório: `python3 -m unittest discover testes`.
 """
 
 import hashlib
+import importlib.util
 import json
 import os
+import py_compile
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -52,10 +55,10 @@ def sh(cwd, *args):
     subprocess.run(args, cwd=cwd, check=True, capture_output=True)
 
 
-def rodar_hook(comando, cwd, env=None):
+def rodar_hook(comando, cwd, env=None, hook=HOOK):
     entrada = {"cwd": cwd, "tool_name": "Bash", "tool_input": {"command": comando}}
     saida = subprocess.run(
-        [sys.executable, HOOK],
+        [sys.executable, hook],
         input=json.dumps(entrada),
         capture_output=True,
         text=True,
@@ -368,14 +371,25 @@ DE = "3f2a9c1e5b7d4f60a8c2e1b9d7f5a3c1e9b7d5f3"
 OUTRO_DE = "a" * 40
 SOBRE = "b" * 40
 PAI = "c" * 40
-LEASE = f"git push --force-with-lease=feat/x-02:{DE} origin feat/x-02"
+LEASE = f"git push --force-with-lease=feat/x-02:{DE} origin feat/x-02:feat/x-02"
+
+# `git` falso para o `git config --get-regexp` do hook: sai com GIT_FALSO_SAIDA e
+# imprime GIT_FALSO_TEXTO; o resto vai para o git de verdade (GIT_REAL).
+GIT_FALSO = """\
+#!/usr/bin/env python3
+import os, sys
+if "--get-regexp" in sys.argv:
+    sys.stdout.write(os.environ.get("GIT_FALSO_TEXTO", ""))
+    sys.exit(int(os.environ["GIT_FALSO_SAIDA"]))
+os.execv(os.environ["GIT_REAL"], [os.environ["GIT_REAL"], *sys.argv[1:]])
+"""
 
 
-def plano(*acoes):
+def plano(*acoes, base="dev", producao="main"):
     return {
         "versao": 1,
         "repositorio": "kauan/projeto",
-        "estado": {"base": "dev", "base_sha": SOBRE, "producao": "main", "producao_sha": PAI},
+        "estado": {"base": base, "base_sha": SOBRE, "producao": producao, "producao_sha": PAI},
         "resumo": "Rebase do feat/x-02 sobre a dev.",
         "acoes": list(acoes),
     }
@@ -400,6 +414,7 @@ class PlanoAprovado(unittest.TestCase):
         os.makedirs(os.path.join(cls.repo, ".claude"))
         with open(os.path.join(cls.repo, ".claude", "fluxo.yml"), "w") as arquivo:
             arquivo.write(FLUXO_YML)
+        sh(cls.repo, "git", "remote", "add", "origin", os.path.join(raiz, "remoto.git"))
         cls.contador = 0
 
     @classmethod
@@ -416,7 +431,15 @@ class PlanoAprovado(unittest.TestCase):
 
     def ambiente(self, caminho=None, sha=None):
         """Ambiente do hook com o plano; `sha` None é o hash certo do arquivo."""
-        env = {k: v for k, v in os.environ.items() if not k.startswith("FLUXO_PLANO_")}
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if not k.startswith("FLUXO_PLANO_") and not k.startswith("GIT_CONFIG")
+        }
+        # Sem o config global e o do sistema de quem roda os testes.
+        env["HOME"] = self.tmp.name
+        env["XDG_CONFIG_HOME"] = self.tmp.name
+        env["GIT_CONFIG_NOSYSTEM"] = "1"
         if caminho is not None:
             env["FLUXO_PLANO_APROVADO"] = caminho
             if sha is None:
@@ -464,6 +487,11 @@ class PlanoAprovado(unittest.TestCase):
             },
         )
 
+    def git_config(self, chave, valor):
+        """Põe uma chave no config do repositório até o fim do teste."""
+        sh(self.repo, "git", "config", "--add", chave, valor)
+        self.addCleanup(sh, self.repo, "git", "config", "--unset-all", chave)
+
     def test_sem_o_hash_ou_com_outro_hash_o_plano_e_invalido(self):
         caminho = self.gravar(plano(force_push()))
         self.assertPergunta(LEASE, self.ambiente(caminho, sha=False), "force push", invalido=True)
@@ -485,15 +513,24 @@ class PlanoAprovado(unittest.TestCase):
     def test_lease_do_plano_com_o_hash_certo_libera(self):
         env = self.com_plano(force_push(), force_push("feat/y-03", OUTRO_DE))
         self.assertLibera(LEASE, env)
-        self.assertLibera(f"git push -u --force-with-lease=feat/x-02:{DE} origin feat/x-02", env)
-        self.assertLibera(f"git push --force-with-lease=feat/x-02:{DE} origin HEAD:feat/x-02", env)
-        self.assertLibera(f"git push --force-with-lease='feat/x-02:{DE}' origin feat/x-02", env)
         self.assertLibera(
-            f"git push --force-with-lease=feat/y-03:{OUTRO_DE} origin feat/y-03", env, "feat/y-03"
+            f"git push -u --force-with-lease=feat/x-02:{DE} origin feat/x-02:feat/x-02", env
+        )
+        self.assertLibera(f"git push --force-with-lease=feat/x-02:{DE} origin HEAD:feat/x-02", env)
+        self.assertLibera(
+            f"git push --force-with-lease=feat/x-02:{DE} origin HEAD:refs/heads/feat/x-02", env
+        )
+        self.assertLibera(
+            f"git push --force-with-lease='feat/x-02:{DE}' origin feat/x-02:feat/x-02", env
+        )
+        self.assertLibera(
+            f"git push --force-with-lease=feat/y-03:{OUTRO_DE} origin feat/y-03:feat/y-03",
+            env,
+            "feat/y-03",
         )
         resultado = self.decisao(
             f"git push --force-with-lease=feat/x-02:{DE} --force-with-lease=feat/y-03:{OUTRO_DE}"
-            " origin feat/x-02 feat/y-03",
+            " origin feat/x-02:feat/x-02 feat/y-03:feat/y-03",
             env,
         )
         self.assertEqual(resultado["permissionDecision"], "allow")
@@ -511,16 +548,16 @@ class PlanoAprovado(unittest.TestCase):
     def test_force_sem_lease_com_valor_pergunta(self):
         env = self.com_plano(force_push())
         for comando in (
-            "git push --force origin feat/x-02",
-            "git push -f origin feat/x-02",
-            "git push origin +feat/x-02",
-            "git push --force-with-lease origin feat/x-02",
-            "git push --force-with-lease=feat/x-02 origin feat/x-02",
-            "git push --force-with-lease=feat/x-02: origin feat/x-02",
-            f"git push --force-with-lease=feat/x-02:{DE} --force origin feat/x-02",
-            f"git push --force-with-lease=feat/x-02:{DE} -f origin feat/x-02",
-            f"git push --force-with-lease=feat/x-02:{DE} origin +feat/x-02",
-            f"git push --force-with-lease=feat/x-02:{DE} --force-if-includes origin feat/x-02",
+            "git push --force origin feat/x-02:feat/x-02",
+            "git push -f origin feat/x-02:feat/x-02",
+            "git push origin +feat/x-02:feat/x-02",
+            "git push --force-with-lease origin feat/x-02:feat/x-02",
+            "git push --force-with-lease=feat/x-02 origin feat/x-02:feat/x-02",
+            "git push --force-with-lease=feat/x-02: origin feat/x-02:feat/x-02",
+            f"git push --force-with-lease=feat/x-02:{DE} --force origin feat/x-02:feat/x-02",
+            f"git push --force-with-lease=feat/x-02:{DE} -f origin feat/x-02:feat/x-02",
+            f"git push --force-with-lease=feat/x-02:{DE} origin +feat/x-02:feat/x-02",
+            f"git push --force-with-lease=feat/x-02:{DE} --force-if-includes origin feat/x-02:feat/x-02",
         ):
             with self.subTest(comando=comando):
                 self.assertPergunta(comando, env, "force push")
@@ -529,52 +566,186 @@ class PlanoAprovado(unittest.TestCase):
         env = self.com_plano(force_push(), force_push("dev"), force_push("-x"))
         for comando, trecho in (
             # lease com outro `de`
-            (f"git push --force-with-lease=feat/x-02:{OUTRO_DE} origin feat/x-02", "force push"),
-            (f"git push --force-with-lease=feat/x-02:{DE.upper()} origin feat/x-02", "force push"),
+            (f"git push --force-with-lease=feat/x-02:{OUTRO_DE} origin feat/x-02:feat/x-02", "force push"),
+            (f"git push --force-with-lease=feat/x-02:{DE.upper()} origin feat/x-02:feat/x-02", "force push"),
             # branch fora do plano, ou lease de uma branch e destino em outra
-            (f"git push --force-with-lease=feat/z-09:{DE} origin feat/z-09", "force push"),
-            (f"git push --force-with-lease=feat/x-02:{DE} origin feat/z-09", "force push"),
-            (f"git push --force-with-lease=feat/x-02:{DE} origin feat/x-02 feat/z-09", ""),
+            (f"git push --force-with-lease=feat/z-09:{DE} origin feat/z-09:feat/z-09", "force push"),
+            (f"git push --force-with-lease=feat/x-02:{DE} origin feat/z-09:feat/z-09", "force push"),
+            (f"git push --force-with-lease=feat/x-02:{DE} origin feat/x-02:feat/x-02 feat/z-09:feat/z-09", ""),
             (
                 f"git push --force-with-lease=feat/x-02:{DE} --force-with-lease=feat/x-02:{OUTRO_DE}"
-                " origin feat/x-02",
+                " origin feat/x-02:feat/x-02",
                 "",
             ),
             # branch protegida listada no plano por engano
             (f"git push --force-with-lease=dev:{DE} origin dev", "branch protegida `dev`"),
             # --all, --mirror, --prune e --delete no mesmo comando
-            (f"git push --all --force-with-lease=feat/x-02:{DE} origin feat/x-02", "--all"),
+            (f"git push --all --force-with-lease=feat/x-02:{DE} origin feat/x-02:feat/x-02", "--all"),
             (f"git push --mirror --force-with-lease=feat/x-02:{DE} origin", "--mirror"),
-            (f"git push --prune --force-with-lease=feat/x-02:{DE} origin feat/x-02", "--prune"),
-            (f"git push --delete --force-with-lease=feat/x-02:{DE} origin feat/x-02", "force push"),
-            (f"git push -d --force-with-lease=feat/x-02:{DE} origin feat/x-02", "force push"),
+            (f"git push --prune --force-with-lease=feat/x-02:{DE} origin feat/x-02:feat/x-02", "--prune"),
+            (f"git push --delete --force-with-lease=feat/x-02:{DE} origin feat/x-02:feat/x-02", "force push"),
+            (f"git push -d --force-with-lease=feat/x-02:{DE} origin feat/x-02:feat/x-02", "force push"),
             (f"git push --force-with-lease=feat/x-02:{DE} origin :feat/x-02", "force push"),
             # destino começando com `-`, sem refspec, remoto que não é um nome
             (f"git push --force-with-lease=-x:{DE} origin HEAD:-x", "force push"),
             (f"git push --force-with-lease=feat/x-02:{DE}", "force push"),
             (f"git push --force-with-lease=feat/x-02:{DE} origin", "force push"),
-            (f"git push --force-with-lease=feat/x-02:{DE} ../outro feat/x-02", "force push"),
-            (f"git push --force-with-lease=feat/x-02:{DE} -o ci.skip origin feat/x-02", ""),
-            (f"git push --force-with-lease=feat/x-02:{DE} --repo=origin feat/x-02", ""),
+            (f"git push --force-with-lease=feat/x-02:{DE} ../outro feat/x-02:feat/x-02", "force push"),
+            (f"git push --force-with-lease=feat/x-02:{DE} -o ci.skip origin feat/x-02:feat/x-02", ""),
+            (f"git push --force-with-lease=feat/x-02:{DE} --repo=origin feat/x-02:feat/x-02", ""),
             # mais de um comando, prefixos e o que o shell interpreta
             (f"{LEASE} && git push origin dev", "`dev`"),
             (f"{LEASE} && {LEASE}", "force push"),
             (f"git fetch && {LEASE}", "force push"),
             (f"{LEASE}; rm -rf build", "force push"),
             (f"cd {self.repo} && {LEASE}", "force push"),
-            (f"git -C {self.repo} push --force-with-lease=feat/x-02:{DE} origin feat/x-02", ""),
+            (f"git -C {self.repo} push --force-with-lease=feat/x-02:{DE} origin feat/x-02:feat/x-02", ""),
             (f"env GIT_SSH_COMMAND=x {LEASE}", "force push"),
             (f"rtk {LEASE}", "force push"),
             (f"bash -c '{LEASE}'", "force push"),
             (f"{LEASE} > /tmp/saida", "force push"),
             (f"{LEASE} 2>&1", "force push"),
-            (f"git push --force-with-lease=feat/x-02:{DE} origin $(echo feat/x-02)", ""),
-            (f"git push --force-with-lease=feat/x-02:{DE} origin feat/x-0?", "force push"),
+            (f"git push --force-with-lease=feat/x-02:{DE} origin feat/x-02:$(echo feat/x-02)", ""),
+            (f"git push --force-with-lease=feat/x-02:{DE} origin feat/x-02:feat/x-0?", "force push"),
             (f"{LEASE} # comentário", "force push"),
             (f"{LEASE}\ngit push origin main", "`main`"),
         ):
             with self.subTest(comando=comando):
                 self.assertPergunta(comando, env, trecho)
+
+    def test_destino_que_nao_e_explicito_pergunta(self):
+        # Sem `<origem>:<branch>`, o destino depende do config ou da branch atual.
+        env = self.com_plano(force_push())
+        lease = f"git push --force-with-lease=feat/x-02:{DE} origin"
+        for refspec in (
+            "feat/x-02",
+            "HEAD",
+            "feat/x-02:HEAD",
+            "feat/x-02:@",
+            "feat/x-02:refs/tags/feat/x-02",
+            "feat/x-02:refs/remotes/origin/feat/x-02",
+            "feat/x-02:refs/heads/refs/heads/feat/x-02",
+            "feat/x-02:feat/x-02 feat/x-02",
+        ):
+            with self.subTest(refspec=refspec):
+                self.assertPergunta(f"{lease} {refspec}", env, "force push")
+
+    def test_remoto_que_nao_e_origin_pergunta(self):
+        env = self.com_plano(force_push())
+        sh(self.repo, "git", "remote", "add", "tmp", os.path.join(self.tmp.name, "remoto.git"))
+        self.addCleanup(sh, self.repo, "git", "remote", "remove", "tmp")
+        refspec = f"--force-with-lease=feat/x-02:{DE}"
+        for remoto in ("tmp", "Origin", os.path.join(self.tmp.name, "remoto.git"), "outro"):
+            with self.subTest(remoto=remoto):
+                self.assertPergunta(
+                    f"git push {refspec} {remoto} feat/x-02:feat/x-02", env, "force push"
+                )
+        self.assertLibera(LEASE, env)
+
+    def test_config_que_desvia_o_push_pergunta(self):
+        env = self.com_plano(force_push())
+        alvo = os.path.join(self.tmp.name, "outro.git")
+        casos = (
+            # o caso da revisão: o refspec padrão do origin manda para a main
+            ("remote.origin.push", "refs/heads/feat/x-02:refs/heads/main"),
+            ("remote.outro.push", "refs/heads/feat/x-02:refs/heads/main"),
+            ("remote.origin.pushurl", alvo),
+            (f"url.{alvo}.insteadOf", os.path.join(self.tmp.name, "remoto.git")),
+            (f"url.{alvo}.pushInsteadOf", os.path.join(self.tmp.name, "remoto.git")),
+        )
+        for chave, valor in casos:
+            with self.subTest(chave=chave):
+                self.git_config(chave, valor)
+                self.assertPergunta(LEASE, env, "force push")
+                self.assertPergunta(
+                    f"git push --force-with-lease=feat/x-02:{DE} origin feat/x-02", env
+                )
+                self.doCleanups()  # tira a chave: sem ela, o mesmo push passa
+                self.assertLibera(LEASE, env)
+
+    def test_config_global_que_desvia_o_push_pergunta(self):
+        env = self.com_plano(force_push())
+        global_ = os.path.join(self.tmp.name, ".gitconfig")
+        with open(global_, "w", encoding="utf-8") as arquivo:
+            arquivo.write(f'[url "{self.tmp.name}/outro.git"]\n\tinsteadOf = origem:\n')
+        self.addCleanup(os.remove, global_)
+        self.assertPergunta(LEASE, env, "force push")
+
+    def test_config_no_ambiente_pergunta(self):
+        env = self.com_plano(force_push())
+        for extra in (
+            {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "remote.origin.pushurl",
+             "GIT_CONFIG_VALUE_0": "/tmp/outro.git"},
+            {"GIT_CONFIG_COUNT": "0"},
+            {"GIT_CONFIG_KEY_0": "remote.origin.pushurl"},
+            {"GIT_CONFIG_PARAMETERS": "'remote.origin.pushurl'='/tmp/outro.git'"},
+            {"GIT_CONFIG": os.path.join(self.tmp.name, "config")},
+        ):
+            with self.subTest(extra=extra):
+                self.assertPergunta(LEASE, {**env, **extra}, "force push")
+        self.assertPergunta(
+            f"git -c remote.origin.pushurl=/tmp/x push --force-with-lease=feat/x-02:{DE}"
+            " origin feat/x-02:feat/x-02",
+            env,
+            "force push",
+        )
+
+    def test_erro_ao_ler_o_config_pergunta(self):
+        env = self.com_plano(force_push())
+        bin_ = os.path.join(self.tmp.name, "bin-git")
+        os.makedirs(bin_, exist_ok=True)
+        with open(os.path.join(bin_, "git"), "w") as arquivo:
+            arquivo.write(GIT_FALSO)
+        os.chmod(os.path.join(bin_, "git"), 0o755)
+        env = dict(env, GIT_REAL=shutil.which("git"), PATH=bin_ + os.pathsep + env["PATH"])
+        for saida, texto in (("2", ""), ("128", ""), ("1", "x"), ("0", "")):
+            with self.subTest(saida=saida, texto=texto):
+                self.assertPergunta(
+                    LEASE, dict(env, GIT_FALSO_SAIDA=saida, GIT_FALSO_TEXTO=texto), "force push"
+                )
+        self.assertLibera(LEASE, dict(env, GIT_FALSO_SAIDA="1"))
+
+    def test_base_e_producao_do_plano_sao_protegidas(self):
+        # O fluxo.yml pode ser editado na entrega; o estado do plano está no hash.
+        for estado in ({"base": "feat/x-02"}, {"producao": "feat/x-02"}):
+            with self.subTest(estado=estado):
+                env = self.ambiente(self.gravar(plano(force_push(), **estado)))
+                self.assertPergunta(LEASE, env, "force push")
+
+    def test_plano_py_carregado_sem_ler_nem_gravar_pycache(self):
+        # Cópia do plugin: o hook acha o plano.py pelo caminho a partir da pasta dele.
+        plugin = os.path.join(self.tmp.name, "plugin")
+        os.makedirs(os.path.join(plugin, "hooks"))
+        os.makedirs(os.path.join(plugin, "skills", "entregar"))
+        self.addCleanup(shutil.rmtree, plugin)
+        hook = shutil.copy(HOOK, os.path.join(plugin, "hooks"))
+        plano_py = shutil.copy(
+            os.path.join(os.path.dirname(HOOK), "..", "skills", "entregar", "plano.py"),
+            os.path.join(plugin, "skills", "entregar"),
+        )
+        cache = os.path.dirname(importlib.util.cache_from_source(plano_py))
+        self.assertEqual(rodar_hook(LEASE, self.repo, self.com_plano(force_push()), hook)
+                         ["permissionDecision"], "allow")
+        self.assertFalse(os.path.exists(cache), "o hook gravou o __pycache__")
+        # Um .pyc plantado que aceita qualquer plano não é lido.
+        falso = os.path.join(self.tmp.name, "plano_falso.py")
+        with open(falso, "w", encoding="utf-8") as arquivo:
+            arquivo.write(
+                "class PlanoInvalido(Exception):\n    pass\n\n"
+                "def validar_plano(dados):\n    return []\n"
+            )
+        py_compile.compile(
+            falso,
+            cfile=importlib.util.cache_from_source(plano_py),
+            invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH,
+            doraise=True,
+        )
+        plantados = sorted(os.listdir(cache))
+        env = self.ambiente(self.gravar(dict(plano(force_push()), versao=2)))
+        resultado = rodar_hook(LEASE, self.repo, env, hook)
+        self.assertEqual(resultado["permissionDecision"], "ask")
+        self.assertIn("plano aprovado inválido", resultado["permissionDecisionReason"])
+        self.assertEqual(sorted(os.listdir(cache)), plantados)
 
     def test_plano_que_nao_existe_ou_nao_valida_e_invalido(self):
         sem_arquivo = os.path.join(self.tmp.name, "nao-existe.json")

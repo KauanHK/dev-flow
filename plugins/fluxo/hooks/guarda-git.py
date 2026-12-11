@@ -26,9 +26,12 @@ melhor esforço e erra para o lado de perguntar.
 Entrega sem terminal: com `FLUXO_PLANO_APROVADO` apontando para o `plano.json`
 aprovado e `FLUXO_PLANO_SHA256` com o SHA-256 dele, o hook libera
 (`permissionDecision: allow`) o force push que bate com uma ação `force_push` do
-plano: um `git push` sozinho, num remoto pelo nome, com
-`--force-with-lease=<branch>:<de>` para cada destino, cada destino uma `branch` do
-plano com esse `de` e fora das protegidas. Qualquer outra coisa segue como acima;
+plano: um `git push` sozinho para o `origin`, com refspecs de destino explícito
+(`<origem>:<branch>`) e `--force-with-lease=<branch>:<de>` para cada destino, cada
+destino uma `branch` do plano com esse `de` e fora das protegidas (as do fluxo.yml,
+mais a base e a produção do `estado` do plano), num repositório sem
+`remote.*.push`, `remote.*.pushurl`, `url.*.insteadOf` nem `url.*.pushInsteadOf`
+no config e sem config no ambiente. Qualquer outra coisa segue como acima;
 plano sem o hash certo ou fora do contrato do `plano.py` acrescenta o motivo
 "plano aprovado inválido". Sem `FLUXO_PLANO_APROVADO`, nada disso roda.
 """
@@ -36,7 +39,6 @@ plano sem o hash certo ou fora do contrato do `plano.py` acrescenta o motivo
 import fnmatch
 import hashlib
 import hmac
-import importlib.util
 import json
 import os
 import re
@@ -44,6 +46,7 @@ import shlex
 import stat
 import subprocess
 import sys
+import types
 
 PONTUACAO = ";&|()"
 REDIRECAO = re.compile(r"^\d*(&>|>>?|<<?<?)")
@@ -73,8 +76,15 @@ OPCOES_PUSH_LIBERADAS = {
 # Caracteres que o shell interpreta (separador, redirecionamento, expansão,
 # comentário): com qualquer um no comando, o push não é liberado.
 CARACTERES_DO_SHELL = set(";&|()<>$`\\\n\r*?[]{}~#!")
-NOME_REMOTO = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
+REMOTO_LIBERADO = "origin"
 NOME_BRANCH = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._/-]*")
+# Chaves do config que mudam para onde o push vai sem aparecer no comando: o
+# refspec padrão (`remote.*.push`) e o servidor (`pushurl`, `insteadOf`,
+# `pushInsteadOf`). `git config --get-regexp` compara com o nome em minúsculas.
+CONFIG_QUE_DESVIA = r"^(remote\..+\.(push|pushurl)|url\..+\.(insteadof|pushinsteadof))$"
+# Variáveis que acrescentam config (como `git -c`) ou trocam o arquivo que o
+# `git config` lê sem mudar o do `git push` (`GIT_CONFIG`).
+AMBIENTE_DE_CONFIG = re.compile(r"GIT_CONFIG(_PARAMETERS|_COUNT|_KEY_.*|_VALUE_.*)?")
 
 
 def git(diretorio, *args):
@@ -308,6 +318,7 @@ def analisar_push(args, diretorio, protegidas):
         "opcoes": opcoes,
         "posicionais": posicionais,
         "protegidas": protegidas,
+        "diretorio": diretorio,
     }
     return motivos, push
 
@@ -411,6 +422,21 @@ def analisar(comando, cwd, negar=None, pushes=None):
     return motivos
 
 
+def carregar_plano_py():
+    """O `plano.py` da skill entregar, compilado da fonte, sem `.pyc`.
+
+    Vem pelo caminho a partir desta pasta: nem o cwd nem o sys.path de quem roda o
+    hook decidem qual arquivo é carregado. A fonte é compilada aqui, sem ler nem
+    gravar o `__pycache__` da pasta do plugin.
+    """
+    with open(PLANO_PY, "rb") as arquivo:
+        fonte = arquivo.read()
+    modulo = types.ModuleType("fluxo_plano")
+    modulo.__file__ = PLANO_PY
+    exec(compile(fonte, PLANO_PY, "exec", dont_inherit=True), modulo.__dict__)
+    return modulo
+
+
 def ler_plano_aprovado(caminho, sha256):
     """O plano aprovado, validado pelo `plano.py`; levanta exceção se não vale.
 
@@ -430,11 +456,7 @@ def ler_plano_aprovado(caminho, sha256):
     calculado = hashlib.sha256(dados).hexdigest().encode("ascii")
     if not hmac.compare_digest(calculado, sha256.strip().lower().encode("utf-8")):
         raise ValueError("o SHA-256 do plano não bate com FLUXO_PLANO_SHA256")
-    # O plano.py da skill entregar, pelo caminho a partir desta pasta: nem o cwd
-    # nem o sys.path de quem roda o hook decidem qual arquivo é carregado.
-    especificacao = importlib.util.spec_from_file_location("fluxo_plano", PLANO_PY)
-    plano_py = importlib.util.module_from_spec(especificacao)
-    especificacao.loader.exec_module(plano_py)
+    plano_py = carregar_plano_py()
     plano = json.loads(dados.decode("utf-8"))
     erros = plano_py.validar_plano(plano)  # a mesma validação do ler_plano
     if erros:
@@ -463,13 +485,54 @@ def nome_de_branch_seguro(nome):
     )
 
 
+def config_sem_desvio(diretorio):
+    """Se nada no config muda para onde o `git push` vai, sem aparecer no comando.
+
+    Lê o config efetivo (do repositório, global e do sistema, com os includes)
+    pelo `git config --get-regexp`, no diretório do comando. Falso com uma chave
+    de `CONFIG_QUE_DESVIA`, com config no ambiente, com erro, timeout ou saída
+    inesperada.
+    """
+    if any(AMBIENTE_DE_CONFIG.fullmatch(nome) for nome in os.environ):
+        return False
+    try:
+        resultado = subprocess.run(
+            ["git", "-C", diretorio, "config", "--get-regexp", CONFIG_QUE_DESVIA],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    # Saída 1 sem nada é "nenhuma chave"; 0 é chave achada; o resto é erro.
+    return resultado.returncode == 1 and not resultado.stdout and not resultado.stderr
+
+
+def destinos_explicitos(refspecs):
+    """Branches de destino de refspecs `<origem>:<branch>`, ou None se algum não é.
+
+    O destino vale como `<branch>` ou `refs/heads/<branch>`; sem `:`, sem origem,
+    `HEAD`, `@` ou outra ref, o destino depende do config ou da branch atual.
+    """
+    destinos = set()
+    for refspec in refspecs:
+        origem, dois_pontos, destino = refspec.partition(":")
+        branch = destino.removeprefix("refs/heads/")
+        if not (dois_pontos and origem and nome_de_branch_seguro(branch)):
+            return None
+        destinos.add(branch)
+    return destinos
+
+
 def branches_liberadas(comando, push, plano):
     """Branches do force push que o plano libera, ou lista vazia se não bate.
 
-    Libera só um `git push` sozinho, sem nada que o shell interprete, num remoto
-    pelo nome, com `--force-with-lease=<branch>:<de>` para cada destino e nenhuma
-    outra forma de forçar, sem apagar, cada destino uma `branch` de uma ação
-    `force_push` do plano com esse `de`, fora das protegidas.
+    Libera só um `git push` sozinho, sem nada que o shell interprete, para o
+    `origin`, com refspecs de destino explícito e
+    `--force-with-lease=<branch>:<de>` para cada destino e nenhuma outra forma de
+    forçar, sem apagar, cada destino uma `branch` de uma ação `force_push` do plano
+    com esse `de`, fora das protegidas do fluxo.yml e da base e da produção do
+    `estado` do plano, num repositório cujo config não desvia o push.
     """
     if any(c in CARACTERES_DO_SHELL for c in comando):
         return []
@@ -480,8 +543,14 @@ def branches_liberadas(comando, push, plano):
     for opcao in push["opcoes"]:
         if opcao not in OPCOES_PUSH_LIBERADAS and not opcao.startswith("--force-with-lease="):
             return []
-    if len(push["posicionais"]) < 2 or not NOME_REMOTO.fullmatch(push["posicionais"][0]):
+    if len(push["posicionais"]) < 2 or push["posicionais"][0] != REMOTO_LIBERADO:
         return []
+    if destinos_explicitos(push["posicionais"][1:]) != set(push["destinos"]):
+        return []
+    # A base e a produção do plano estão presas pelo hash; o fluxo.yml, não.
+    protegidas = set(push["protegidas"]) | {
+        plano["estado"]["base"], plano["estado"]["producao"]
+    }
     aprovados = {}  # branch -> os `de` das ações force_push dela
     for acao in plano["acoes"]:
         if acao["tipo"] == "force_push":
@@ -496,10 +565,12 @@ def branches_liberadas(comando, push, plano):
     for destino, apaga in destinos.items():
         if apaga or not nome_de_branch_seguro(destino):
             return []
-        if protegida(destino, push["protegidas"]):
+        if protegida(destino, protegidas):
             return []
         if leases[destino] not in aprovados.get(destino, set()):
             return []
+    if not config_sem_desvio(push["diretorio"]):
+        return []
     return sorted(destinos)
 
 
