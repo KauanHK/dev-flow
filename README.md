@@ -270,9 +270,29 @@ passar sem pergunta (`allow`) o force push que o plano lista, e só ele:
 - nenhum destino protegido (as do `fluxo.yml` e também a base e a produção do
   `estado` do plano) nem apagado, e nenhuma outra opção além de `-q`, `-v`, `-u`,
   `--porcelain` e `--progress`;
-- nenhum `remote.*.push`, `remote.*.pushurl`, `url.*.insteadOf` nem
-  `url.*.pushInsteadOf` no config do git (do repositório, global ou do sistema), e
-  nenhuma variável `GIT_CONFIG*` que acrescenta config no ambiente.
+- o `origin` com uma `remote.origin.url` só, a do `repositorio` do plano no
+  GitHub: `https://github.com/<dono>/<nome>`, `ssh://git@github.com/<dono>/<nome>`
+  ou `git@github.com:<dono>/<nome>`, com `.git` opcional e sem usuário nem senha;
+- nada no config do git (do repositório, global ou do sistema) que desvie o push,
+  rode um programa nele ou mude o que vai nele: `remote.*.push`, `pushurl`,
+  `mirror`, `receivepack`, `uploadpack`, `vcs`, `proxy`, `url.*.insteadOf`,
+  `url.*.pushInsteadOf`, `core.sshCommand`, `core.gitProxy`, `core.hooksPath`,
+  `core.askPass`, `ssh.variant`, `protocol.*allow`, `push.followTags`,
+  `push.recurseSubmodules` (fora `no`), `submodule.*`, `include.*`/`includeIf.*`,
+  e `credential.helper` com comando (passa `!gh auth git-credential`, o do
+  `gh auth setup-git`, e helpers como `cache`, `store` ou `osxkeychain`);
+- nenhum hook executável no repositório (fora os `.sample`);
+- nenhuma variável `GIT_CONFIG*`, `GIT_SSH*`, `GIT_PROXY_COMMAND`, `GIT_ASKPASS`,
+  `SSH_ASKPASS`, `GIT_EXEC_PATH`, `GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR` ou
+  `GIT_NAMESPACE` no ambiente.
+
+A máquina que roda a entrega sem terminal tem de atender a isso: um ambiente que
+injeta `url.*.insteadOf` (por `GIT_CONFIG_COUNT` ou no config global), um `origin`
+fora do GitHub ou um repositório com hook executável (o `pre-push` do git-lfs, por
+exemplo) nunca recebem o `allow`, e o force push pergunta. A liberação não dá ao
+agente nada que as ferramentas da sessão já não deem; ela garante que o force push
+sem pergunta vai para o repositório, a branch e o lease do plano. O ambiente
+conferido é o do hook, e uma mudança no config entre o hook e o push escapa.
 
 `--force`, `-f`, `+refspec`, lease sem valor, refspec sem `:<branch>`, outro
 remoto, `--all`, `--mirror`, `--prune`, `--delete` e qualquer outro motivo no mesmo
