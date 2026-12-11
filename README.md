@@ -271,28 +271,43 @@ passar sem pergunta (`allow`) o force push que o plano lista, e só ele:
   `estado` do plano) nem apagado, e nenhuma outra opção além de `-q`, `-v`, `-u`,
   `--porcelain` e `--progress`;
 - o `origin` com uma `remote.origin.url` só, a do `repositorio` do plano no
-  GitHub: `https://github.com/<dono>/<nome>`, `ssh://git@github.com/<dono>/<nome>`
-  ou `git@github.com:<dono>/<nome>`, com `.git` opcional e sem usuário nem senha;
-- nada no config do git (do repositório, global ou do sistema) que desvie o push,
-  rode um programa nele ou mude o que vai nele: `remote.*.push`, `pushurl`,
-  `mirror`, `receivepack`, `uploadpack`, `vcs`, `proxy`, `url.*.insteadOf`,
-  `url.*.pushInsteadOf`, `core.sshCommand`, `core.gitProxy`, `core.hooksPath`,
-  `core.askPass`, `ssh.variant`, `protocol.*allow`, `push.followTags`,
-  `push.recurseSubmodules` (fora `no`), `submodule.*`, `include.*`/`includeIf.*`,
-  e `credential.helper` com comando (passa `!gh auth git-credential`, o do
-  `gh auth setup-git`, e helpers como `cache`, `store` ou `osxkeychain`);
+  GitHub em https: `https://github.com/<dono>/<nome>`, com `.git` opcional e sem
+  usuário nem senha (ssh não: depende do `~/.ssh/config`, que o hook não vê);
+- só chaves da lista do que é permitido no config do git (do repositório, global
+  e do sistema), cada uma com um valor aceito: a de um clone limpo mais o global
+  do `gh auth setup-git`. São `core.repositoryformatversion`, `core.filemode`,
+  `core.bare` (falso), `core.logallrefupdates`, `core.ignorecase`,
+  `core.precomposeunicode`, `core.symlinks`, `core.autocrlf`, `core.eol`,
+  `core.safecrlf`, `remote.origin.url`, `remote.origin.fetch` (o refspec normal),
+  `branch.<b>.remote` (`origin`), `branch.<b>.merge` (`refs/heads/…`),
+  `branch.<b>.rebase`, `user.name`, `user.email`, `safe.directory`,
+  `init.defaultBranch`, `pull.rebase`, `pull.ff`, `push.default`,
+  `push.autoSetupRemote`, `fetch.prune`, `rebase.autoStash`,
+  `rebase.autoSquash`, `advice.*`, `color.*`, `gc.auto` e `credential.helper`,
+  `credential.https://github.com.helper` e
+  `credential.https://gist.github.com.helper` vazios ou
+  `!gh auth git-credential` (com ou sem caminho absoluto). Qualquer outra chave
+  pergunta: `http.*`, `gpg.*`, `push.gpgSign`, `url.*`, `include.*`,
+  `submodule.*`, `alias.*`, helper sem `!` (`cache`, `store`), etc.;
 - nenhum hook executável no repositório (fora os `.sample`);
-- nenhuma variável `GIT_CONFIG*`, `GIT_SSH*`, `GIT_PROXY_COMMAND`, `GIT_ASKPASS`,
-  `SSH_ASKPASS`, `GIT_EXEC_PATH`, `GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR` ou
-  `GIT_NAMESPACE` no ambiente.
+- no ambiente, nenhuma destas variáveis: `GIT_CONFIG`, `GIT_CONFIG_PARAMETERS`,
+  `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>`, `GIT_CONFIG_VALUE_<n>`, `GIT_SSH`,
+  `GIT_SSH_COMMAND`, `GIT_PROXY_COMMAND`, `GIT_ASKPASS`, `SSH_ASKPASS`,
+  `GIT_EXEC_PATH`, `GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR`, `GIT_NAMESPACE`
+  e toda `GIT_SSL_*` (`GIT_SSL_NO_VERIFY`, `GIT_SSL_CAINFO`…). `GIT_CONFIG_GLOBAL`,
+  `GIT_CONFIG_SYSTEM`, `GIT_CONFIG_NOSYSTEM`, `GIT_TEMPLATE_DIR` e
+  `HTTPS_PROXY`/`HTTP_PROXY` passam.
 
-A máquina que roda a entrega sem terminal tem de atender a isso: um ambiente que
-injeta `url.*.insteadOf` (por `GIT_CONFIG_COUNT` ou no config global), um `origin`
-fora do GitHub ou um repositório com hook executável (o `pre-push` do git-lfs, por
-exemplo) nunca recebem o `allow`, e o force push pergunta. A liberação não dá ao
-agente nada que as ferramentas da sessão já não deem; ela garante que o force push
-sem pergunta vai para o repositório, a branch e o lease do plano. O ambiente
-conferido é o do hook, e uma mudança no config entre o hook e o push escapa.
+A máquina que roda a entrega sem terminal tem de ser um clone limpo: um ambiente
+que injeta config (`url.*.insteadOf` por `GIT_CONFIG_COUNT`, por exemplo), um
+config global com chaves fora da lista (aliases, `http.*`, `commit.gpgSign`, o
+`filter.lfs` do git-lfs), um `origin` em ssh ou um repositório com hook
+executável (o `pre-push` do git-lfs) nunca recebem o `allow`, e o force push
+pergunta. A liberação não dá ao agente nada que as ferramentas da sessão já não
+deem; ela garante que o force push sem pergunta vai para o repositório, a branch
+e o lease do plano. O ambiente do hook é confiável (o agente não o define; uma CA
+a mais por `SSL_CERT_FILE` não é conferida), e uma mudança no config entre o hook
+e o push escapa.
 
 `--force`, `-f`, `+refspec`, lease sem valor, refspec sem `:<branch>`, outro
 remoto, `--all`, `--mirror`, `--prune`, `--delete` e qualquer outro motivo no mesmo

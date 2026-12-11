@@ -230,16 +230,22 @@ interprete, para o `origin`, com refspecs de destino explícito
 plano com esse `de`, fora das protegidas (as do `fluxo.yml` e a base e a produção
 do `estado` do plano) e sem apagar, nenhuma opção além de
 `-q`/`-v`/`-u`/`--porcelain`/`--progress`, uma `remote.origin.url` só, igual à URL
-do GitHub do `repositorio` do plano (`https://github.com/`, `ssh://git@github.com/`
-ou `git@github.com:`, `.git` opcional), e nada no config efetivo (lido uma vez com
-`git config --null --list`; `CONFIG_PROIBIDO`, `SECOES_PROIBIDAS` e
-`credential.helper` com comando, fora `!gh auth git-credential`) que desvie o
-push, rode um programa nele ou mude o que vai nele, nenhum hook executável fora os
-`.sample` (`git rev-parse --git-path hooks`) e nada de `GIT_CONFIG*` nem de
-`AMBIENTE_PROIBIDO` no ambiente; erro nessas leituras pergunta. Um ambiente que
-injeta `url.*.insteadOf` nunca recebe o `allow`: é requisito da máquina da entrega.
-O ambiente conferido é o do hook, e mudança no config entre o hook e o push escapa
-(limite conhecido, na spec entrega-03). O `plano.py` é compilado da fonte, sem
+do GitHub do `repositorio` do plano, só em https (`https://github.com/<dono>/<nome>`,
+`.git` opcional; ssh depende do `~/.ssh/config`), só chaves da lista do que é
+permitido no config efetivo (lido uma vez com `git config --null --list`;
+`CONFIG_PERMITIDO`, a de um clone limpo mais o global do `gh auth setup-git`,
+cada chave com a regra do valor; qualquer outra, como `http.*`, `gpg.*`,
+`alias.*` ou helper sem `!`, pergunta), nenhum hook executável fora os
+`.sample` (`git rev-parse --git-path hooks`) e, no ambiente, nada de
+`GIT_CONFIG`, `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>`,
+`GIT_CONFIG_VALUE_<n>` (`AMBIENTE_DE_CONFIG`), `GIT_SSH`, `GIT_SSH_COMMAND`,
+`GIT_PROXY_COMMAND`, `GIT_ASKPASS`, `SSH_ASKPASS`, `GIT_EXEC_PATH`, `GIT_DIR`,
+`GIT_WORK_TREE`, `GIT_COMMON_DIR`, `GIT_NAMESPACE` (`AMBIENTE_PROIBIDO`) nem
+`GIT_SSL_*` (`AMBIENTE_DE_TLS`); erro nessas leituras pergunta. A máquina da
+entrega tem de ser um clone limpo: config fora da lista (inclusive o que o
+ambiente injeta) ou git-lfs nunca recebem o `allow`. O ambiente do hook é
+confiável (o agente não o define); é o do hook, não o do shell, e mudança no
+config entre o hook e o push escapa (limites conhecidos, na spec entrega-03). O `plano.py` é compilado da fonte, sem
 `__pycache__`. Os únicos motivos têm de ser de force push; qualquer outro (merge,
 protegida, `--all`, coautoria) mantém a decisão de hoje. Sem hash, hash diferente ou plano
 que não abre ou não valida: `ask` com "plano aprovado inválido". Sem
