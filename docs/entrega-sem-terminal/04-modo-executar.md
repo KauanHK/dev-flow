@@ -10,6 +10,8 @@ toca: [plugins/fluxo/skills/entregar/sem-terminal.md, plugins/fluxo/skills/entre
 
 # Spec 04 — `/fluxo:entregar --executar` faz só as ações do plano, ou diz que divergiu
 
+Alterada na implementação (11/12): o push leva destino explícito, como a spec 03 exige.
+
 `/fluxo:entregar --executar <arquivo>` confere que o estado ainda é o do plano e faz
 exatamente as ações dele, sem perguntar, gravando `.fluxo/entrega/relatorio.json`.
 Se algo mudou, não publica nada e grava `divergiu`. Usa o plano da spec 02 e o hook
@@ -42,10 +44,12 @@ ou por que nada foi.
   `resumo`, e fim. O PR de cada `redirecionar_pr` e `force_push` tem que estar
   aberto; o card de cada `jira`, fora de concluído.
 - **Executar na ordem dos passos 4 a 7**, uma ação por vez, com as regras de cada
-  passo: o rebase de `force_push` é `git rebase --onto <sobre> <pai> <branch>`, com os campos da ação, e o
-  push é `git push --force-with-lease=<branch>:<de> origin <branch>`, o formato que
-  o hook libera. Conflito no rebase: aborta, não dá push e segue com as ações que não
-  dependem dela.
+  passo: o rebase de `force_push` é `git rebase --onto <sobre> <pai> <branch>`, com
+  os campos da ação, e o push é
+  `git push --force-with-lease=<branch>:<de> origin <branch>:<branch>`, com o destino
+  explícito que o hook da spec 03 exige, rodado sozinho no diretório do clone, sem
+  `cd` nem `git -C` no mesmo comando. Conflito no rebase: aborta, não dá push e segue
+  com as ações que não dependem dela.
 - **Nada fora da lista.** O que o executar notar e não estiver no plano vai para o
   `resumo` do relatório, sem ação. Nunca `AskUserQuestion`, nunca merge.
 - **Changelog.** Grava a `entrada` da ação como está, na posição do passo 6.
@@ -71,7 +75,7 @@ ou por que nada foi.
 
 ## Critérios de aceite
 
-- [ ] `--executar` com um arquivo diferente do de `FLUXO_PLANO_APROVADO`, ou sem a
+- [x] `--executar` com um arquivo diferente do de `FLUXO_PLANO_APROVADO`, ou sem a
       variável, grava `falhou` e não publica nada.
 - [ ] Passo manual, num repositório de teste: o plano da spec 02, executado num
       clone novo, faz o rebase, o push passa pelo hook sem pergunta, o PR muda de
@@ -80,6 +84,6 @@ ou por que nada foi.
       relatório dizer `divergiu`, e nenhum PR, branch ou card muda.
 - [ ] Passo manual: uma ação de PR já fechado faz o relatório dizer `falhou` com o
       motivo, e as outras ações independentes acontecem.
-- [ ] Sem `--executar`, o `SKILL.md` segue igual ao da spec 02.
-- [ ] O `version` sobe, e o README descreve os dois modos na tabela de comandos e
+- [x] Sem `--executar`, o `SKILL.md` segue igual ao da spec 02.
+- [x] O `version` sobe, e o README descreve os dois modos na tabela de comandos e
       na seção de rotinas.

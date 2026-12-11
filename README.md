@@ -45,7 +45,7 @@ instalação feita pelo `/plugin` é uma cópia: depois de editar as skills, sub
 | `/fluxo:jira <pasta do grupo> [--sprint [<sprint>]] [--confirmado]` | Espelha o grupo no Jira: épico, cards, links "bloqueia" e estimativa. Grava as chaves nas specs. Com `--confirmado`, segue sem perguntar e publica as chaves num PR (para rotinas na cloud) |
 | `/fluxo:implementar <spec, grupo ou chave> [--merge <branch>]` | Confere o grupo com o `specs.mjs`, mostra um plano curto e espera a aprovação. Depois roda as ondas: as specs da mesma onda que não tocam os mesmos arquivos vão em paralelo, cada uma numa worktree em `../<repo>-<id>`. Divide cada spec em etapas, implementa, revisa e corrige com subagentes, e entrega em branches locais ou em PRs, empilhados ou não, com o card atualizado e no máximo `git.limite_prs` PRs de spec abertos. Se você autorizar na linha "Merge?" do plano (ou com `--merge`), espera os checks de cada PR, corrige o CI que falhar e faz o merge no alvo: a branch de integração do grupo, cujo PR para a base fica para você, ou a base |
 | `/fluxo:revisar [PR, branch ou spec] [--base <branch>] [--comentar]` | Confere a implementação contra a spec e os padrões das camadas do diff num agente que só lê, e devolve um relatório com veredito. Com `--comentar`, publica o relatório no PR |
-| `/fluxo:entregar [vX.Y.Z]` | Depois dos merges: redireciona para a base os PRs filhos cujo pai teve merge, escreve a entrada do changelog num PR para a base, abre o PR de release para a produção, conclui os cards que chegaram à produção e fecha o épico do grupo entregue. Cada rodada para no próximo merge |
+| `/fluxo:entregar [vX.Y.Z] [--plano \| --executar <arquivo>]` | Depois dos merges: redireciona para a base os PRs filhos cujo pai teve merge, escreve a entrada do changelog num PR para a base, abre o PR de release para a produção, conclui os cards que chegaram à produção e fecha o épico do grupo entregue. Cada rodada para no próximo merge. Sem terminal: `--plano` só levanta e grava o plano em `.fluxo/entrega/plano.json`, sem publicar nada; `--executar <arquivo>` faz as ações do plano aprovado e só elas, ou grava `divergiu` se o estado mudou (veja "Na cloud") |
 | `/fluxo:apontar-horas [AAAA-MM-DD]` | No fim do dia: mede pelos transcripts do Claude Code o tempo em que você interagiu, em todos os projetos, e propõe os worklogs por card (implementação) e por épico (planejamento e gestão do grupo). Você ajusta, acrescenta o que fez fora do Claude e confirma; só então ele lança. Grupo sem épico fica pendente até o `/fluxo:jira` criá-lo |
 | `/fluxo:reporter [<pasta do grupo ou épico>] [--de AAAA-MM-DD --ate AAAA-MM-DD]` | Compara as horas lançadas no Jira com as estimadas nas specs. Por grupo: o desvio por spec e por tipo, o planejamento lançado no épico e o real contra o orçamento; com o grupo entregue, grava o fechamento em `horas.md`, que calibra o `estimator`. Por período: as horas do cliente, para o faturamento. Só lê o Jira |
 
@@ -123,9 +123,25 @@ terminal, sem pergunta, sem push, sem PR e sem Jira, grava em
 estado da base e da produção, as ações com os commits do force push, a entrada do
 changelog inteira e um resumo para ler no Telegram) e o confere com o `plano.py` da
 skill. O que no terminal seria pergunta, como filho órfão, conflito de rebase ou
-card com mais de uma transição de conclusão, fica para depois, sem ação. O
-`--executar`, que faz as ações de um plano aprovado, ainda não existe: grava um
-relatório `falhou` e não publica nada.
+card com mais de uma transição de conclusão, fica para depois, sem ação.
+
+Depois que você aprova o plano fora do terminal (no Telegram, pelo `entregador`),
+`/fluxo:entregar --executar .fluxo/entrega/plano.json` publica, com
+`FLUXO_PLANO_APROVADO` apontando para esse arquivo e `FLUXO_PLANO_SHA256` com o
+SHA-256 dele no ambiente. Sem a variável, com outro arquivo ou com um plano que o
+`plano.py` recusa, grava um relatório `falhou` e não publica nada. Com eles, confere
+que a base, a produção e a ponta de cada branch do force push ainda são as do plano
+(senão, grava `divergiu` e não publica nada) e faz as ações da lista, uma por vez,
+sem pergunta e sem merge: o rebase e o force push que o hook libera, a troca de
+base, a recuperação, os cards, o PR do changelog com a entrada como você aprovou e
+o PR de release. O que notar fora do plano vai para o resumo, sem ação. Uma ação
+que falha (PR fechado, conflito no rebase, force push que o hook não liberou) não
+impede as que não dependem dela. O resultado vai em `.fluxo/entrega/relatorio.json`
+(`concluido`, `falhou` ou `divergiu`, com o resumo e os links dos PRs), conferido
+pelo `plano.py`. O force push só passa sem pergunta numa máquina que cumpre os
+requisitos do hook (clone limpo, `origin` em https, config só com as chaves
+permitidas, nenhum hook executável no repositório, ambiente e `PATH` confiáveis):
+veja a seção do hook abaixo.
 
 ## Subagentes do `implementar`
 
