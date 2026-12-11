@@ -305,7 +305,9 @@ passar sem pergunta (`allow`) o force push que o plano lista, e só ele:
   `!gh auth git-credential`, sem caminho ou exatamente em `/usr/bin/gh`,
   `/usr/local/bin/gh`, `/opt/homebrew/bin/gh` ou
   `/home/linuxbrew/.linuxbrew/bin/gh` (outro diretório, `..` ou `./` no caminho
-  perguntam). Qualquer outra chave
+  perguntam), ou o helper do entregador do resumo-ia, exatamente
+  `/usr/local/bin/git-credential-entregador`, com `credential.useHttpPath`
+  (booleano). Qualquer outra chave
   pergunta: `http.*`, `gpg.*`, `push.gpgSign`, `url.*`, `include.*`,
   `submodule.*`, `alias.*`, helper sem `!` (`cache`, `store`), etc.;
 - nenhum hook executável no repositório (fora os `.sample`);

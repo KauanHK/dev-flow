@@ -124,7 +124,10 @@ def merge_normal(valor):
 # `!<caminho>/gh auth git-credential`. Só os caminhos de instalação do `gh`
 # abaixo, comparados como texto exato (sem normalizar, sem `..`): qualquer outro
 # diretório pode ser um que o agente escreve, e o git roda o programa no push.
-# Nenhum helper sem `!`: o git roda `git-credential-<nome>` achado no PATH.
+# Nenhum helper sem `!`: o git roda `git-credential-<nome>` achado no PATH. A
+# exceção é o caminho absoluto do helper do entregador do resumo-ia, que o
+# Dockerfile dele instala em `/usr/local/bin` (do root), com
+# `credential.useHttpPath`: o `path=` diz o dono do repositório.
 GH_PERMITIDOS = (
     "gh",
     "/usr/bin/gh",
@@ -132,7 +135,10 @@ GH_PERMITIDOS = (
     "/opt/homebrew/bin/gh",
     "/home/linuxbrew/.linuxbrew/bin/gh",
 )
-HELPERS_PERMITIDOS = frozenset([""] + ["!" + gh + " auth git-credential" for gh in GH_PERMITIDOS])
+HELPER_ENTREGADOR = "/usr/local/bin/git-credential-entregador"
+HELPERS_PERMITIDOS = frozenset(
+    ["", HELPER_ENTREGADOR] + ["!" + gh + " auth git-credential" for gh in GH_PERMITIDOS]
+)
 
 
 def helper_gh(valor):
@@ -167,6 +173,7 @@ CONFIG_PERMITIDO = {
     ("credential", None, "helper"): helper_gh,
     ("credential", "https://github.com", "helper"): helper_gh,
     ("credential", "https://gist.github.com", "helper"): helper_gh,
+    ("credential", None, "usehttppath"): booleano,
     ("safe", None, "directory"): texto,
     ("init", None, "defaultbranch"): texto,
     ("pull", None, "rebase"): booleano_ou("merges", "interactive"),
