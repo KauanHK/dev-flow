@@ -5,7 +5,7 @@ depende_de: [entrega-02]
 estimativa_h: 4
 status: aprovada
 jira:
-toca: [plugins/fluxo/hooks/guarda-git.py, testes/test_guarda_git.py, plugins/fluxo/.claude-plugin/plugin.json, README.md, .claude/CLAUDE.md]
+toca: [plugins/fluxo/hooks/guarda-git.py, plugins/fluxo/hooks/hooks.json, testes/test_guarda_git.py, plugins/fluxo/.claude-plugin/plugin.json, README.md, .claude/CLAUDE.md]
 ---
 
 # Spec 03 — O `guarda-git` deixa passar o force push que o plano aprovado lista
@@ -31,19 +31,33 @@ sem pergunta, e qualquer outro force push continua barrado como hoje.
 ## Desenho
 
 - No `main`, depois de `analisar`: se os únicos motivos são de force push e
-  `FLUXO_PLANO_APROVADO` existe, o hook lê o plano com `ler_plano` do
-  `skills/entregar/plano.py` (importado pelo caminho, a partir da pasta do próprio
-  hook). Antes de ler, confere o SHA-256 do arquivo contra `FLUXO_PLANO_SHA256`
-  (E9), com `hmac.compare_digest`. Sem a variável, hash diferente, plano que não
-  abre ou que não valida: segue o fluxo de hoje (`ask`), com o motivo "plano
-  aprovado inválido".
+  `FLUXO_PLANO_APROVADO` existe, o hook lê o arquivo uma vez, confere o SHA-256
+  desses bytes contra `FLUXO_PLANO_SHA256` (E9), com `hmac.compare_digest`, e
+  valida os mesmos bytes com `validar_plano` do `skills/entregar/plano.py`
+  (carregado pelo caminho, a partir da pasta do próprio hook, e compilado da
+  fonte, sem ler nem gravar `__pycache__`). Sem a variável, hash diferente, plano
+  que não abre ou que não valida: segue o fluxo de hoje (`ask`), com o motivo
+  "plano aprovado inválido".
 - Um force push passa (`permissionDecision: allow`) quando, para cada destino do
   push:
   - há uma ação `force_push` com essa `branch`;
   - o comando traz `--force-with-lease=<branch>:<de>` com o `de` dessa ação
     (`--force`, `-f`, `+refspec` e lease sem valor continuam `ask`);
-  - o destino não é protegido (`git.base`, `git.producao`, `git.protegidas`);
-  - o comando é um push só, sem `--all`, `--mirror`, `--prune` nem `--delete`.
+  - o refspec tem destino explícito, `<origem>:<branch>` ou
+    `<origem>:refs/heads/<branch>` (sem `:`, o destino viria do `remote.*.push` ou
+    da branch atual);
+  - o destino não é protegido (`git.base`, `git.producao`, `git.protegidas` e
+    também a `base` e a `producao` do `estado` do plano, presas pelo hash, porque
+    o `fluxo.yml` pode ser editado durante a entrega);
+  - o comando é um push só, para o remoto `origin` (E4), sem `--all`, `--mirror`,
+    `--prune` nem `--delete`;
+  - o config efetivo (do repositório, global e do sistema, lido com
+    `git config --get-regexp` no diretório do comando) não tem `remote.*.push`,
+    `remote.*.pushurl`, `url.*.insteadOf` nem `url.*.pushInsteadOf`, que mudam
+    para onde o push vai sem aparecer no comando, e o ambiente do hook não tem
+    `GIT_CONFIG`, `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT`,
+    `GIT_CONFIG_KEY_*` nem `GIT_CONFIG_VALUE_*`. Erro, timeout ou saída
+    inesperada na leitura do config: `ask`.
   Qualquer outro motivo no mesmo comando (merge, push numa protegida, coautoria)
   mantém a decisão de hoje.
 - A razão do `allow` diz o que liberou: "fluxo: force push de `<branch>` aprovado no
@@ -71,14 +85,35 @@ sem pergunta, e qualquer outro force push continua barrado como hoje.
 - [x] Com o plano válido mas sem `FLUXO_PLANO_SHA256`, ou com outro hash, o force
       push do plano responde `ask` com "plano aprovado inválido".
 - [x] Com um plano válido e o hash certo, que lista `feat/x-02` com `de` = `abc…`,
-      `git push --force-with-lease=feat/x-02:abc… origin feat/x-02` responde `allow`.
+      `git push --force-with-lease=feat/x-02:abc… origin feat/x-02:feat/x-02`
+      responde `allow` (`test_lease_do_plano_com_o_hash_certo_libera`).
 - [x] O mesmo plano: `git push --force origin feat/x-02`, `git push -f origin
       feat/x-02`, `git push origin +feat/x-02` e `--force-with-lease` sem valor
       respondem `ask`.
 - [x] Lease com outro `de`, branch fora do plano, branch protegida listada no plano
       por engano, `--all` ou `--delete` no mesmo comando respondem `ask`.
-- [x] Plano que não existe ou que o `ler_plano` recusa responde `ask` com "plano
-      aprovado inválido".
+- [x] Plano que não existe ou que o `validar_plano` recusa responde `ask` com
+      "plano aprovado inválido".
 - [x] `git commit` com coautoria continua `deny` com o plano no ambiente.
+- [x] Refspec sem destino explícito (`origin feat/x-02`, `HEAD`, `feat/x-02:HEAD`,
+      destino fora de `refs/heads/`) responde `ask`
+      (`test_destino_que_nao_e_explicito_pergunta`).
+- [x] Remoto que não é `origin` (outro nome configurado, caminho local) responde
+      `ask` (`test_remoto_que_nao_e_origin_pergunta`).
+- [x] Com `remote.origin.push refs/heads/feat/x-02:refs/heads/main` no config, ou
+      `remote.*.push`, `remote.origin.pushurl`, `url.*.insteadOf` ou
+      `url.*.pushInsteadOf`, no config do repositório ou no global, o force push do
+      plano responde `ask` (`test_config_que_desvia_o_push_pergunta`,
+      `test_config_global_que_desvia_o_push_pergunta`).
+- [x] Com `GIT_CONFIG_COUNT`/`KEY`/`VALUE`, `GIT_CONFIG_PARAMETERS` ou `GIT_CONFIG`
+      no ambiente, ou `git -c … push`, responde `ask`
+      (`test_config_no_ambiente_pergunta`); erro ou saída inesperada do
+      `git config` também (`test_erro_ao_ler_o_config_pergunta`).
+- [x] Branch do plano que é a `base` ou a `producao` do `estado` do plano responde
+      `ask`, mesmo fora das protegidas do `fluxo.yml`
+      (`test_base_e_producao_do_plano_sao_protegidas`).
+- [x] O hook carrega o `plano.py` sem ler um `.pyc` plantado nem gravar
+      `__pycache__` na pasta do plugin
+      (`test_plano_py_carregado_sem_ler_nem_gravar_pycache`).
 - [x] O `version` sobe, e o README e o `.claude/CLAUDE.md` descrevem
       `FLUXO_PLANO_APROVADO` na seção do hook.

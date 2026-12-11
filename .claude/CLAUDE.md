@@ -224,11 +224,17 @@ terminal: com `FLUXO_PLANO_APROVADO` (o `plano.json` aprovado) e
 mesmos bytes que o `validar_plano` do `plano.py` valida, carregado pelo caminho a
 partir da pasta do hook), devolve `permissionDecision: allow` ao force push que
 bate com uma ação `force_push`: um `git push` sozinho, sem nada que o shell
-interprete, num remoto pelo nome, com `--force-with-lease=<branch>:<de>` para cada
-destino, cada um uma `branch` do plano com esse `de`, fora das protegidas e sem
-apagar, e nenhuma opção além de `-q`/`-v`/`-u`/`--porcelain`/`--progress`. Os
-únicos motivos têm de ser de force push; qualquer outro (merge, protegida,
-`--all`, coautoria) mantém a decisão de hoje. Sem hash, hash diferente ou plano
+interprete, para o `origin`, com refspecs de destino explícito
+(`<origem>:<branch>` ou `<origem>:refs/heads/<branch>`) e
+`--force-with-lease=<branch>:<de>` para cada destino, cada um uma `branch` do
+plano com esse `de`, fora das protegidas (as do `fluxo.yml` e a base e a produção
+do `estado` do plano) e sem apagar, nenhuma opção além de
+`-q`/`-v`/`-u`/`--porcelain`/`--progress`, e nada no config efetivo
+(`remote.*.push`, `remote.*.pushurl`, `url.*.insteadOf`, `url.*.pushInsteadOf`,
+lido com `git config --get-regexp`) nem `GIT_CONFIG*` no ambiente que desvie o
+push; erro nessa leitura pergunta. O `plano.py` é compilado da fonte, sem
+`__pycache__`. Os únicos motivos têm de ser de force push; qualquer outro (merge,
+protegida, `--all`, coautoria) mantém a decisão de hoje. Sem hash, hash diferente ou plano
 que não abre ou não valida: `ask` com "plano aprovado inválido". Sem
 `FLUXO_PLANO_APROVADO`, nada muda. Os testes criam
 repositórios git temporários e um `gh` falso no `PATH` para a base do PR; um caso

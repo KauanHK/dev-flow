@@ -262,14 +262,21 @@ aprovou e `FLUXO_PLANO_SHA256` traz o SHA-256 dele. Com as duas, o hook deixa
 passar sem pergunta (`allow`) o force push que o plano lista, e só ele:
 
 - um `git push` sozinho no comando, sem `&&`, `;`, `|`, redirecionamento, `$` nem
-  curinga, num remoto pelo nome (`origin`), com refspecs explícitos;
+  curinga, para o remoto `origin`, com refspecs de destino explícito:
+  `git push --force-with-lease=<branch>:<de> origin <branch>:<branch>` (ou
+  `HEAD:<branch>`, `<origem>:refs/heads/<branch>`);
 - `--force-with-lease=<branch>:<de>` para cada destino, com a `branch` e o `de` de
   uma ação `force_push` do plano;
-- nenhum destino protegido nem apagado, e nenhuma outra opção além de `-q`, `-v`,
-  `-u`, `--porcelain` e `--progress`.
+- nenhum destino protegido (as do `fluxo.yml` e também a base e a produção do
+  `estado` do plano) nem apagado, e nenhuma outra opção além de `-q`, `-v`, `-u`,
+  `--porcelain` e `--progress`;
+- nenhum `remote.*.push`, `remote.*.pushurl`, `url.*.insteadOf` nem
+  `url.*.pushInsteadOf` no config do git (do repositório, global ou do sistema), e
+  nenhuma variável `GIT_CONFIG*` que acrescenta config no ambiente.
 
-`--force`, `-f`, `+refspec`, lease sem valor, `--all`, `--mirror`, `--prune`,
-`--delete` e qualquer outro motivo no mesmo comando continuam perguntando. Sem o
+`--force`, `-f`, `+refspec`, lease sem valor, refspec sem `:<branch>`, outro
+remoto, `--all`, `--mirror`, `--prune`, `--delete` e qualquer outro motivo no mesmo
+comando continuam perguntando. Sem o
 hash, com outro hash ou com um plano que não abre ou que o `plano.py` recusa, o
 force push pergunta com o motivo "plano aprovado inválido". A coautoria continua
 negada. Sem `FLUXO_PLANO_APROVADO`, o hook faz o que fazia.
