@@ -66,19 +66,19 @@ sem pergunta, e qualquer outro force push continua barrado como hoje.
 
 ## Critérios de aceite
 
-- [ ] Sem `FLUXO_PLANO_APROVADO`, os testes que já existem em
+- [x] Sem `FLUXO_PLANO_APROVADO`, os testes que já existem em
       `testes/test_guarda_git.py` passam sem nenhuma mudança neles.
-- [ ] Com o plano válido mas sem `FLUXO_PLANO_SHA256`, ou com outro hash, o force
+- [x] Com o plano válido mas sem `FLUXO_PLANO_SHA256`, ou com outro hash, o force
       push do plano responde `ask` com "plano aprovado inválido".
-- [ ] Com um plano válido e o hash certo, que lista `feat/x-02` com `de` = `abc…`,
+- [x] Com um plano válido e o hash certo, que lista `feat/x-02` com `de` = `abc…`,
       `git push --force-with-lease=feat/x-02:abc… origin feat/x-02` responde `allow`.
-- [ ] O mesmo plano: `git push --force origin feat/x-02`, `git push -f origin
+- [x] O mesmo plano: `git push --force origin feat/x-02`, `git push -f origin
       feat/x-02`, `git push origin +feat/x-02` e `--force-with-lease` sem valor
       respondem `ask`.
-- [ ] Lease com outro `de`, branch fora do plano, branch protegida listada no plano
+- [x] Lease com outro `de`, branch fora do plano, branch protegida listada no plano
       por engano, `--all` ou `--delete` no mesmo comando respondem `ask`.
-- [ ] Plano que não existe ou que o `ler_plano` recusa responde `ask` com "plano
+- [x] Plano que não existe ou que o `ler_plano` recusa responde `ask` com "plano
       aprovado inválido".
-- [ ] `git commit` com coautoria continua `deny` com o plano no ambiente.
-- [ ] O `version` sobe, e o README e o `.claude/CLAUDE.md` descrevem
+- [x] `git commit` com coautoria continua `deny` com o plano no ambiente.
+- [x] O `version` sobe, e o README e o `.claude/CLAUDE.md` descrevem
       `FLUXO_PLANO_APROVADO` na seção do hook.
