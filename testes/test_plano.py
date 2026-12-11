@@ -202,6 +202,52 @@ class ValidarRelatorio(Base):
             plano.ler_relatorio(caminho)
 
 
+class RelatorioDoExecutar(Base):
+    """Os relatórios que o modo executar grava, um de cada situação."""
+
+    PR = "https://github.com/empresa-ia/moda-em-foco-crm/pull/"
+    EXEMPLOS = {
+        "concluido": {
+            "situacao": "concluido",
+            "resumo": "**Feito**\n- #42 `feat/pes-12-filtro`: rebase e force push\n"
+                      "- #42 → `staging`\n- PES-12 concluído\n\nNada ficou de fora.",
+            "links": [PR + "42", PR + "51"],
+        },
+        "divergiu": {
+            "situacao": "divergiu",
+            "resumo": "`origin/feat/pes-12-filtro` mudou desde o plano: era "
+                      f"`{SHA_C[:7]}`, agora é `{SHA_D[:7]}`. Nada foi publicado.",
+            "links": [],
+        },
+        "falhou": {
+            "situacao": "falhou",
+            "resumo": "**Feito**\n- PES-12 concluído\n\n**Falhou**\n- #41 foi "
+                      "fechado: a troca de base não rodou.",
+            "links": [PR + "50"],
+        },
+    }
+
+    def test_aceita_um_relatorio_de_cada_situacao(self):
+        for situacao, dados in self.EXEMPLOS.items():
+            with self.subTest(situacao=situacao):
+                caminho = gravar(self.pasta, dados, "relatorio.json")
+                resultado = cli("validar-relatorio", caminho)
+                self.assertEqual(
+                    (resultado.returncode, resultado.stdout, resultado.stderr),
+                    (0, "", ""))
+                self.assertEqual(plano.ler_relatorio(caminho), dados)
+
+    def test_recusa_links_que_nao_sao_lista_de_textos(self):
+        for links in (self.PR + "42", [42], None):
+            with self.subTest(links=links):
+                dados = dict(self.EXEMPLOS["concluido"], links=links)
+                caminho = gravar(self.pasta, dados, "relatorio.json")
+                resultado = cli("validar-relatorio", caminho)
+                self.assertEqual(resultado.returncode, 1)
+                self.assertEqual(len(resultado.stderr.splitlines()), 1)
+                self.assertIn("links", resultado.stderr)
+
+
 class Cli(Base):
     def test_subcomando_desconhecido(self):
         self.assertNotEqual(cli("validar", "x.json").returncode, 0)
