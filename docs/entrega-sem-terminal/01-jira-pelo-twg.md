@@ -35,6 +35,9 @@ MCP em todos os outros, como hoje.
 - **Chave nova `jira.via`** no modelo `plugins/fluxo/skills/iniciar/fluxo.yml`:
   `mcp` ou `twg`; vazia vale `mcp`. O `iniciar` não pergunta: grava vazia e explica
   no comentário. (E8.)
+- **`FLUXO_JIRA_VIA` vale mais que a chave** (E10): o `entregar` lê a variável no
+  passo 1 e, sem ela, o `jira.via`. Valor fora de `mcp` e `twg`: pule tudo o que é
+  Jira e diga no relatório.
 - **No `entregar`, uma tabela "Jira pelo `twg`"** logo depois do passo 1, com uma
   linha por operação que a skill usa, e o comando do `twg` equivalente: o JQL, a
   lista de transições de um card, aplicar uma transição e comentar. Os passos 2.2 e
@@ -65,7 +68,8 @@ MCP em todos os outros, como hoje.
 
 - O `twg` nas outras skills (`jira`, `implementar`, `apontar-horas`, `reporter`):
   elas rodam no terminal, onde há MCP.
-- Instalar ou autenticar o `twg`: é do `entregador` do `resumo-ia`.
+- Instalar ou autenticar o `twg` e passar `FLUXO_JIRA_VIA=twg`: é do `entregador`
+  do `resumo-ia`.
 
 ## Critérios de aceite
 
@@ -73,6 +77,8 @@ MCP em todos os outros, como hoje.
       e o padrão.
 - [ ] O `entregar` tem a tabela com os comandos do `twg` para JQL, transições,
       transição e comentário, e os passos 2.2 e 5 a citam só para `jira.via: twg`.
+- [ ] O passo 1 diz que `FLUXO_JIRA_VIA` vale mais que `jira.via`, e que valor
+      fora de `mcp` e `twg` pula o Jira com aviso no relatório.
 - [ ] Sem `jira.via` ou com `mcp`, o texto dos passos 1, 2.2 e 5 diz o mesmo que
       antes: o diff só acrescenta frases condicionadas a `twg`.
 - [ ] Passo manual, com `TWG_USER`, `TWG_TOKEN` e `TWG_SITE` de verdade: cada
@@ -80,7 +86,7 @@ MCP em todos os outros, como hoje.
       a saída descrita no PR.
 - [ ] `python3 scripts/checar.py operacoes` e `referencias` passam.
 - [ ] O `version` do plugin sobe, e o `README.md` e o `.claude/CLAUDE.md` citam
-      `jira.via`.
+      `jira.via` e `FLUXO_JIRA_VIA`.
 
 ## Perguntas em aberto
 

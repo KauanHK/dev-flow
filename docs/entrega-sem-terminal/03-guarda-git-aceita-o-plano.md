@@ -12,7 +12,8 @@ toca: [plugins/fluxo/hooks/guarda-git.py, testes/test_guarda_git.py, plugins/flu
 
 Com `FLUXO_PLANO_APROVADO` apontando para um plano válido, o hook responde `allow`
 ao force push que bate com uma ação `force_push` do plano, e só a ele. Sem a
-variável, o hook faz o que faz hoje. Usa o `plano.py` da spec 02.
+variável, o hook faz o que faz hoje. O plano só vale com o hash de
+`FLUXO_PLANO_SHA256`. Usa o `plano.py` da spec 02.
 
 ## O problema
 
@@ -32,8 +33,10 @@ sem pergunta, e qualquer outro force push continua barrado como hoje.
 - No `main`, depois de `analisar`: se os únicos motivos são de force push e
   `FLUXO_PLANO_APROVADO` existe, o hook lê o plano com `ler_plano` do
   `skills/entregar/plano.py` (importado pelo caminho, a partir da pasta do próprio
-  hook). Plano que não abre ou não valida: segue o fluxo de hoje (`ask`), com o
-  motivo "plano aprovado inválido".
+  hook). Antes de ler, confere o SHA-256 do arquivo contra `FLUXO_PLANO_SHA256`
+  (E9), com `hmac.compare_digest`. Sem a variável, hash diferente, plano que não
+  abre ou que não valida: segue o fluxo de hoje (`ask`), com o motivo "plano
+  aprovado inválido".
 - Um force push passa (`permissionDecision: allow`) quando, para cada destino do
   push:
   - há uma ação `force_push` com essa `branch`;
@@ -57,14 +60,17 @@ sem pergunta, e qualquer outro force push continua barrado como hoje.
 
 ## Fora de escopo
 
-- Conferir o hash do plano (`FLUXO_PLANO_SHA256`): pergunta em aberto da visão geral.
+- Passar `FLUXO_PLANO_SHA256` no `entregador`: uma linha no `executor.py` do
+  `resumo-ia`, num PR de lá.
 - Liberar merge pelo plano: o `entregar` nunca faz merge.
 
 ## Critérios de aceite
 
 - [ ] Sem `FLUXO_PLANO_APROVADO`, os testes que já existem em
       `testes/test_guarda_git.py` passam sem nenhuma mudança neles.
-- [ ] Com um plano válido que lista `feat/x-02` com `de` = `abc…`,
+- [ ] Com o plano válido mas sem `FLUXO_PLANO_SHA256`, ou com outro hash, o force
+      push do plano responde `ask` com "plano aprovado inválido".
+- [ ] Com um plano válido e o hash certo, que lista `feat/x-02` com `de` = `abc…`,
       `git push --force-with-lease=feat/x-02:abc… origin feat/x-02` responde `allow`.
 - [ ] O mesmo plano: `git push --force origin feat/x-02`, `git push -f origin
       feat/x-02`, `git push origin +feat/x-02` e `--force-with-lease` sem valor

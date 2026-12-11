@@ -84,7 +84,9 @@ Premissas da estimativa:
 | E5 | **No modo plano, o que hoje vira pergunta no terminal vai para "fica para depois", sem ação.** Filho órfão, conflito de rebase, card com mais de uma transição de conclusão, branch local divergente: nada disso entra em `acoes`. | Sem ninguém para responder, a skill não decide por conta própria. O Kauan vê no resumo do plano o que ficou e resolve no terminal. |
 | E6 | **A entrada do changelog é escrita no modo plano e vai na ação `changelog`, no campo `entrada`.** O executar grava esse texto como está. | O Kauan aprova no Telegram o texto que vai ser publicado, e não só a versão. |
 | E7 | **No executar, `estado` divergente é `divergiu` sem publicar nada.** Base ou produção com outro commit, ou uma branch de `force_push` com ponta diferente de `de`, contam como divergência. | Contrato do `resumo-ia`: o toque aprovou aquele plano, não o estado de agora. |
-| E8 | **`jira.via` é uma chave nova da seção `jira` do `fluxo.yml`: `mcp` (o padrão, vazio) ou `twg`.** Com `twg`, o `entregar` não chama nenhuma operação do Atlassian MCP. | O `fluxo.yml` é por projeto (arquitetura do plugin). O mesmo repositório roda no terminal com MCP e no `entregador` com `twg`: ver as perguntas em aberto. |
+| E8 | **`jira.via` é uma chave nova da seção `jira` do `fluxo.yml`: `mcp` (o padrão, vazio) ou `twg`.** Com `twg`, o `entregar` não chama nenhuma operação do Atlassian MCP. | O `fluxo.yml` é por projeto (arquitetura do plugin). O mesmo repositório roda no terminal com MCP e no `entregador` com `twg`: ver E10. |
+| E9 | **O hook só aceita o plano aprovado com `FLUXO_PLANO_SHA256` no ambiente, igual ao SHA-256 do arquivo de `FLUXO_PLANO_APROVADO`.** Sem a variável ou com hash diferente, o plano é inválido e o force push pergunta, como hoje. O `entregador` do `resumo-ia` passa a variável (uma linha no `executor.py` de lá, PR à parte). | Decisão do Kauan em 2026-12-11. O plano fica numa pasta em que o Claude da entrega escreve; sem o hash, ele poderia acrescentar um `force_push` durante o executar. O ambiente ele não muda. |
+| E10 | **`FLUXO_JIRA_VIA` (`mcp` ou `twg`) vale mais que o `jira.via` do `fluxo.yml`.** O `entregador` passa `twg`; no terminal, sem a variável, vale o `fluxo.yml`, e sem ele, `mcp`. | Decisão do Kauan em 2026-12-11. O `fluxo.yml` vai para o git: gravar `twg` nele faria o terminal largar o MCP. |
 
 ## Specs
 
@@ -159,17 +161,3 @@ Sem paralelo: as quatro sobem o `version` em
    `twg`, sem nenhuma chamada ao Atlassian MCP.
 5. No terminal, sem argumentos, o `/fluxo:entregar` mostra a tabela e pergunta como
    hoje, e o `guarda-git` pergunta em todo force push.
-
-## Perguntas em aberto
-
-- **Integridade do plano aprovado** (Kauan). O plano fica numa pasta em que o
-  Claude da entrega escreve, e ele poderia acrescentar um `force_push` durante o
-  executar (limite assumido na prs-09 do `resumo-ia`). Proposta: o `entregador`
-  passa também `FLUXO_PLANO_SHA256`, e o hook só aceita o plano com esse hash.
-  Custa uma linha no `executor.py` do `resumo-ia`. Com sim, entra na spec 03; com
-  não, fica como limite assumido.
-- **`jira.via` no mesmo repositório** (Kauan). O `fluxo.yml` vai para o git, e o
-  `entregador` lê o do repositório. Com `jira.via: twg` gravado, o terminal também
-  passa a usar o `twg`. Proposta: a variável de ambiente `FLUXO_JIRA_VIA` vale mais
-  que o `fluxo.yml`, e o `entregador` passa `twg`. Muda a spec 01 e uma linha do
-  `executor.py` do `resumo-ia`.
