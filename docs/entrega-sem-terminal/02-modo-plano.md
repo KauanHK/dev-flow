@@ -3,7 +3,7 @@ id: entrega-02
 tipo: feat
 depende_de: []
 estimativa_h: 6
-status: rascunho
+status: aprovada
 jira:
 toca: [plugins/fluxo/skills/entregar/SKILL.md, plugins/fluxo/skills/entregar/sem-terminal.md, plugins/fluxo/skills/entregar/plano.py, testes/test_plano.py, plugins/fluxo/.claude-plugin/plugin.json, README.md, .claude/CLAUDE.md]
 ---

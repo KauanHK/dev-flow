@@ -3,7 +3,7 @@ id: entrega-03
 tipo: feat
 depende_de: [entrega-02]
 estimativa_h: 4
-status: rascunho
+status: aprovada
 jira:
 toca: [plugins/fluxo/hooks/guarda-git.py, testes/test_guarda_git.py, plugins/fluxo/.claude-plugin/plugin.json, README.md, .claude/CLAUDE.md]
 ---
