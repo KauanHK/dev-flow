@@ -121,9 +121,22 @@ def merge_normal(valor):
 
 
 # O `gh auth setup-git` grava o valor vazio (que zera a lista de helpers) e
-# `!<caminho>/gh auth git-credential`. Nenhum helper sem `!`: o git roda
-# `git-credential-<nome>` achado no PATH.
-helper_gh = padrao(r"(!(/[A-Za-z0-9._+/-]*/)?gh auth git-credential)?")
+# `!<caminho>/gh auth git-credential`. Só os caminhos de instalação do `gh`
+# abaixo, comparados como texto exato (sem normalizar, sem `..`): qualquer outro
+# diretório pode ser um que o agente escreve, e o git roda o programa no push.
+# Nenhum helper sem `!`: o git roda `git-credential-<nome>` achado no PATH.
+GH_PERMITIDOS = (
+    "gh",
+    "/usr/bin/gh",
+    "/usr/local/bin/gh",
+    "/opt/homebrew/bin/gh",
+    "/home/linuxbrew/.linuxbrew/bin/gh",
+)
+HELPERS_PERMITIDOS = frozenset([""] + ["!" + gh + " auth git-credential" for gh in GH_PERMITIDOS])
+
+
+def helper_gh(valor):
+    return valor is not None and valor in HELPERS_PERMITIDOS
 
 # Lista do que é permitido no config efetivo: a de um clone limpo mais o config
 # global de uma máquina com `gh auth setup-git`. Chave como o `git config --list`
