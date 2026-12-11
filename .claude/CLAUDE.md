@@ -218,7 +218,19 @@ valor único; um item pode ser padrão `fnmatch`, como `release/*`), force push,
 "Generated with Claude Code"). Ele tokeniza o comando (heredocs,
 redirecionamentos, prefixos como `rtk`/`env`, `cd`, `git -C`, `bash -c`) e, em
 caso de erro de análise, pergunta. O merge numa branch não protegida passa em
-silêncio, e a permissão segue o fluxo normal do Claude Code. Os testes criam
+silêncio, e a permissão segue o fluxo normal do Claude Code. Entrega sem
+terminal: com `FLUXO_PLANO_APROVADO` (o `plano.json` aprovado) e
+`FLUXO_PLANO_SHA256` (o SHA-256 dele, conferido com `hmac.compare_digest` sobre os
+mesmos bytes que o `validar_plano` do `plano.py` valida, carregado pelo caminho a
+partir da pasta do hook), devolve `permissionDecision: allow` ao force push que
+bate com uma ação `force_push`: um `git push` sozinho, sem nada que o shell
+interprete, num remoto pelo nome, com `--force-with-lease=<branch>:<de>` para cada
+destino, cada um uma `branch` do plano com esse `de`, fora das protegidas e sem
+apagar, e nenhuma opção além de `-q`/`-v`/`-u`/`--porcelain`/`--progress`. Os
+únicos motivos têm de ser de force push; qualquer outro (merge, protegida,
+`--all`, coautoria) mantém a decisão de hoje. Sem hash, hash diferente ou plano
+que não abre ou não valida: `ask` com "plano aprovado inválido". Sem
+`FLUXO_PLANO_APROVADO`, nada muda. Os testes criam
 repositórios git temporários e um `gh` falso no `PATH` para a base do PR; um caso
 novo de comando vira um teste em `testes/test_guarda_git.py`.
 

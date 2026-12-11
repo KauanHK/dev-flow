@@ -193,7 +193,8 @@ sozinhas fora do fluxo. Formato e como acrescentar um perfil:
   responder, o `--confirmado` do `/fluxo:jira` é essa confirmação; nesse modo
   toda pergunta vira parada.
 - Nenhum push na base, na produção nem nas `git.protegidas` e nenhum force push sem
-  perguntar. Um hook garante isso (veja abaixo).
+  perguntar, fora o que o plano aprovado da entrega sem terminal lista. Um hook
+  garante isso (veja abaixo).
 - Merge só de PR de spec, só com a sua autorização no plano do
   `/fluxo:implementar`, no alvo que você escolheu, e com todos os checks do PR
   verdes. Na produção, só depois de uma segunda confirmação. O PR da branch de
@@ -255,6 +256,23 @@ esteja liberado no settings.
 
 E nega o `git commit` e o `gh pr create`/`edit` com coautoria (`Co-Authored-By:
 Nome <e-mail>` ou "Generated with Claude Code").
+
+Na entrega sem terminal, `FLUXO_PLANO_APROVADO` aponta para o `plano.json` que você
+aprovou e `FLUXO_PLANO_SHA256` traz o SHA-256 dele. Com as duas, o hook deixa
+passar sem pergunta (`allow`) o force push que o plano lista, e só ele:
+
+- um `git push` sozinho no comando, sem `&&`, `;`, `|`, redirecionamento, `$` nem
+  curinga, num remoto pelo nome (`origin`), com refspecs explícitos;
+- `--force-with-lease=<branch>:<de>` para cada destino, com a `branch` e o `de` de
+  uma ação `force_push` do plano;
+- nenhum destino protegido nem apagado, e nenhuma outra opção além de `-q`, `-v`,
+  `-u`, `--porcelain` e `--progress`.
+
+`--force`, `-f`, `+refspec`, lease sem valor, `--all`, `--mirror`, `--prune`,
+`--delete` e qualquer outro motivo no mesmo comando continuam perguntando. Sem o
+hash, com outro hash ou com um plano que não abre ou que o `plano.py` recusa, o
+force push pergunta com o motivo "plano aprovado inválido". A coautoria continua
+negada. Sem `FLUXO_PLANO_APROVADO`, o hook faz o que fazia.
 
 Numa worktree, inclusive as do `/fluxo:implementar`, vale o `.claude/fluxo.yml` do
 checkout principal se a worktree não tiver o seu. Fora de um repositório do fluxo,
