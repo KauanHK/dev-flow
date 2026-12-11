@@ -52,41 +52,71 @@ sem pergunta, e qualquer outro force push continua barrado como hoje.
   - o comando é um push só, para o remoto `origin` (E4), sem `--all`, `--mirror`,
     `--prune` nem `--delete`;
   - o `origin` aponta para o repositório do plano: o config tem exatamente uma
-    `remote.origin.url`, igual a `https://github.com/<dono>/<nome>`,
-    `ssh://git@github.com/<dono>/<nome>` ou `git@github.com:<dono>/<nome>`, com
-    `.git` opcional, sem usuário nem senha no https, onde `<dono>/<nome>` é o
-    `repositorio` do plano, preso pelo hash (comparação exata, sem diferença de
-    maiúsculas, como no GitHub). Duas URLs (o git envia para as duas), outro
-    repositório, outro host, caminho local ou `ext::` pedem confirmação;
+    `remote.origin.url`, igual a `https://github.com/<dono>/<nome>`, com `.git`
+    opcional, sem usuário nem senha, onde `<dono>/<nome>` é o `repositorio` do
+    plano, preso pelo hash (comparação exata, sem diferença de maiúsculas, como no
+    GitHub). Só https: uma URL ssh dependeria do `~/.ssh/config` (`ProxyCommand`,
+    `HostName`), que o hook não vê. Duas URLs (o git envia para as duas), outro
+    repositório, outro host, ssh, caminho local ou `ext::` pedem confirmação;
   - o config efetivo (do repositório, global e do sistema, com os includes, lido
-    uma vez com `git config --null --list` no diretório do comando) não tem chave
-    que desvie o push, rode um programa nele ou mude o que vai nele:
-    `remote.*.push`, `remote.*.pushurl`, `remote.*.mirror`, `url.*.insteadOf`,
-    `url.*.pushInsteadOf`, `remote.*.receivepack`, `remote.*.uploadpack`,
-    `remote.*.vcs`, `remote.*.proxy`, `core.sshCommand`, `core.gitProxy`,
-    `core.hooksPath`, `core.askPass`, `ssh.variant`, `protocol.allow`,
-    `protocol.*.allow`, `push.followTags`, `push.recurseSubmodules` diferente de
-    `no`/`false`, qualquer `submodule.*` e qualquer `include.*`/`includeIf.*` (o
-    `--list` já resolve os includes, mas recusar a chave é mais simples que
-    conferir de onde veio cada valor);
-  - `credential.helper` e `credential.*.helper` com `!` só passam se forem
-    exatamente `!gh auth git-credential` ou `!<caminho absoluto>/gh auth
-    git-credential` (o que o `gh auth setup-git` grava). Sem `!`, o git roda
-    `git credential-<valor>` pelo shell: passa um nome sem `/` (`cache`, `store`,
-    `osxkeychain`, `manager`…) com argumentos sem nada que o shell interprete; um
-    caminho ou um valor com `;`, `$` e afins pede confirmação;
+    uma vez com `git config --null --list` no diretório do comando) só tem chaves
+    da lista do que é permitido (`CONFIG_PERMITIDO`), cada uma com um valor que
+    segue a regra dela. A lista é a de um clone limpo mais o config global de uma
+    máquina com `gh auth setup-git`, porque o `entregador` clona do zero num
+    container controlado; qualquer outra chave pergunta, sem precisar saber o que
+    ela faz (as revisões acharam desvios em `http.*`, `credential.helper` e
+    `gpg.*` que uma lista negra deixava passar). Nomes como o `--list` os
+    escreve (seção e nome em minúsculas, subseção com a caixa original):
+    - `core.repositoryformatversion` (`0`/`1`), `core.filemode`,
+      `core.bare` (só falso), `core.logallrefupdates` (booleano ou `always`),
+      `core.ignorecase`, `core.precomposeunicode`, `core.symlinks`,
+      `core.autocrlf` (booleano ou `input`), `core.eol` (`lf`, `crlf`,
+      `native`), `core.safecrlf` (booleano ou `warn`);
+    - `remote.origin.url` (a do plano, acima) e `remote.origin.fetch` (só
+      `+refs/heads/*:refs/remotes/origin/*` ou o mesmo de uma branch);
+    - `branch.<nome>.remote` (só `origin`), `branch.<nome>.merge`
+      (`refs/heads/<branch>`), `branch.<nome>.rebase` (booleano);
+    - `user.name`, `user.email`, `safe.directory`, `init.defaultbranch` (qualquer
+      texto);
+    - `credential.helper`, `credential.https://github.com.helper` e
+      `credential.https://gist.github.com.helper`: só o valor vazio (que zera a
+      lista de helpers) e `!gh auth git-credential` ou `!<caminho absoluto>/gh
+      auth git-credential`, o que o `gh auth setup-git` grava. Nenhum helper sem
+      `!`: o git roda `git-credential-<nome>` achado no `PATH`;
+    - `pull.rebase` (booleano, `merges` ou `interactive`), `pull.ff` (booleano ou
+      `only`), `push.default` (`nothing`, `current`, `upstream`, `tracking`,
+      `simple`, `matching`; com destino explícito ele não decide nada),
+      `push.autosetupremote`, `fetch.prune`, `rebase.autostash`,
+      `rebase.autosquash`, `advice.*` (booleanos);
+    - `color.*` de dois níveis (booleano, `auto`, `always`, `never`) e de três
+      (`color.diff.meta`…, uma cor: letras, números, `#` e espaço);
+    - `gc.auto` (inteiro).
+    Fora da lista, entre outras: `http.*` (com e sem `<url>`: `curloptResolve`,
+    `sslVerify`, `sslCAInfo`, `proxy`, `extraHeader` desviam o push e o token
+    para outro servidor), `gpg.*` e `push.gpgSign` (rodam o `gpg.program` quando
+    o servidor anuncia push-cert), `url.*`, `include.*`/`includeIf.*`,
+    `submodule.*`, `protocol.*`, `ssh.*`, `core.*` e `remote.*` fora das acima
+    (`core.sshCommand`, `core.hooksPath`, `core.fsmonitor`, `remote.*.push`,
+    `pushurl`, `receivepack`, `proxy`…), `push.followTags`,
+    `push.recurseSubmodules`, `maintenance.*` (roda comandos), `filter.*` e
+    `alias.*`. O `alias.push` não troca o push embutido, mas a máquina do
+    `entregador` não precisa de alias, e a lista fica sem exceção;
   - o diretório de hooks do repositório (`git rev-parse --git-path hooks` no
     diretório do comando) não tem arquivo executável fora os `.sample`
     (`pre-push`, `reference-transaction`, `post-*` rodam no push);
   - o ambiente do hook não tem `GIT_CONFIG`, `GIT_CONFIG_PARAMETERS`,
-    `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_*` nem `GIT_CONFIG_VALUE_*` (que
-    acrescentam config ou trocam o arquivo lido), nem `GIT_SSH`,
-    `GIT_SSH_COMMAND`, `GIT_PROXY_COMMAND`, `GIT_ASKPASS`, `SSH_ASKPASS`,
-    `GIT_EXEC_PATH`, `GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR` ou
-    `GIT_NAMESPACE` (que rodam um programa no push ou trocam o repositório).
-    `GIT_TEMPLATE_DIR` não importa: só o `git init` o usa.
+    `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>` nem `GIT_CONFIG_VALUE_<n>` (que
+    acrescentam config ou trocam o arquivo que só o `git config` lê), nem
+    `GIT_SSH`, `GIT_SSH_COMMAND`, `GIT_PROXY_COMMAND`, `GIT_ASKPASS`,
+    `SSH_ASKPASS`, `GIT_EXEC_PATH`, `GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR`
+    ou `GIT_NAMESPACE` (que rodam um programa no push ou trocam o repositório),
+    nem nenhuma `GIT_SSL_*` (`GIT_SSL_NO_VERIFY`, `GIT_SSL_CAINFO`,
+    `GIT_SSL_CAPATH`, `GIT_SSL_CERT`, `GIT_SSL_KEY`…, que mudam a verificação do
+    TLS). Passam `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM` e `GIT_CONFIG_NOSYSTEM`
+    (o `--list` e o push leem o mesmo arquivo, e a lista vale para ele),
+    `GIT_TEMPLATE_DIR` (só o `git init` o usa) e `HTTPS_PROXY`/`HTTP_PROXY` (o
+    TLS até o GitHub continua verificado).
   Erro, timeout ou saída inesperada na leitura do config ou dos hooks: `ask`.
-  O `alias.push` não importa: o git não deixa um alias trocar um comando embutido.
   Qualquer outro motivo no mesmo comando (merge, push numa protegida, coautoria)
   mantém a decisão de hoje.
 - A razão do `allow` diz o que liberou: "fluxo: force push de `<branch>` aprovado no
@@ -105,11 +135,15 @@ sem pergunta, e qualquer outro force push continua barrado como hoje.
     que o shell acrescenta (um `export` de uma chamada anterior, um rc do shell);
   - o config e os hooks são lidos antes do push: uma mudança entre o hook e o push
     (outra chamada em paralelo) escapa;
-  - num ambiente que injeta `url.*.insteadOf` (por `GIT_CONFIG_COUNT`, por
-    exemplo, ou no config global), o hook nunca libera: a máquina que roda a
-    entrega sem terminal não pode reescrever URLs do git, e o `origin` tem de ser
-    uma URL do GitHub num dos formatos aceitos. Um repositório com hook executável
-    (o `pre-push` do git-lfs, por exemplo) também nunca libera.
+  - o ambiente do hook é confiável: o agente não o define, e o hook não confere
+    o que muda o TLS fora do git (uma CA a mais por `SSL_CERT_FILE` ou
+    `CURL_CA_BUNDLE`, um proxy que intercepta o TLS com a CA da máquina);
+  - a máquina que roda a entrega sem terminal tem de ser um clone limpo: um
+    ambiente que injeta config (`url.*.insteadOf` por `GIT_CONFIG_COUNT`, por
+    exemplo), um config global com chaves fora da lista (aliases, `http.*`,
+    `commit.gpgSign`, o `filter.lfs` do git-lfs), um `origin` em ssh ou um
+    repositório com hook executável (o `pre-push` do git-lfs) nunca liberam, e o
+    force push pergunta.
 
 ## Pontos de partida
 
@@ -156,31 +190,43 @@ sem pergunta, e qualquer outro force push continua barrado como hoje.
       (`test_config_no_ambiente_pergunta`); erro, aviso no stderr ou saída
       inesperada do `git config --null --list` também
       (`test_erro_ao_ler_o_config_pergunta`).
-- [x] O `origin` em `https://github.com/<dono>/<nome>`,
-      `ssh://git@github.com/<dono>/<nome>` ou `git@github.com:<dono>/<nome>`, com
-      ou sem `.git` e sem diferença de maiúsculas, libera
-      (`test_origin_em_formato_aceito_libera`); `remote.origin.url` de outro
-      repositório, outro host, `http://`, com usuário ou senha, caminho local,
-      `ext::` ou duas `remote.origin.url` respondem `ask`
+- [x] O `origin` em `https://github.com/<dono>/<nome>`, com ou sem `.git` e sem
+      diferença de maiúsculas, libera (`test_origin_em_formato_aceito_libera`);
+      `remote.origin.url` de outro repositório, outro host, `http://`, ssh
+      (`ssh://git@github.com/…`, `git@github.com:…`), com usuário ou senha,
+      caminho local, `ext::` ou duas `remote.origin.url` respondem `ask`
       (`test_origin_de_outro_repositorio_pergunta`), e `git remote remove origin`,
       com ou sem `add` de outro, também (`test_origin_removido_ou_trocado_pergunta`).
-- [x] `remote.origin.receivepack`, `uploadpack`, `vcs`, `proxy`, `mirror`,
-      `core.sshCommand`, `core.gitProxy`, `core.hooksPath`, `core.askPass`,
-      `ssh.variant`, `protocol.allow`, `protocol.ext.allow`, `push.followTags`,
-      `push.recurseSubmodules` diferente de `no`, `submodule.*`, `include.path`,
-      `includeIf.*` e `credential.helper` com comando, caminho ou shell respondem
-      `ask` (`test_config_que_roda_programa_no_push_pergunta`);
-      `!gh auth git-credential`, `!/usr/bin/gh auth git-credential`, `cache`,
-      `store`, `osxkeychain`, `push.recurseSubmodules=no` e `alias.push` liberam
-      (`test_config_que_nao_roda_programa_libera`).
+- [x] Um clone limpo com o config global do `gh auth setup-git` e preferências
+      comuns (`user.*`, `init.defaultBranch`, `pull.rebase`,
+      `push.autoSetupRemote`, `safe.directory`, `color.*`, `advice.*`), num HOME
+      isolado, libera; uma chave a mais no global (`filter.lfs.process`) pergunta
+      (`test_clone_limpo_com_gh_setup_git_libera`).
+- [x] Chave fora da lista do que é permitido, ou com valor fora da regra dela,
+      responde `ask`: `http.curloptResolve`, `http.sslVerify`, `http.sslCAInfo`,
+      `http.sslCAPath`, `http.proxy`, `http.extraHeader` (com e sem
+      `https://github.com`), `credential.helper` igual a `qualquer`, `cache`,
+      `store`, `osxkeychain`, um caminho ou um comando, helper de outro host,
+      `push.gpgSign=if-asked`, `gpg.program`, `url.x.insteadOf`, `include.path`,
+      `includeIf.*`, `core.sshCommand`, `core.hooksPath`, `core.fsmonitor`,
+      `remote.origin.receivepack`, `remote.origin.push`, `remote.origin.fetch`
+      fora do normal, outro remoto, `submodule.x.url`, `protocol.ext.allow`,
+      `push.followTags`, `alias.push`, `maintenance.auto`, `branch.<b>.remote`
+      que não é `origin`, `foo.bar` (`test_config_fora_da_lista_pergunta`,
+      `test_config_que_desvia_o_push_pergunta`,
+      `test_config_global_que_desvia_o_push_pergunta`,
+      `test_remoto_que_nao_e_origin_pergunta`); as chaves da lista com valores
+      aceitos liberam (`test_config_da_lista_libera`).
 - [x] Hook executável no diretório de hooks (`pre-push`, `reference-transaction`,
       `post-update`) responde `ask`; não executável ou `.sample`, libera; um
       `pre-push` em `core.hooksPath` responde `ask`
       (`test_hook_executavel_no_repositorio_pergunta`).
 - [x] `GIT_SSH`, `GIT_SSH_COMMAND`, `GIT_PROXY_COMMAND`, `GIT_ASKPASS`,
-      `SSH_ASKPASS`, `GIT_EXEC_PATH`, `GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR`
-      ou `GIT_NAMESPACE` no ambiente do hook respondem `ask`; `GIT_TEMPLATE_DIR`,
-      não (`test_ambiente_que_roda_programa_no_push_pergunta`).
+      `SSH_ASKPASS`, `GIT_EXEC_PATH`, `GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR`,
+      `GIT_NAMESPACE`, `GIT_SSL_NO_VERIFY`, `GIT_SSL_CAINFO`, `GIT_SSL_CAPATH`,
+      `GIT_SSL_CERT`, `GIT_SSL_KEY` ou outra `GIT_SSL_*` no ambiente do hook
+      respondem `ask`; `GIT_TEMPLATE_DIR`, `HTTPS_PROXY`, `GIT_CONFIG_GLOBAL` e
+      `GIT_CONFIG_NOSYSTEM`, não (`test_ambiente_que_roda_programa_no_push_pergunta`).
 - [x] Branch do plano que é a `base` ou a `producao` do `estado` do plano responde
       `ask`, mesmo fora das protegidas do `fluxo.yml`
       (`test_base_e_producao_do_plano_sao_protegidas`).
