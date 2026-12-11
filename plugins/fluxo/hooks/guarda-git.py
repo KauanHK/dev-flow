@@ -29,9 +29,11 @@ aprovado e `FLUXO_PLANO_SHA256` com o SHA-256 dele, o hook libera
 plano: um `git push` sozinho para o `origin`, com refspecs de destino explícito
 (`<origem>:<branch>`) e `--force-with-lease=<branch>:<de>` para cada destino, cada
 destino uma `branch` do plano com esse `de` e fora das protegidas (as do fluxo.yml,
-mais a base e a produção do `estado` do plano), num repositório sem
-`remote.*.push`, `remote.*.pushurl`, `url.*.insteadOf` nem `url.*.pushInsteadOf`
-no config e sem config no ambiente. Qualquer outra coisa segue como acima;
+mais a base e a produção do `estado` do plano), com uma `remote.origin.url` só, a
+do `repositorio` do plano no GitHub, sem nada no config que desvie o push, rode um
+programa nele ou mude o que vai nele (`CONFIG_PROIBIDO`, `SECOES_PROIBIDAS`,
+`credential.helper` com comando), sem hook executável no repositório e sem config
+nem programa no ambiente do hook. Qualquer outra coisa segue como acima;
 plano sem o hash certo ou fora do contrato do `plano.py` acrescenta o motivo
 "plano aprovado inválido". Sem `FLUXO_PLANO_APROVADO`, nada disso roda.
 """
@@ -78,14 +80,40 @@ OPCOES_PUSH_LIBERADAS = {
 CARACTERES_DO_SHELL = set(";&|()<>$`\\\n\r*?[]{}~#!")
 REMOTO_LIBERADO = "origin"
 NOME_BRANCH = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._/-]*")
-# Chaves do config que mudam para onde o push vai sem aparecer no comando: o
-# refspec padrão (`remote.*.push`) e o servidor (`pushurl`, `insteadOf`,
-# `pushInsteadOf`). `git config --get-regexp` compara com o nome em minúsculas.
-CONFIG_QUE_DESVIA = r"^(remote\..+\.(push|pushurl)|url\..+\.(insteadof|pushinsteadof))$"
+# URLs do `origin` aceitas, antes do `dono/nome` do plano (com `.git` opcional).
+# Nada de usuário ou senha no https.
+PREFIXOS_URL_GITHUB = ("https://github.com/", "ssh://git@github.com/", "git@github.com:")
+# Chaves do config (como o `git config --list` as escreve: seção e nome em
+# minúsculas) que desviam o push sem aparecer no comando, rodam um programa no
+# push ou mudam o que vai nele. `<seção>.<subseção>.<nome>` casa com `*`.
+CONFIG_PROIBIDO = {
+    # para onde vai: refspec padrão e servidor
+    ("remote", "*", "push"), ("remote", "*", "pushurl"), ("remote", "*", "mirror"),
+    ("url", "*", "insteadof"), ("url", "*", "pushinsteadof"),
+    # programa que o push roda
+    ("remote", "*", "receivepack"), ("remote", "*", "uploadpack"),
+    ("remote", "*", "vcs"), ("remote", "*", "proxy"),
+    ("core", None, "sshcommand"), ("core", None, "gitproxy"), ("core", None, "hookspath"),
+    ("core", None, "askpass"), ("ssh", None, "variant"),
+    ("protocol", None, "allow"), ("protocol", "*", "allow"),
+    # o que vai no push
+    ("push", None, "followtags"),
+}
+# Seções proibidas por inteiro: submódulos e config trazido de outro arquivo.
+SECOES_PROIBIDAS = {"submodule", "include", "includeif"}
+# `credential.helper` com `!` roda no shell; só o que o `gh auth setup-git` grava
+# passa. Sem `!`, o git roda `git credential-<valor>` também pelo shell: passa um
+# nome sem `/` (não um caminho) com argumentos sem nada que o shell interprete.
+HELPER_GH = re.compile(r"!(/[A-Za-z0-9._+/-]*/)?gh auth git-credential")
+HELPER_SIMPLES = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*( [A-Za-z0-9._=/:+,@-]+)*")
 # Variáveis que acrescentam config (como `git -c`) ou trocam o arquivo que o
 # `git config` lê sem mudar o do `git push` (`GIT_CONFIG`).
 AMBIENTE_DE_CONFIG = re.compile(r"GIT_CONFIG(_PARAMETERS|_COUNT|_KEY_.*|_VALUE_.*)?")
-
+# Variáveis que rodam um programa no push ou trocam o repositório ou o git.
+AMBIENTE_PROIBIDO = {
+    "GIT_SSH", "GIT_SSH_COMMAND", "GIT_PROXY_COMMAND", "GIT_ASKPASS", "SSH_ASKPASS",
+    "GIT_EXEC_PATH", "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_NAMESPACE",
+}
 
 def git(diretorio, *args):
     resultado = subprocess.run(
@@ -485,27 +513,105 @@ def nome_de_branch_seguro(nome):
     )
 
 
-def config_sem_desvio(diretorio):
-    """Se nada no config muda para onde o `git push` vai, sem aparecer no comando.
+def ler_config(diretorio):
+    """O config efetivo como lista de `(chave, valor)`, ou None se não deu para ler.
 
-    Lê o config efetivo (do repositório, global e do sistema, com os includes)
-    pelo `git config --get-regexp`, no diretório do comando. Falso com uma chave
-    de `CONFIG_QUE_DESVIA`, com config no ambiente, com erro, timeout ou saída
-    inesperada.
+    Lê pelo `git config --null --list` no diretório do comando: do repositório,
+    global e do sistema, com os includes. `valor` é None numa chave sem `=`.
     """
-    if any(AMBIENTE_DE_CONFIG.fullmatch(nome) for nome in os.environ):
-        return False
     try:
         resultado = subprocess.run(
-            ["git", "-C", diretorio, "config", "--get-regexp", CONFIG_QUE_DESVIA],
+            ["git", "-C", diretorio, "config", "--null", "--list"],
             capture_output=True,
             text=True,
             timeout=5,
         )
     except (OSError, subprocess.SubprocessError):
+        return None
+    if resultado.returncode != 0 or resultado.stderr or not resultado.stdout.endswith("\0"):
+        return None
+    entradas = []
+    for entrada in resultado.stdout[:-1].split("\0"):
+        chave, quebra, valor = entrada.partition("\n")
+        if "." not in chave.strip("."):
+            return None
+        entradas.append((chave, valor if quebra else None))
+    return entradas
+
+
+def chave_proibida(chave, valor):
+    """Se a chave do config desvia o push, roda um programa nele ou muda o que vai."""
+    secao, _, resto = chave.partition(".")
+    subsecao, ponto, nome = resto.rpartition(".")
+    secao, nome = secao.lower(), nome.lower()
+    if secao in SECOES_PROIBIDAS:
+        return True
+    if (secao, "*" if ponto else None, nome) in CONFIG_PROIBIDO:
+        return True
+    if (secao, nome) == ("push", "recursesubmodules"):
+        return (valor or "").strip().lower() not in ("no", "false")
+    if secao == "credential" and nome == "helper":
+        valor = (valor or "").strip()
+        return bool(valor) and not (
+            HELPER_GH.fullmatch(valor) or HELPER_SIMPLES.fullmatch(valor)
+        )
+    return False
+
+
+def url_do_plano(url, repositorio):
+    """Se a URL é a do `dono/nome` do plano no GitHub, num dos formatos aceitos."""
+    for prefixo in PREFIXOS_URL_GITHUB:
+        if url.startswith(prefixo):
+            resto = url[len(prefixo):].lower()
+            return resto in (repositorio.lower(), repositorio.lower() + ".git")
+    return False
+
+
+def hooks_executaveis(diretorio):
+    """Se o diretório de hooks do repositório tem um executável (fora `.sample`).
+
+    Verdadeiro também quando não deu para descobrir ou listar o diretório.
+    """
+    caminho = git(diretorio, "rev-parse", "--path-format=absolute", "--git-path", "hooks")
+    if not caminho:
+        return True
+    try:
+        nomes = os.listdir(caminho)
+    except FileNotFoundError:
         return False
-    # Saída 1 sem nada é "nenhuma chave"; 0 é chave achada; o resto é erro.
-    return resultado.returncode == 1 and not resultado.stdout and not resultado.stderr
+    except OSError:
+        return True
+    for nome in nomes:
+        arquivo = os.path.join(caminho, nome)
+        if nome.endswith(".sample"):
+            continue
+        if os.path.isfile(arquivo) and os.access(arquivo, os.X_OK):
+            return True
+    return False
+
+
+def config_sem_desvio(diretorio, repositorio):
+    """Se o push vai para o repositório do plano sem rodar nada que o config escolhe.
+
+    Exige uma `remote.origin.url` só, igual à URL do GitHub do `repositorio` do
+    plano, e nada de `CONFIG_PROIBIDO`, `SECOES_PROIBIDAS` ou `credential.helper`
+    que rode um comando no config efetivo, nenhum hook executável no repositório
+    e nada de `AMBIENTE_DE_CONFIG` ou `AMBIENTE_PROIBIDO` no ambiente do hook.
+    Falso com erro, timeout ou saída inesperada.
+    """
+    if any(
+        AMBIENTE_DE_CONFIG.fullmatch(nome) or nome in AMBIENTE_PROIBIDO for nome in os.environ
+    ):
+        return False
+    config = ler_config(diretorio)
+    if config is None:
+        return False
+    if any(chave_proibida(chave, valor) for chave, valor in config):
+        return False
+    urls = [valor for chave, valor in config if chave == f"remote.{REMOTO_LIBERADO}.url"]
+    if len(urls) != 1 or urls[0] is None or not url_do_plano(urls[0], repositorio):
+        return False
+    return not hooks_executaveis(diretorio)
 
 
 def destinos_explicitos(refspecs):
@@ -532,7 +638,8 @@ def branches_liberadas(comando, push, plano):
     `--force-with-lease=<branch>:<de>` para cada destino e nenhuma outra forma de
     forçar, sem apagar, cada destino uma `branch` de uma ação `force_push` do plano
     com esse `de`, fora das protegidas do fluxo.yml e da base e da produção do
-    `estado` do plano, num repositório cujo config não desvia o push.
+    `estado` do plano, para o `origin` do `repositorio` do plano, num repositório cujo config,
+    hooks e ambiente não desviam o push nem rodam nada nele.
     """
     if any(c in CARACTERES_DO_SHELL for c in comando):
         return []
@@ -569,7 +676,7 @@ def branches_liberadas(comando, push, plano):
             return []
         if leases[destino] not in aprovados.get(destino, set()):
             return []
-    if not config_sem_desvio(push["diretorio"]):
+    if not config_sem_desvio(push["diretorio"], plano["repositorio"]):
         return []
     return sorted(destinos)
 

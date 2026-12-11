@@ -373,16 +373,24 @@ SOBRE = "b" * 40
 PAI = "c" * 40
 LEASE = f"git push --force-with-lease=feat/x-02:{DE} origin feat/x-02:feat/x-02"
 
-# `git` falso para o `git config --get-regexp` do hook: sai com GIT_FALSO_SAIDA e
-# imprime GIT_FALSO_TEXTO; o resto vai para o git de verdade (GIT_REAL).
+# `git` falso para o `git config --list` do hook: com GIT_FALSO_SAIDA, sai com ela
+# e imprime GIT_FALSO_TEXTO, com `%0` no lugar do byte nulo (e GIT_FALSO_ERRO no
+# stderr); o resto vai para o git de verdade (GIT_REAL).
 GIT_FALSO = """\
 #!/usr/bin/env python3
 import os, sys
-if "--get-regexp" in sys.argv:
-    sys.stdout.write(os.environ.get("GIT_FALSO_TEXTO", ""))
+if "--list" in sys.argv and "GIT_FALSO_SAIDA" in os.environ:
+    sys.stdout.write(os.environ.get("GIT_FALSO_TEXTO", "").replace("%0", "\\0"))
+    sys.stderr.write(os.environ.get("GIT_FALSO_ERRO", ""))
     sys.exit(int(os.environ["GIT_FALSO_SAIDA"]))
 os.execv(os.environ["GIT_REAL"], [os.environ["GIT_REAL"], *sys.argv[1:]])
 """
+URL_DO_PLANO = "https://github.com/kauan/projeto.git"
+# Variáveis que impedem a liberação; os testes as tiram do ambiente de quem roda.
+AMBIENTE_PROIBIDO = (
+    "GIT_SSH", "GIT_SSH_COMMAND", "GIT_PROXY_COMMAND", "GIT_ASKPASS", "SSH_ASKPASS",
+    "GIT_EXEC_PATH", "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_NAMESPACE",
+)
 
 
 def plano(*acoes, base="dev", producao="main"):
@@ -414,7 +422,9 @@ class PlanoAprovado(unittest.TestCase):
         os.makedirs(os.path.join(cls.repo, ".claude"))
         with open(os.path.join(cls.repo, ".claude", "fluxo.yml"), "w") as arquivo:
             arquivo.write(FLUXO_YML)
-        sh(cls.repo, "git", "remote", "add", "origin", os.path.join(raiz, "remoto.git"))
+        # O hook não empurra nada: a URL só precisa ser a do `repositorio` do plano.
+        sh(cls.repo, "git", "remote", "add", "origin", URL_DO_PLANO)
+        cls.hooks = os.path.join(cls.repo, ".git", "hooks")
         cls.contador = 0
 
     @classmethod
@@ -434,7 +444,9 @@ class PlanoAprovado(unittest.TestCase):
         env = {
             k: v
             for k, v in os.environ.items()
-            if not k.startswith("FLUXO_PLANO_") and not k.startswith("GIT_CONFIG")
+            if not k.startswith("FLUXO_PLANO_")
+            and not k.startswith("GIT_CONFIG")
+            and k not in AMBIENTE_PROIBIDO
         }
         # Sem o config global e o do sistema de quem roda os testes.
         env["HOME"] = self.tmp.name
@@ -698,12 +710,186 @@ class PlanoAprovado(unittest.TestCase):
             arquivo.write(GIT_FALSO)
         os.chmod(os.path.join(bin_, "git"), 0o755)
         env = dict(env, GIT_REAL=shutil.which("git"), PATH=bin_ + os.pathsep + env["PATH"])
-        for saida, texto in (("2", ""), ("128", ""), ("1", "x"), ("0", "")):
-            with self.subTest(saida=saida, texto=texto):
+        lista = f"remote.origin.url\n{URL_DO_PLANO}%0"
+        for saida, texto, erro in (
+            ("2", "", ""),
+            ("128", "", ""),
+            ("1", lista, ""),
+            ("0", "", ""),
+            ("0", "x", ""),
+            ("0", lista[:-2], ""),
+            ("0", lista, "aviso"),
+        ):
+            with self.subTest(saida=saida, texto=texto, erro=erro):
                 self.assertPergunta(
-                    LEASE, dict(env, GIT_FALSO_SAIDA=saida, GIT_FALSO_TEXTO=texto), "force push"
+                    LEASE,
+                    dict(env, GIT_FALSO_SAIDA=saida, GIT_FALSO_TEXTO=texto, GIT_FALSO_ERRO=erro),
+                    "force push",
                 )
-        self.assertLibera(LEASE, dict(env, GIT_FALSO_SAIDA="1"))
+        self.assertLibera(LEASE, dict(env, GIT_FALSO_SAIDA="0", GIT_FALSO_TEXTO=lista))
+        self.assertLibera(LEASE, env)  # sem GIT_FALSO_SAIDA, o git de verdade
+
+    def trocar_url(self, *urls):
+        """Troca as `remote.origin.url` até o fim do teste."""
+        sh(self.repo, "git", "config", "--unset-all", "remote.origin.url")
+        for url in urls:
+            sh(self.repo, "git", "config", "--add", "remote.origin.url", url)
+        self.addCleanup(sh, self.repo, "git", "remote", "set-url", "origin", URL_DO_PLANO)
+        self.addCleanup(sh, self.repo, "git", "config", "--unset-all", "remote.origin.url")
+
+    def test_origin_em_formato_aceito_libera(self):
+        env = self.com_plano(force_push())
+        for url in (
+            "https://github.com/kauan/projeto",
+            "https://github.com/kauan/projeto.git",
+            "https://github.com/Kauan/Projeto.git",
+            "ssh://git@github.com/kauan/projeto",
+            "ssh://git@github.com/kauan/projeto.git",
+            "git@github.com:kauan/projeto",
+            "git@github.com:kauan/projeto.git",
+        ):
+            with self.subTest(url=url):
+                self.trocar_url(url)
+                self.assertLibera(LEASE, env)
+                self.doCleanups()
+
+    def test_origin_de_outro_repositorio_pergunta(self):
+        # O nome `origin` não basta: a URL tem de ser a do `repositorio` do plano.
+        env = self.com_plano(force_push())
+        for urls in (
+            ("https://github.com/outro/projeto.git",),
+            ("https://github.com/kauan/projeto-2.git",),
+            ("https://github.com/kauan/projeto.git.git",),
+            ("https://github.com/kauan/projeto/",),
+            ("https://gitlab.com/kauan/projeto.git",),
+            ("https://github.com.evil.com/kauan/projeto.git",),
+            ("http://github.com/kauan/projeto.git",),
+            ("https://x@github.com/kauan/projeto.git",),
+            ("https://x:senha@github.com/kauan/projeto.git",),
+            ("ssh://outro@github.com/kauan/projeto.git",),
+            ("git@github.com:kauan/projeto.git ",),
+            (os.path.join(self.tmp.name, "outro.git"),),
+            ("ext::sh -c touch% /tmp/fluxo-ext",),
+            # duas URLs: o git envia para as duas
+            (URL_DO_PLANO, "https://github.com/outro/projeto.git"),
+            (URL_DO_PLANO, URL_DO_PLANO),
+        ):
+            with self.subTest(urls=urls):
+                self.trocar_url(*urls)
+                self.assertPergunta(LEASE, env, "force push")
+                self.doCleanups()
+        self.assertLibera(LEASE, env)
+
+    def test_origin_removido_ou_trocado_pergunta(self):
+        env = self.com_plano(force_push())
+        sh(self.repo, "git", "remote", "remove", "origin")
+        self.addCleanup(sh, self.repo, "git", "remote", "add", "origin", URL_DO_PLANO)
+        self.assertPergunta(LEASE, env, "force push")
+        sh(self.repo, "git", "remote", "add", "origin", "https://github.com/outro/projeto.git")
+        self.addCleanup(sh, self.repo, "git", "remote", "remove", "origin")
+        self.assertPergunta(LEASE, env, "force push")
+        self.doCleanups()
+        self.assertLibera(LEASE, env)
+
+    def test_config_que_roda_programa_no_push_pergunta(self):
+        env = self.com_plano(force_push())
+        casos = (
+            ("remote.origin.receivepack", "touch /tmp/fluxo-x; git-receive-pack"),
+            ("remote.origin.uploadpack", "x"),
+            ("remote.origin.vcs", "x"),
+            ("remote.origin.proxy", "http://proxy"),
+            ("remote.origin.mirror", "true"),
+            ("core.sshCommand", "ssh -o ProxyCommand=x"),
+            ("core.gitProxy", "x"),
+            ("core.hooksPath", os.path.join(self.tmp.name, "hooks")),
+            ("core.askPass", "x"),
+            ("ssh.variant", "simple"),
+            ("protocol.allow", "always"),
+            ("protocol.ext.allow", "always"),
+            ("push.recurseSubmodules", "on-demand"),
+            ("push.recurseSubmodules", "check"),
+            ("push.followTags", "true"),
+            ("submodule.recurse", "true"),
+            ("submodule.x.url", "https://github.com/kauan/x"),
+            ("include.path", os.path.join(self.tmp.name, "nao-existe")),
+            ("includeIf.gitdir:/.path", os.path.join(self.tmp.name, "nao-existe")),
+            ("credential.helper", "!touch /tmp/fluxo-x"),
+            ("credential.https://github.com.helper", "!sh -c x"),
+            ("credential.helper", "!gh auth git-credential; touch /tmp/fluxo-x"),
+            ("credential.helper", "!/tmp/gh auth git-credential x"),
+            ("credential.helper", "/tmp/programa"),
+            ("credential.helper", "../../tmp/programa"),
+            ("credential.helper", "cache; touch /tmp/fluxo-x"),
+            ("credential.helper", "store --file $(x)"),
+        )
+        for chave, valor in casos:
+            with self.subTest(chave=chave, valor=valor):
+                self.git_config(chave, valor)
+                self.assertPergunta(LEASE, env, "force push")
+                self.doCleanups()
+        self.assertLibera(LEASE, env)
+
+    def test_config_que_nao_roda_programa_libera(self):
+        env = self.com_plano(force_push())
+        for chave, valor in (
+            ("credential.helper", "!gh auth git-credential"),
+            ("credential.https://github.com.helper", "!/usr/bin/gh auth git-credential"),
+            ("credential.helper", ""),
+            ("credential.helper", "cache --timeout=3600"),
+            ("credential.helper", "store"),
+            ("credential.helper", "osxkeychain"),
+            ("push.recurseSubmodules", "no"),
+            ("push.recurseSubmodules", "false"),
+            ("alias.push", "!touch /tmp/fluxo-x"),  # o git não deixa alias trocar o push
+            ("user.name", "t"),
+        ):
+            with self.subTest(chave=chave, valor=valor):
+                self.git_config(chave, valor)
+                self.assertLibera(LEASE, env)
+                self.doCleanups()
+
+    def test_hook_executavel_no_repositorio_pergunta(self):
+        env = self.com_plano(force_push())
+        os.makedirs(self.hooks, exist_ok=True)
+        for nome in ("pre-push", "reference-transaction", "post-update", "qualquer"):
+            with self.subTest(nome=nome):
+                caminho = os.path.join(self.hooks, nome)
+                with open(caminho, "w") as arquivo:
+                    arquivo.write("#!/bin/sh\ntouch /tmp/fluxo-x\n")
+                self.addCleanup(os.remove, caminho)
+                os.chmod(caminho, 0o755)
+                self.assertPergunta(LEASE, env, "force push")
+                os.chmod(caminho, 0o644)  # não executável: o git não roda
+                self.assertLibera(LEASE, env)
+                self.doCleanups()
+        amostra = os.path.join(self.hooks, "pre-push.sample")
+        with open(amostra, "w") as arquivo:
+            arquivo.write("#!/bin/sh\n")
+        self.addCleanup(os.remove, amostra)
+        os.chmod(amostra, 0o755)
+        self.assertLibera(LEASE, env)
+        # core.hooksPath com um pre-push: a chave já basta para perguntar.
+        outro = os.path.join(self.tmp.name, "hooks-de-fora")
+        os.makedirs(outro, exist_ok=True)
+        with open(os.path.join(outro, "pre-push"), "w") as arquivo:
+            arquivo.write("#!/bin/sh\n")
+        os.chmod(os.path.join(outro, "pre-push"), 0o755)
+        self.git_config("core.hooksPath", outro)
+        self.assertPergunta(LEASE, env, "force push")
+
+    def test_ambiente_que_roda_programa_no_push_pergunta(self):
+        env = self.com_plano(force_push())
+        for nome in AMBIENTE_PROIBIDO:
+            with self.subTest(nome=nome):
+                # Valores que apontam para o próprio repositório: o hook acha o
+                # fluxo.yml e só a variável impede a liberação.
+                valor = {
+                    "GIT_DIR": os.path.join(self.repo, ".git"),
+                    "GIT_COMMON_DIR": os.path.join(self.repo, ".git"),
+                    "GIT_WORK_TREE": self.repo,
+                }.get(nome, "x")
+                self.assertPergunta(LEASE, {**env, nome: valor}, "force push")
+        self.assertLibera(LEASE, {**env, "GIT_TEMPLATE_DIR": "x"})
 
     def test_base_e_producao_do_plano_sao_protegidas(self):
         # O fluxo.yml pode ser editado na entrega; o estado do plano está no hash.
