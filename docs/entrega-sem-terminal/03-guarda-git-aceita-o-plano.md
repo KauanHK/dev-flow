@@ -80,9 +80,14 @@ sem pergunta, e qualquer outro force push continua barrado como hoje.
       texto);
     - `credential.helper`, `credential.https://github.com.helper` e
       `credential.https://gist.github.com.helper`: só o valor vazio (que zera a
-      lista de helpers) e `!gh auth git-credential` ou `!<caminho absoluto>/gh
-      auth git-credential`, o que o `gh auth setup-git` grava. Nenhum helper sem
-      `!`: o git roda `git-credential-<nome>` achado no `PATH`;
+      lista de helpers), `!gh auth git-credential` e `!<caminho>/gh auth
+      git-credential` com `<caminho>` exatamente um de `/usr/bin`,
+      `/usr/local/bin`, `/opt/homebrew/bin` e `/home/linuxbrew/.linuxbrew/bin`,
+      o que o `gh auth setup-git` grava nas instalações comuns. A comparação é de
+      texto exato, sem normalizar: outro diretório (`/tmp/x/gh`,
+      `~/.local/bin/gh`), `..`, `./` ou `//` no caminho perguntam, porque o
+      diretório pode ser um que o agente escreve e o git roda o programa no push.
+      Nenhum helper sem `!`: o git roda `git-credential-<nome>` achado no `PATH`;
     - `pull.rebase` (booleano, `merges` ou `interactive`), `pull.ff` (booleano ou
       `only`), `push.default` (`nothing`, `current`, `upstream`, `tracking`,
       `simple`, `matching`; com destino explícito ele não decide nada),
@@ -128,7 +133,8 @@ sem pergunta, e qualquer outro force push continua barrado como hoje.
   agente já edita o config, os hooks e roda o git que quiser). O que ela garante é
   que o force push liberado sem pergunta vai para o `origin` do repositório do
   plano, na branch e com o lease do plano, sem programa escolhido pelo config, pelo
-  repositório ou pelo ambiente do hook.
+  repositório ou pelo ambiente do hook, numa máquina que cumpre os requisitos dos
+  limites abaixo (o `PATH` entre eles).
 - Limites conhecidos:
   - o ambiente conferido é o do processo do hook, não o do shell que roda o
     comando; o Claude Code passa o mesmo ambiente aos dois, mas o hook não vê o
@@ -138,6 +144,11 @@ sem pergunta, e qualquer outro force push continua barrado como hoje.
   - o ambiente do hook é confiável: o agente não o define, e o hook não confere
     o que muda o TLS fora do git (uma CA a mais por `SSL_CERT_FILE` ou
     `CURL_CA_BUNDLE`, um proxy que intercepta o TLS com a CA da máquina);
+  - o `git` do comando e o `gh` de `!gh auth git-credential` (sem caminho) são
+    achados pelo `PATH`, que o hook não confere: a máquina que usa o plano tem de
+    ter um `PATH` sem diretório gravável pelo agente (um `~/.local/bin` ou
+    `/tmp/x` antes de `/usr/bin` deixaria plantar um `gh` ou um `git` que roda no
+    push);
   - a máquina que roda a entrega sem terminal tem de ser um clone limpo: um
     ambiente que injeta config (`url.*.insteadOf` por `GIT_CONFIG_COUNT`, por
     exemplo), um config global com chaves fora da lista (aliases, `http.*`,
@@ -206,7 +217,10 @@ sem pergunta, e qualquer outro force push continua barrado como hoje.
       responde `ask`: `http.curloptResolve`, `http.sslVerify`, `http.sslCAInfo`,
       `http.sslCAPath`, `http.proxy`, `http.extraHeader` (com e sem
       `https://github.com`), `credential.helper` igual a `qualquer`, `cache`,
-      `store`, `osxkeychain`, um caminho ou um comando, helper de outro host,
+      `store`, `osxkeychain`, um caminho ou um comando, o `gh` fora dos
+      caminhos de instalação (`!/tmp/gh auth git-credential`,
+      `!/usr/bin/../../tmp/gh auth git-credential`,
+      `!/home/x/.local/bin/gh auth git-credential`), helper de outro host,
       `push.gpgSign=if-asked`, `gpg.program`, `url.x.insteadOf`, `include.path`,
       `includeIf.*`, `core.sshCommand`, `core.hooksPath`, `core.fsmonitor`,
       `remote.origin.receivepack`, `remote.origin.push`, `remote.origin.fetch`
@@ -216,7 +230,9 @@ sem pergunta, e qualquer outro force push continua barrado como hoje.
       `test_config_que_desvia_o_push_pergunta`,
       `test_config_global_que_desvia_o_push_pergunta`,
       `test_remoto_que_nao_e_origin_pergunta`); as chaves da lista com valores
-      aceitos liberam (`test_config_da_lista_libera`).
+      aceitos liberam, o helper vazio, `!gh auth git-credential` e
+      `!/usr/bin/gh auth git-credential` (e os outros três caminhos de
+      instalação) inclusive (`test_config_da_lista_libera`).
 - [x] Hook executável no diretório de hooks (`pre-push`, `reference-transaction`,
       `post-update`) responde `ask`; não executável ou `.sample`, libera; um
       `pre-push` em `core.hooksPath` responde `ask`

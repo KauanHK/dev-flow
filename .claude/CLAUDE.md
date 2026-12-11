@@ -235,7 +235,9 @@ do GitHub do `repositorio` do plano, só em https (`https://github.com/<dono>/<n
 permitido no config efetivo (lido uma vez com `git config --null --list`;
 `CONFIG_PERMITIDO`, a de um clone limpo mais o global do `gh auth setup-git`,
 cada chave com a regra do valor; qualquer outra, como `http.*`, `gpg.*`,
-`alias.*` ou helper sem `!`, pergunta), nenhum hook executável fora os
+`alias.*` ou helper sem `!`, pergunta; o helper só vazio ou
+`!gh auth git-credential` sem caminho ou com um dos caminhos exatos de
+`GH_PERMITIDOS`, sem normalizar), nenhum hook executável fora os
 `.sample` (`git rev-parse --git-path hooks`) e, no ambiente, nada de
 `GIT_CONFIG`, `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>`,
 `GIT_CONFIG_VALUE_<n>` (`AMBIENTE_DE_CONFIG`), `GIT_SSH`, `GIT_SSH_COMMAND`,
@@ -244,7 +246,8 @@ cada chave com a regra do valor; qualquer outra, como `http.*`, `gpg.*`,
 `GIT_SSL_*` (`AMBIENTE_DE_TLS`); erro nessas leituras pergunta. A máquina da
 entrega tem de ser um clone limpo: config fora da lista (inclusive o que o
 ambiente injeta) ou git-lfs nunca recebem o `allow`. O ambiente do hook é
-confiável (o agente não o define); é o do hook, não o do shell, e mudança no
+confiável (o agente não o define) e o `PATH` não tem diretório gravável pelo
+agente (o `git` e o `gh` sem caminho vêm dele); é o do hook, não o do shell, e mudança no
 config entre o hook e o push escapa (limites conhecidos, na spec entrega-03). O `plano.py` é compilado da fonte, sem
 `__pycache__`. Os únicos motivos têm de ser de force push; qualquer outro (merge,
 protegida, `--all`, coautoria) mantém a decisão de hoje. Sem hash, hash diferente ou plano

@@ -286,7 +286,10 @@ passar sem pergunta (`allow`) o force push que o plano lista, e só ele:
   `rebase.autoSquash`, `advice.*`, `color.*`, `gc.auto` e `credential.helper`,
   `credential.https://github.com.helper` e
   `credential.https://gist.github.com.helper` vazios ou
-  `!gh auth git-credential` (com ou sem caminho absoluto). Qualquer outra chave
+  `!gh auth git-credential`, sem caminho ou exatamente em `/usr/bin/gh`,
+  `/usr/local/bin/gh`, `/opt/homebrew/bin/gh` ou
+  `/home/linuxbrew/.linuxbrew/bin/gh` (outro diretório, `..` ou `./` no caminho
+  perguntam). Qualquer outra chave
   pergunta: `http.*`, `gpg.*`, `push.gpgSign`, `url.*`, `include.*`,
   `submodule.*`, `alias.*`, helper sem `!` (`cache`, `store`), etc.;
 - nenhum hook executável no repositório (fora os `.sample`);
@@ -306,8 +309,9 @@ executável (o `pre-push` do git-lfs) nunca recebem o `allow`, e o force push
 pergunta. A liberação não dá ao agente nada que as ferramentas da sessão já não
 deem; ela garante que o force push sem pergunta vai para o repositório, a branch
 e o lease do plano. O ambiente do hook é confiável (o agente não o define; uma CA
-a mais por `SSL_CERT_FILE` não é conferida), e uma mudança no config entre o hook
-e o push escapa.
+a mais por `SSL_CERT_FILE` não é conferida), o `PATH` da máquina não pode ter
+diretório gravável pelo agente (o `git` do comando e o `gh` sem caminho do helper
+vêm dele), e uma mudança no config entre o hook e o push escapa.
 
 `--force`, `-f`, `+refspec`, lease sem valor, refspec sem `:<branch>`, outro
 remoto, `--all`, `--mirror`, `--prune`, `--delete` e qualquer outro motivo no mesmo
