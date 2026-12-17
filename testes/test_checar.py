@@ -870,14 +870,16 @@ class Referencias(Documentacao):
         self.assertEqual(r.returncode, 1)
         self.assertIn("SKILL.md:2:", r.stdout)
 
-    def test_confere_readme_claude_md_e_so_md_do_plugin(self):
+    def test_confere_readme_claude_md_regras_e_so_md_do_plugin(self):
         self.escrever("README.md", "`scripts/a.py`\n")
         self.escrever(".claude/CLAUDE.md", "`scripts/b.py`\n")
+        self.escrever(".claude/rules/x.md", "`scripts/d.py`\n")
         self.escrever("docs/x.md", "`scripts/c.py`\n")
         r = self.rodar("referencias")
         self.assertEqual(r.returncode, 1)
         self.assertIn("erro: README.md:1:", r.stdout)
         self.assertIn("erro: .claude/CLAUDE.md:1:", r.stdout)
+        self.assertIn("erro: .claude/rules/x.md:1:", r.stdout)
         self.assertNotIn("docs/x.md", r.stdout)
 
     def test_modelos_fora_de_uma_skill_e_ignorado(self):

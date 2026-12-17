@@ -1,0 +1,44 @@
+---
+paths:
+  - "plugins/fluxo/skills/**"
+  - "plugins/fluxo/agents/**"
+  - "plugins/fluxo/padroes/**"
+---
+
+# Ao mexer em skills, agentes e padrões
+
+- Mudou o comportamento de uma skill: atualize a tabela de comandos e as regras do
+  `README.md`. Skill nova também ganha uma linha na lista do `.claude/CLAUDE.md`
+  (o `checar.py skills` confere as duas).
+- As skills citam operações do Atlassian MCP pelo nome; a que não é ferramenta
+  primária é chamada via `discover` + `execute*`. Nunca invente nome de operação: a
+  nova entra em `scripts/operacoes-atlassian.txt` depois de confirmada pelo
+  `discover`, senão o `checar.py operacoes` reprova o PR.
+- Só humano troca o status: `requisitos.md` (`rascunho` → `validado`),
+  `estimativa.md` (`enviada`, `aprovada`, `recusada`) e a spec (`rascunho` →
+  `aprovada`). Estimativa aprovada não é reescrita; a mudança vira change request
+  no `specs`. Spec não é apagada nem renumerada: sai como `cancelada` e nunca vira
+  código.
+- O repositório é dono do conteúdo; o Jira, do estado. O `jira` nunca muda status;
+  só o `implementar` (andamento e revisão) e o `entregar` (concluído) movem cards.
+- Horas, nunca dinheiro. O `intake` não copia dados pessoais nem valores em
+  dinheiro.
+- O `revisar` e o `implementar` usam o mesmo `agents/revisor.md` (o `implementar`
+  pelo `Agent`, apontando para o `SKILL.md`, para passar modelo e esforço): mudança
+  nele vale para os dois.
+- Perfil de padrões não leva regra de negócio nem histórico de um projeto; isso fica
+  no `.claude/rules/` do projeto. Detalhes em `plugins/fluxo/padroes/README.md`.
+
+## Contratos entre as skills
+
+Antes de mudar um campo ou um formato, confira quem o lê.
+
+| Artefato | Quem grava | Quem lê |
+|---|---|---|
+| `.claude/fluxo.yml` | `iniciar` | todas; sem ele, `intake` e `estimator` usam `docs` e avisam |
+| `requisitos.md` (`R*`, `S*`, `P*`) | `intake` | `estimator`, `specs` (cada spec diz os `R*` que atende) |
+| `estimativa.md` (`quebra_h`, `calibracao`, `total_h`…) | `estimator` | `specs` (total contra `quebra_h`, aditivo das CRs), `reporter` (orçamento) |
+| frontmatter da spec (`id`, `depende_de`, `toca`, `estimativa_h`, `status`, `jira`) | `specs`; `jira` grava `jira:` | `specs.mjs`, `jira`, `implementar`, `revisar`, `entregar`, `reporter` |
+| `horas.md` (`razao`, `planejamento_*`, `fechado_em`) | `reporter` | `estimator`, para calibrar |
+| `~/.claude/fluxo/apontamentos/<dia>.json` | `horas.py registrar` | `horas.py`: idempotência e `planejamento <tema>` para `estimator`, `reporter` e `jira` |
+| `.fluxo/entrega/plano.json` e `relatorio.json` | `entregar` | o `entregador` do `resumo-ia`; o hook confia no `validar_plano` do `plano.py` |
