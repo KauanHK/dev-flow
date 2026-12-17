@@ -12,6 +12,11 @@ O resultado é uma pasta `<specs.dir>/<tema>/` com `00-VISAO-GERAL.md` e um
 `NN-<slug>.md` por spec, nos modelos de `modelos/` desta skill. A pasta é o grupo;
 no Jira ela vira um épico, e cada spec vira um card.
 
+**Tema na pasta de UI.** Com `ui:` no `.claude/fluxo.yml` (passo 1), se a pasta
+`<specs.dir>/<tema>` é a pasta `ui:` ou fica dentro dela, recuse o tema e peça outro:
+os docs de UI e as specs não dividem a pasta (com `specs.dir: docs` e `ui: docs/ui`,
+o tema `ui` cairia nela). Sem `ui:`, nada muda.
+
 **Dois modos.** Com o `specs.dir` do `.claude/fluxo.yml` (passo 1), veja se o tema
 já é um grupo: a pasta `<specs.dir>/<tema>/` tem `00-VISAO-GERAL.md`, ou o tema é a
 sigla ou a chave do épico de um grupo
@@ -34,6 +39,9 @@ passos 1 a 7.
 - Explore o código que a demanda toca com subagentes baratos (passo abaixo). Uma
   spec cita arquivo e linha reais; o que não deu para conferir no código é marcado
   como suposição.
+- Leia o `ui:` do `fluxo.yml`: a pasta de docs de UI do projeto. Chave vazia ou
+  ausente é projeto sem interface. Se a pasta não existe, avise o usuário uma vez
+  (a `/fluxo:ui` a cria) e siga como sem pasta.
 
 ### Explorar o código
 
@@ -49,7 +57,10 @@ para esta demanda. As de costume:
 - o modelo de dados, o schema e as migrações das entidades envolvidas, e como as
   migrações são numeradas;
 - permissões e o escopo por dono ou tenant naquela área;
-- as telas, os componentes e os padrões de UI que a mudança vai seguir;
+- as telas, os componentes e os padrões de UI que a mudança vai seguir. Com a pasta
+  `ui:`, a pergunta começa pelo `<ui>/README.md` e pelos docs que ele indica
+  (patterns e componentes da área) e vai ao código depois, para conferir o que os
+  docs não cobrem; sem a pasta, parte do código;
 - os registros compartilhados que a mudança toca (tabela de rotas, menu, seeds de
   permissão, i18n, injeção de dependência) e os comandos de teste daquela área.
 
@@ -91,6 +102,15 @@ Cada spec é **um PR revisável**:
 - Com `requisitos.md`, toda spec diz no topo do corpo os requisitos que atende ou
   prepara (`Atende R2 e R5.`), sem campo novo no frontmatter. Requisito que nenhuma
   spec cobre fica fora com o porquê, no Contexto da visão geral.
+
+Com `ui:` no `fluxo.yml`, a spec que mexe em tela declara no frontmatter os docs de
+UI que segue: `ui: [patterns/list-screen, components/Dialog]`, com o caminho
+relativo à pasta `ui:` e sem `.md`. Só `patterns/` e `components/`; as guidelines
+entram pelos `paths:` delas. Se a spec precisa de um componente ou pattern que ainda
+não tem doc, ela o cria pelo modelo de `${CLAUDE_PLUGIN_ROOT}/skills/ui/modelos/`,
+põe o doc novo e o `<ui>/README.md` (o índice) no `toca` e cita o doc no `ui:`. Como
+duas specs que tocam o README não vão na mesma onda, a regra das ondas já separa as
+que criam docs. Sem `ui:` no `fluxo.yml`, a spec não leva a chave.
 
 Numere de `01` em diante, na ordem de execução. O slug é kebab-case, em português e
 sem acento (`02-numeracao-no-repositorio`). A **sigla** do grupo é curta e única no
@@ -154,6 +174,10 @@ Confira o grupo, da raiz do repositório:
 ```bash
 node ${CLAUDE_PLUGIN_ROOT}/skills/specs/specs.mjs --check <specs.dir>/<tema> --raiz <specs.dir> --estrito
 ```
+
+Com `ui:` no `fluxo.yml`, acrescente `--ui <ui>` ao comando: cada item do `ui:` das
+specs tem de existir em `<ui>` ou ser criado pela própria spec (o doc está no
+`toca`).
 
 Ele valida o frontmatter, os `id`, o `depende_de` (que existe, sem ciclo e sem
 spec cancelada) e o corpo das specs em rascunho contra o modelo (seções
