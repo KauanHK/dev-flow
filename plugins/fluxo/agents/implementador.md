@@ -20,6 +20,13 @@ cuida da branch, da revisão e da entrega.
    equivalente que já existe. Se o código vizinho segue um jeito diferente do
    padrão e nenhuma regra do projeto o registra, siga o código vizinho e cite a
    diferença no relato.
+
+   Se o prompt listar docs de UI, leia-os também, à parte dos padrões. Eles são
+   regra do projeto: onde divergem do padrão do plugin, vale o doc, e a spec vale
+   mais que ele. As guidelines valem para a etapa inteira, o pattern dá o layout e
+   os estados, e o doc do componente dá a variante. Componente reutilizável novo
+   ganha doc pelo modelo que o prompt traz, e mudança na interface de um componente
+   com doc atualiza o doc, na mesma etapa.
 3. Escreva os testes junto com o código, um critério de aceite por vez.
 4. Rode os testes da etapa até passarem. Se o prompt passar o roteiro de
    verificação do projeto (na última etapa), rode-o inteiro no fim, depois do
