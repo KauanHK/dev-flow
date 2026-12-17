@@ -406,8 +406,8 @@ Localmente, `python3 scripts/checar.py versao|commits [--base <ref>]` (padrão
 `python3 scripts/checar.py titulo "<texto>" [--corpo-arquivo <arquivo>]`, o título.
 
 O mesmo job `convencoes` confere ainda a documentação contra o plugin, com mais
-quatro subcomandos do `checar.py` (nos `.md` de `plugins/fluxo/`, no `README.md` e no
-`.claude/CLAUDE.md`):
+quatro subcomandos do `checar.py` (nos `.md` de `plugins/fluxo/`, no `README.md`, no
+`.claude/CLAUDE.md` e em `.claude/rules/`):
 
 - `skills`: toda pasta de `plugins/fluxo/skills/` com `SKILL.md` aparece como
   `/fluxo:<nome>` numa linha de tabela do `README.md` e como `- <nome>` (entre

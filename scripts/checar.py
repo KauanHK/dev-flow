@@ -68,8 +68,9 @@ RE_VERSAO = re.compile(r"\d+(?:\.\d+)*")
 SKILLS_DIR = "plugins/fluxo/skills"
 README = "README.md"
 CLAUDE_MD = ".claude/CLAUDE.md"
+REGRAS_MD = ".claude/rules/*.md"
 OPERACOES_TXT = "scripts/operacoes-atlassian.txt"
-GLOBS_MD = ("plugins/fluxo/**/*.md", README, CLAUDE_MD)
+GLOBS_MD = ("plugins/fluxo/**/*.md", README, CLAUDE_MD, REGRAS_MD)
 EXTENSOES = (".md", ".py", ".mjs", ".json", ".yml")
 # Caminhos que as skills citam mas que são do projeto consumidor do plugin, não
 # deste repositório: não há o que conferir. `docs/nfse/` é o exemplo de grupo de
