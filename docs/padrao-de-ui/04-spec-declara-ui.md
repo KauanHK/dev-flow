@@ -94,19 +94,19 @@ escreve a spec parte do índice da pasta.
 
 ## Critérios de aceite
 
-- [ ] O modelo de spec tem `ui: []` com o comentário.
-- [ ] Com `ui: [patterns/list-screen]`, `--check --ui docs/ui` passa quando o arquivo
+- [x] O modelo de spec tem `ui: []` com o comentário.
+- [x] Com `ui: [patterns/list-screen]`, `--check --ui docs/ui` passa quando o arquivo
       existe e dá uma linha de erro quando não existe (testes em
       `testes/specs.test.mjs`).
-- [ ] Um item que não existe mas cujo `docs/ui/<item>.md` está no `toca` passa
+- [x] Um item que não existe mas cujo `docs/ui/<item>.md` está no `toca` passa
       (teste).
-- [ ] Item `guidelines/x` é aviso e item `outra/x` é erro (testes).
-- [ ] `ui:` com itens e sem `--ui` dá aviso. Spec cancelada não é conferida (teste).
-- [ ] Spec sem `ui:` e check sem `--ui` dão a saída de hoje: os testes que já
+- [x] Item `guidelines/x` é aviso e item `outra/x` é erro (testes).
+- [x] `ui:` com itens e sem `--ui` dá aviso. Spec cancelada não é conferida (teste).
+- [x] Spec sem `ui:` e check sem `--ui` dão a saída de hoje: os testes que já
       existem passam sem mudança.
-- [ ] O `--self-check` tem os casos novos e passa.
-- [ ] No `SKILL.md` do `specs`, o `Explore` de UI lê o índice primeiro. A spec
+- [x] O `--self-check` tem os casos novos e passa.
+- [x] No `SKILL.md` do `specs`, o `Explore` de UI lê o índice primeiro. A spec
       declara `ui:` e cria o doc novo, com ele e o README no `toca`. O gate passa
       `--ui`, e o tema que cai na pasta de UI é recusado.
-- [ ] O `version` sobe. A linha do `/fluxo:specs` no `README.md` e a regra de
+- [x] O `version` sobe. A linha do `/fluxo:specs` no `README.md` e a regra de
       `.claude/rules/` que descreve o `specs` falam do `ui:`.
