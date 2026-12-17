@@ -6,6 +6,7 @@ estimativa_h: 4             # 1, 2, 4, 6 ou 8
 status: rascunho            # rascunho | aprovada | cancelada: só aprovada vai ao Jira
 jira:                       # chave do card, do /fluxo:jira; vai na branch, nos commits e no PR
 toca: []                    # arquivos e pastas que a spec muda: [api/conta.py, web/src/perfil/]
+ui: []                      # docs de UI que a spec segue: [patterns/list-screen, components/Dialog]
 ---
 
 # Spec NN — <Título que diz o resultado>
