@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Valida um grupo de specs do fluxo e imprime as ondas de execução.
 //
-//   node specs.mjs --check <pasta do grupo> [--pular id1,id2] [--raiz <specs.dir>] [--estrito]
+//   node specs.mjs --check <pasta do grupo> [--pular id1,id2] [--raiz <specs.dir>] [--estrito] [--ui <pasta>]
 //   node specs.mjs --self-check
 //
 // A pasta tem `00-VISAO-GERAL.md` e um `NN-<slug>.md` por spec, com o frontmatter
@@ -18,14 +18,20 @@
 // aviso, porque há specs escritas antes do modelo atual. Spec aprovada com
 // "Perguntas em aberto" é erro sempre.
 //
+// `--ui <pasta>` (relativa à raiz do repositório, ou seja, ao diretório de onde se
+// roda) é a pasta de docs de UI do projeto. Com ela, cada item do `ui:` de uma spec
+// não cancelada (`patterns/list-screen`, `components/Dialog`) tem de existir como
+// `<pasta>/<item>.md`, ou estar no `toca` da spec, que o cria. Sem ela, a spec com
+// `ui:` ganha um aviso. O `ui:` só aceita `patterns/` e `components/`.
+//
 // `--self-check` roda os casos embutidos num diretório temporário.
 //
 // Sai com 1 se houver erro, e não imprime ondas nesse caso. Só usa a biblioteca
 // padrão do Node.
 
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { argv, exit, stdout } from "node:process";
 
 const TIPOS = new Set(["feat", "fix", "refactor", "perf", "docs", "test", "chore", "build", "ci"]);
@@ -75,7 +81,7 @@ export function lerFrontmatter(texto) {
   }
   // Chave vazia sem itens embaixo é valor vazio, não lista.
   for (const [chave, valor] of Object.entries(dados)) {
-    if (Array.isArray(valor) && !valor.length && !["depende_de", "toca"].includes(chave)) {
+    if (Array.isArray(valor) && !valor.length && !["depende_de", "toca", "ui"].includes(chave)) {
       dados[chave] = "";
     }
   }
@@ -173,6 +179,45 @@ function validarSpec(spec, erros, avisos) {
   spec.status = fm.status;
   spec.depende = comoLista(fm.depende_de);
   spec.toca = comoLista(fm.toca);
+  spec.ui = comoLista(fm.ui);
+}
+
+// Caminho com barras `/`, sem `./` no começo nem barra no fim.
+function normalizar(caminho) {
+  const limpo = posix.normalize(caminho.split(sep).join("/")).replace(/\/+$/, "");
+  return limpo === "." ? "" : limpo;
+}
+
+// O `toca` cobre o arquivo se é ele, uma pasta que o contém ou um glob que o alcança.
+function tocaCobre(toca, alvo) {
+  return toca.some((t) => {
+    const b = normalizar(base(t));
+    return b && (b === alvo || alvo.startsWith(`${b}/`));
+  });
+}
+
+// Confere o `ui:` de uma spec não cancelada: só `patterns/` e `components/`, e cada
+// item existe em `<ui>` ou é criado pela spec (está no `toca`).
+function validarUi(spec, ui, erros, avisos) {
+  if (spec.status === "cancelada" || !spec.ui.length) return;
+  const { caminho } = spec;
+  const uiRelativa = ui === undefined ? "" : normalizar(relative(process.cwd(), resolve(ui)));
+  for (const bruto of spec.ui) {
+    const item = normalizar(bruto);
+    if (!/^(patterns|components)\/./.test(item)) {
+      if (/^guidelines(\/|$)/.test(item)) {
+        avisos.push(`${caminho}: ui "${bruto}": as guidelines entram pelos \`paths:\``);
+      } else {
+        erros.push(`${caminho}: ui "${bruto}" não é de patterns/ nem de components/`);
+      }
+      continue;
+    }
+    if (ui === undefined) continue;
+    const alvo = posix.join(uiRelativa, `${item}.md`);
+    if (existsSync(resolve(ui, `${item}.md`)) || tocaCobre(spec.toca, alvo)) continue;
+    erros.push(`${caminho}: ui "${bruto}" não existe em ${ui}`);
+  }
+  if (ui === undefined) avisos.push(`${caminho}: \`ui\` não conferido: falta \`--ui\``);
 }
 
 // Seções `##` do corpo, fora de blocos de código: [{ nome, linhas }].
@@ -254,7 +299,7 @@ function ondasDaVisao(texto) {
   return mapa.size ? mapa : null;
 }
 
-export function checar(pastaGrupo, { pular = [], raiz, estrito = false } = {}) {
+export function checar(pastaGrupo, { pular = [], raiz, estrito = false, ui } = {}) {
   const erros = [];
   const avisos = [];
   const pasta = resolve(pastaGrupo);
@@ -273,6 +318,7 @@ export function checar(pastaGrupo, { pular = [], raiz, estrito = false } = {}) {
     for (const spec of g.specs) {
       validarSpec(spec, g === grupo ? erros : [], g === grupo ? avisos : []);
       if (g === grupo) validarCorpo(spec, erros, avisos, estrito);
+      if (g === grupo) validarUi(spec, ui, erros, avisos);
       if (!spec.id) continue;
       if (porId.has(spec.id)) {
         erros.push(`id "${spec.id}" repetido: ${porId.get(spec.id).caminho} e ${spec.caminho}`);
@@ -420,7 +466,7 @@ function imprimir(r, escrever) {
 }
 
 const USO =
-  "uso: node specs.mjs --check <pasta do grupo> [--pular id1,id2] [--raiz <specs.dir>] [--estrito]\n" +
+  "uso: node specs.mjs --check <pasta do grupo> [--pular id1,id2] [--raiz <specs.dir>] [--estrito] [--ui <pasta>]\n" +
   "     node specs.mjs --self-check\n";
 
 // Casos embutidos: um grupo válido e um com um erro de cada tipo, num diretório
@@ -496,6 +542,39 @@ function autoChecagem(escrever) {
     if (brando.erros.some((e) => e.includes("Pontos de partida"))) {
       falhas.push("sem --estrito, seção faltando devia ser aviso");
     }
+
+    // `ui:` e `--ui`: um grupo bom (doc existente, doc criado pela spec, spec
+    // cancelada) e um ruim (doc inexistente, pasta fora de patterns/ e components/).
+    const origem = process.cwd();
+    try {
+      process.chdir(raiz);
+      mkdirSync(join(raiz, "docs", "ui", "patterns"), { recursive: true });
+      writeFileSync(join(raiz, "docs", "ui", "patterns", "list-screen.md"), "# x\n");
+      const uiBom = checar(
+        gravar(join(raiz, "ui-bom"), "uib", [
+          ["01-a.md", { ui: "[patterns/list-screen, components/Novo, guidelines/x]", toca: "[docs/ui/components/]" }],
+          ["02-b.md", { ui: "[outra/x]", status: "cancelada" }, "# Cancelada\n"],
+        ]),
+        { estrito: true, ui: "docs/ui" },
+      );
+      if (uiBom.erros.length) falhas.push(`ui: bom com erros:\n  ${uiBom.erros.join("\n  ")}`);
+      if (!uiBom.avisos.some((a) => a.includes("as guidelines entram pelos"))) {
+        falhas.push("ui: guidelines/ devia dar aviso");
+      }
+      const uiRuim = checar(
+        gravar(join(raiz, "ui-ruim"), "uir", [
+          ["01-a.md", { ui: "[patterns/nao-existe, outra/x]" }],
+        ]),
+        { estrito: true, ui: "docs/ui" },
+      ).erros.join("\n");
+      for (const esperado of ['ui "patterns/nao-existe" não existe em docs/ui', 'ui "outra/x" não é de']) {
+        if (!uiRuim.includes(esperado)) falhas.push(`erro esperado não apareceu: ${esperado}`);
+      }
+      const semUi = checar(join(raiz, "ui-bom"), { estrito: true }).avisos;
+      if (!semUi.some((a) => a.includes("falta `--ui`"))) falhas.push("ui: sem --ui devia dar aviso");
+    } finally {
+      process.chdir(origem);
+    }
   } finally {
     rmSync(raiz, { recursive: true, force: true });
   }
@@ -517,7 +596,7 @@ function main(args) {
     return j >= 0 ? args[j + 1] : undefined;
   };
   const pular = (valor("--pular") || "").split(",").map((s) => s.trim()).filter(Boolean);
-  const r = checar(pasta, { pular, raiz: valor("--raiz"), estrito: args.includes("--estrito") });
+  const r = checar(pasta, { pular, raiz: valor("--raiz"), estrito: args.includes("--estrito"), ui: valor("--ui") });
   imprimir(r, (t) => stdout.write(t));
   return r.erros.length ? 1 : 0;
 }
