@@ -36,10 +36,11 @@ Antes de mudar um campo ou um formato, confira quem o lê.
 | Artefato | Quem grava | Quem lê |
 |---|---|---|
 | `.claude/fluxo.yml` | `iniciar` | todas; sem ele, `intake` e `estimator` usam `docs` e avisam |
-| `ui:` do `fluxo.yml` (pasta de docs de UI, padrão `docs/ui`; vazio = sem interface) | `iniciar` (a chave); `ui` (a chave, só se faltava, e a pasta) | `ui.mjs --check <pasta>`, que confere a convenção dos modelos de `skills/ui/modelos/`; o ponto de partida sem stack, que a `/fluxo:ui` copia e adapta, é `skills/ui/base/` e passa no mesmo check; a `ui` relê a pasta numa rodada nova e só reescreve o doc que a proposta aprovada cita |
+| `ui:` do `fluxo.yml` (pasta de docs de UI, padrão `docs/ui`; vazio = sem interface) | `iniciar` (a chave); `ui` (a chave, só se faltava, e a pasta) | `ui.mjs --check <pasta>`, que confere a convenção dos modelos de `skills/ui/modelos/`; o ponto de partida sem stack, que a `/fluxo:ui` copia e adapta, é `skills/ui/base/` e passa no mesmo check; a `ui` relê a pasta numa rodada nova e só reescreve o doc que a proposta aprovada cita; o `specs` a lê no `Explore` de UI (o README primeiro) e passa `--ui <ui>` ao `specs.mjs --check` |
 | `requisitos.md` (`R*`, `S*`, `P*`) | `intake` | `estimator`, `specs` (cada spec diz os `R*` que atende) |
 | `estimativa.md` (`quebra_h`, `calibracao`, `total_h`…) | `estimator` | `specs` (total contra `quebra_h`, aditivo das CRs), `reporter` (orçamento) |
-| frontmatter da spec (`id`, `depende_de`, `toca`, `estimativa_h`, `status`, `jira`) | `specs`; `jira` grava `jira:` | `specs.mjs`, `jira`, `implementar`, `revisar`, `entregar`, `reporter` |
+| frontmatter da spec (`id`, `depende_de`, `toca`, `ui`, `estimativa_h`, `status`, `jira`) | `specs`; `jira` grava `jira:` | `specs.mjs`, `jira`, `implementar`, `revisar`, `entregar`, `reporter` |
+| `ui:` da spec (docs de UI que ela segue, `patterns/…` e `components/…` sem `.md`; opcional) | `specs`; o doc novo que ela cria entra no `toca`, com o README da pasta de UI | `specs.mjs --check --ui <pasta>`: o item existe em `<pasta>` ou está no `toca`; sem `--ui`, só aviso. O `implementar` ainda não o lê |
 | `horas.md` (`razao`, `planejamento_*`, `fechado_em`) | `reporter` | `estimator`, para calibrar |
 | `~/.claude/fluxo/apontamentos/<dia>.json` | `horas.py registrar` | `horas.py`: idempotência e `planejamento <tema>` para `estimator`, `reporter` e `jira` |
 | `.fluxo/entrega/plano.json` e `relatorio.json` | `entregar` | o `entregador` do `resumo-ia`; o hook confia no `validar_plano` do `plano.py` |
