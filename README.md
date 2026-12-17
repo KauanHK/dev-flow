@@ -195,7 +195,10 @@ muda) aponta para a pasta onde o projeto guarda a sua UI: um `README.md` que ser
 `patterns/` e `components/`, em português e sem supor a stack. Um doc leva `descricao`
 no frontmatter; a guideline leva `paths:` e o componente leva `codigo:`. O `iniciar`
 grava a chave, e os modelos de cada tipo de doc estão em
-`plugins/fluxo/skills/ui/modelos/`.
+`plugins/fluxo/skills/ui/modelos/`. O plugin traz ainda um ponto de partida sem
+stack, em `plugins/fluxo/skills/ui/base/`, com as guidelines de conteúdo,
+acessibilidade e interação e os patterns de formulário, tela de lista e estado
+vazio, para o projeto copiar e adaptar.
 
 O `plugins/fluxo/skills/ui/ui.mjs` confere se uma pasta segue a convenção: erra no
 frontmatter que falta, no `usa:` e no `codigo:` que apontam para o que não existe e

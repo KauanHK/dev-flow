@@ -99,15 +99,15 @@ erros e zero avisos. A base não apodrece sem o teste reprovar.
 
 ## Critérios de aceite
 
-- [ ] `ui.mjs --check plugins/fluxo/skills/ui/base` sai `0`, sem erro nem aviso
+- [x] `ui.mjs --check plugins/fluxo/skills/ui/base` sai `0`, sem erro nem aviso
       (teste em `testes/ui.test.mjs`).
-- [ ] Cada regra da tabela "As regras que vêm da camada `frontend`" está no doc que
+- [x] Cada regra da tabela "As regras que vêm da camada `frontend`" está no doc que
       a tabela indica.
-- [ ] Nenhum doc da base cita componente, classe, token, biblioteca, tela ou cliente.
+- [x] Nenhum doc da base cita componente, classe, token, biblioteca, tela ou cliente.
       O que depende da plataforma traz a web e o celular.
-- [ ] `patterns/list-screen.md` cobre carregando, erro, vazio sem filtro e vazio com
+- [x] `patterns/list-screen.md` cobre carregando, erro, vazio sem filtro e vazio com
       filtro, e o esboço em ASCII marca cabeçalho, filtros, conteúdo e paginação.
-- [ ] Cada guideline tem até 40 linhas de corpo.
-- [ ] `plugins/fluxo/padroes/fastapi-react/frontend.md` não muda neste PR.
-- [ ] `checar.py referencias` passa e o `estilo` não ganha aviso novo. O `version`
+- [x] Cada guideline tem até 40 linhas de corpo.
+- [x] `plugins/fluxo/padroes/fastapi-react/frontend.md` não muda neste PR.
+- [x] `checar.py referencias` passa e o `estilo` não ganha aviso novo. O `version`
       sobe, e a regra de `.claude/rules/` que descreve as skills cita a base.
