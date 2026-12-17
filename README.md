@@ -39,6 +39,7 @@ instalação feita pelo `/plugin` é uma cópia: depois de editar as skills, sub
 | Comando | O que faz |
 |---|---|
 | `/fluxo:iniciar` | Grava `.claude/fluxo.yml` no projeto: base, pasta de specs, pasta de docs de UI (`ui:`), verificação, perfil de padrões e Jira |
+| `/fluxo:ui [foco]` | Cria e mantém a pasta de docs de UI do projeto (`ui:`). Explora o frontend com subagentes `haiku` em paralelo e propõe numa mensagem os docs, cada um com a origem (o doc da base ou o componente e a tela do projeto) e onde a base e o projeto divergem; com o seu ok, copia e adapta a base, escreve um doc por componente compartilhado e `guidelines/principles.md`, e confere a pasta com o `ui.mjs --check`. Com a pasta existente, a rodada nova propõe só o que falta ou ficou para trás do código. Grava só dentro da pasta; commit e PR só a pedido |
 | `/fluxo:intake <tema> <transcrição, mensagem ou caminho>` | Transforma a call, a conversa de WhatsApp ou o documento do cliente em `docs/<tema>/requisitos.md`: requisitos numerados com a fonte, regras, fora de escopo, suposições e perguntas em aberto, mais uma mensagem pronta para o cliente. Não estima nem desenha solução |
 | `/fluxo:estimator <tema>` | Grava `docs/<tema>/estimativa.md` para o orçamento: quebra preliminar em entregas do tamanho de uma spec, com horas e confiança, o planejamento do grupo (o real até agora mais uma porcentagem da quebra), premissas, riscos com a contingência de cada um, calibração pelas horas reais dos grupos entregues e um texto para o cliente. Só horas, nunca dinheiro. Para no gate da aprovação |
 | `/fluxo:specs <tema ou grupo> <demanda ou pedido de mudança>` | Explora o código com subagentes `haiku` em paralelo, propõe a quebra e espera a sua aprovação; então escreve `docs/<tema>/00-VISAO-GERAL.md` e uma spec por PR, com desenho, pontos de partida (`caminho:linha`), critérios em checklist, dependências, os arquivos que toca e horas, e confere o grupo com o `specs.mjs --check --estrito` (frontmatter, corpo no modelo, `depende_de` e ondas), a partir do `requisitos.md` e da `estimativa.md` da pasta, se houver. Num grupo que já existe, faz um change request: edita, cria ou cancela specs conforme o estado de cada uma, reestima e calcula o aditivo. Para no gate de revisão |
@@ -194,11 +195,12 @@ muda) aponta para a pasta onde o projeto guarda a sua UI: um `README.md` que ser
 índice, com uma tabela por seção (o arquivo e quando ler), mais `guidelines/`,
 `patterns/` e `components/`, em português e sem supor a stack. Um doc leva `descricao`
 no frontmatter; a guideline leva `paths:` e o componente leva `codigo:`. O `iniciar`
-grava a chave, e os modelos de cada tipo de doc estão em
-`plugins/fluxo/skills/ui/modelos/`. O plugin traz ainda um ponto de partida sem
-stack, em `plugins/fluxo/skills/ui/base/`, com as guidelines de conteúdo,
-acessibilidade e interação e os patterns de formulário, tela de lista e estado
-vazio, para o projeto copiar e adaptar.
+grava a chave e, num projeto com interface sem a pasta, sugere a `/fluxo:ui`, que a
+cria. Os modelos de cada tipo de doc estão em `plugins/fluxo/skills/ui/modelos/`. O
+plugin traz ainda um ponto de partida sem stack, em `plugins/fluxo/skills/ui/base/`,
+com as guidelines de conteúdo, acessibilidade e interação e os patterns de
+formulário, tela de lista e estado vazio, que a `/fluxo:ui` copia e adapta ao código
+do projeto: depois disso a pasta é do projeto.
 
 O `plugins/fluxo/skills/ui/ui.mjs` confere se uma pasta segue a convenção: erra no
 frontmatter que falta, no `usa:` e no `codigo:` que apontam para o que não existe e

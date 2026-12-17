@@ -36,7 +36,7 @@ Antes de mudar um campo ou um formato, confira quem o lê.
 | Artefato | Quem grava | Quem lê |
 |---|---|---|
 | `.claude/fluxo.yml` | `iniciar` | todas; sem ele, `intake` e `estimator` usam `docs` e avisam |
-| `ui:` do `fluxo.yml` (pasta de docs de UI, padrão `docs/ui`; vazio = sem interface) | `iniciar` | `ui.mjs --check <pasta>`, que confere a convenção dos modelos de `skills/ui/modelos/`; o ponto de partida sem stack, que a `/fluxo:ui` copia e adapta, é `skills/ui/base/` e passa no mesmo check |
+| `ui:` do `fluxo.yml` (pasta de docs de UI, padrão `docs/ui`; vazio = sem interface) | `iniciar` (a chave); `ui` (a chave, só se faltava, e a pasta) | `ui.mjs --check <pasta>`, que confere a convenção dos modelos de `skills/ui/modelos/`; o ponto de partida sem stack, que a `/fluxo:ui` copia e adapta, é `skills/ui/base/` e passa no mesmo check; a `ui` relê a pasta numa rodada nova e só reescreve o doc que a proposta aprovada cita |
 | `requisitos.md` (`R*`, `S*`, `P*`) | `intake` | `estimator`, `specs` (cada spec diz os `R*` que atende) |
 | `estimativa.md` (`quebra_h`, `calibracao`, `total_h`…) | `estimator` | `specs` (total contra `quebra_h`, aditivo das CRs), `reporter` (orçamento) |
 | frontmatter da spec (`id`, `depende_de`, `toca`, `estimativa_h`, `status`, `jira`) | `specs`; `jira` grava `jira:` | `specs.mjs`, `jira`, `implementar`, `revisar`, `entregar`, `reporter` |

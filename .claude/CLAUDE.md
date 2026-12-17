@@ -59,6 +59,8 @@ Não há build nem lint; o CI (`.github/workflows/`) roda esses comandos e o
 se encadeiam pelos artefatos que gravam no repositório do projeto.
 
 - `iniciar` grava `.claude/fluxo.yml`; as outras mandam rodá-la quando ele falta.
+- `ui` explora o frontend, propõe e grava a pasta `ui:` de docs de UI, conferida pelo
+  `ui.mjs`; numa pasta existente, faz uma rodada só do que mudou.
 - `intake` grava `<specs.dir>/<tema>/requisitos.md` a partir do que o cliente disse.
 - `estimator` grava `estimativa.md` em horas, calibrada pelos `horas.md` fechados.
 - `specs` grava a visão geral e as specs, confere o grupo com o `specs.mjs` e para
