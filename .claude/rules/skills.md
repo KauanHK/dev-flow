@@ -36,6 +36,7 @@ Antes de mudar um campo ou um formato, confira quem o lê.
 | Artefato | Quem grava | Quem lê |
 |---|---|---|
 | `.claude/fluxo.yml` | `iniciar` | todas; sem ele, `intake` e `estimator` usam `docs` e avisam |
+| `ui:` do `fluxo.yml` (pasta de docs de UI, padrão `docs/ui`; vazio = sem interface) | `iniciar` | `ui.mjs --check <pasta>`, que confere a convenção dos modelos de `skills/ui/modelos/` |
 | `requisitos.md` (`R*`, `S*`, `P*`) | `intake` | `estimator`, `specs` (cada spec diz os `R*` que atende) |
 | `estimativa.md` (`quebra_h`, `calibracao`, `total_h`…) | `estimator` | `specs` (total contra `quebra_h`, aditivo das CRs), `reporter` (orçamento) |
 | frontmatter da spec (`id`, `depende_de`, `toca`, `estimativa_h`, `status`, `jira`) | `specs`; `jira` grava `jira:` | `specs.mjs`, `jira`, `implementar`, `revisar`, `entregar`, `reporter` |
