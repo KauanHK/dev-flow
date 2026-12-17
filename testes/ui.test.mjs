@@ -15,6 +15,7 @@ import { checarUi } from "../plugins/fluxo/skills/ui/ui.mjs";
 const SKILL = join(dirname(fileURLToPath(import.meta.url)), "..", "plugins", "fluxo", "skills", "ui");
 const SCRIPT = join(SKILL, "ui.mjs");
 const MODELOS = join(SKILL, "modelos");
+const BASE = join(SKILL, "base");
 
 let raiz;
 let pasta;
@@ -168,6 +169,24 @@ test("os modelos do plugin, com os <…> preenchidos, passam sem erro nem aviso"
   assert.deepEqual(r.erros, []);
   assert.deepEqual(r.avisos, []);
   assert.equal(r.docs.length, 3);
+});
+
+test("a base do plugin passa sem erro nem aviso", () => {
+  const r = checarUi(BASE, { raiz: "." });
+  assert.deepEqual(r.erros, []);
+  assert.deepEqual(r.avisos, []);
+  assert.deepEqual(r.docs.map((d) => d.caminho), [
+    "guidelines/accessibility",
+    "guidelines/content",
+    "guidelines/interaction",
+    "patterns/empty-state",
+    "patterns/form",
+    "patterns/list-screen",
+  ]);
+
+  const p = cli("--check", BASE);
+  assert.equal(p.status, 0, p.stdout);
+  assert.doesNotMatch(p.stdout, /ERROS|AVISOS/);
 });
 
 test("os modelos têm o frontmatter e as seções da convenção", () => {
