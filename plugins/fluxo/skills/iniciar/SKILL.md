@@ -102,3 +102,7 @@ não diz: `quadro` e `status.em_revisao` vazios, `limite_prs` vazio (sem limite)
 `ui` vazio (projeto sem interface). A seção `agentes` só entra se o usuário pedir
 outro modelo ou esforço. Mostre o arquivo final. Lembre que ele vai para o git: é
 configuração do projeto e não tem segredo.
+
+Com `ui` preenchido e a pasta ainda inexistente, feche o resumo sugerindo
+`/fluxo:ui`, que explora o frontend e cria os docs de UI com a sua aprovação. Projeto
+sem interface (`ui` vazio) ou com a pasta já criada não recebe a sugestão.
