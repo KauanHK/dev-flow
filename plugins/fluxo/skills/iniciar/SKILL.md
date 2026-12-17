@@ -1,6 +1,6 @@
 ---
 name: iniciar
-description: Configura o plugin fluxo num repositório. Descobre a branch base, as branches protegidas, a pasta de specs, o roteiro de verificação, o perfil de padrões de código e o projeto do Jira, e grava `.claude/fluxo.yml`. Use quando o usuário pedir para iniciar, configurar ou preparar o fluxo num projeto, ou quando outra skill do fluxo não encontrar `.claude/fluxo.yml`.
+description: Configura o plugin fluxo num repositório. Descobre a branch base, as branches protegidas, a pasta de specs, a pasta de docs de UI, o roteiro de verificação, o perfil de padrões de código e o projeto do Jira, e grava `.claude/fluxo.yml`. Use quando o usuário pedir para iniciar, configurar ou preparar o fluxo num projeto, ou quando outra skill do fluxo não encontrar `.claude/fluxo.yml`.
 ---
 
 # Iniciar o fluxo num repositório
@@ -10,7 +10,7 @@ na raiz do repositório. Esta skill escreve esse arquivo a partir do modelo
 `fluxo.yml` desta pasta. Os comentários do modelo explicam cada chave.
 
 Se `.claude/fluxo.yml` já existir, mostre o conteúdo e pergunte o que mudar em vez
-de reescrever. Chave do modelo que falta no arquivo (como `padroes` ou
+de reescrever. Chave do modelo que falta no arquivo (como `padroes`, `ui` ou
 `git.protegidas`, de uma versão mais nova do plugin): descubra o valor como abaixo
 e proponha acrescentá-la.
 
@@ -34,6 +34,11 @@ e proponha acrescentá-la.
   que ele limita os PRs de spec abertos ao mesmo tempo e que vazio tira o limite.
 - **Specs:** procure `*/00-VISAO-GERAL.md` abaixo de `docs/`. A pasta que contém os
   grupos é `specs.dir`. Sem nenhum, use `docs`.
+- **UI:** com `docs/ui/README.md`, `ui: docs/ui`. Sem ele, procure outra pasta com
+  `README.md` e uma de `guidelines/`, `patterns/` ou `components/` e proponha essa.
+  Sem pasta e com interface (`package.json` com React, Vue, Svelte ou Angular,
+  `pubspec.yaml` ou o `app.json` do Expo), `ui: docs/ui`, e avise que a pasta ainda
+  não existe: quem a cria é o `/fluxo:ui`. Sem interface, deixe vazio.
 - **Verificação:** se existir `.claude/skills/verify/SKILL.md`, use o caminho dele.
   Senão, monte a lista de comandos de lint, type-check, testes e build a partir do
   `CLAUDE.md` e dos manifestos (`package.json`, `pyproject.toml`, `Makefile`).
@@ -91,8 +96,8 @@ Escreva `.claude/fluxo.yml` com os valores descobertos, na ordem do modelo, mas 
 os comentários dele: as skills já dizem o que cada chave faz. Mantenha só a linha de
 cabeçalho (`# Configuração do plugin fluxo. O modelo do plugin explica cada chave.`) e
 uma nota curta no fim da linha onde o valor muda o comportamento de um jeito que o nome
-não diz: `quadro` e `status.em_revisao` vazios, `limite_prs` vazio (sem limite) e
-`padroes` (regra em `.claude/rules/<camada>.md` complementa a camada do perfil). A
-seção `agentes` só entra se o usuário pedir outro modelo ou esforço. Mostre o arquivo
-final. Lembre que ele vai para o git: é configuração do
-projeto e não tem segredo.
+não diz: `quadro` e `status.em_revisao` vazios, `limite_prs` vazio (sem limite),
+`padroes` (regra em `.claude/rules/<camada>.md` complementa a camada do perfil) e
+`ui` vazio (projeto sem interface). A seção `agentes` só entra se o usuário pedir
+outro modelo ou esforço. Mostre o arquivo final. Lembre que ele vai para o git: é
+configuração do projeto e não tem segredo.
