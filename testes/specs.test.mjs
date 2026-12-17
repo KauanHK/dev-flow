@@ -229,6 +229,113 @@ test("aprovada com perguntas em aberto é erro mesmo sem estrito", () => {
   assert.match(erros[0], /01-a\.md: aprovada com "## Perguntas em aberto"/);
 });
 
+// `--ui` é relativa ao diretório de onde se roda, e o `toca` é relativo à raiz do
+// repositório: os testes de `ui:` rodam com a pasta temporária como raiz.
+function naRaiz(fn) {
+  const origem = process.cwd();
+  process.chdir(raiz);
+  try {
+    return fn();
+  } finally {
+    process.chdir(origem);
+  }
+}
+
+// Os corpos de `grupo` são um esboço: os avisos de seção faltando não interessam.
+const doUi = (avisos) => avisos.filter((a) => a.includes("ui"));
+
+function docUi(...itens) {
+  for (const item of itens) {
+    const arquivo = join(raiz, "docs", "ui", `${item}.md`);
+    mkdirSync(dirname(arquivo), { recursive: true });
+    writeFileSync(arquivo, "# Doc\n");
+  }
+}
+
+test("ui: o doc existe passa, o que não existe é um erro de uma linha", () => {
+  const pasta = grupo("conta", "conta", { "01-a.md": { toca: "[a]", ui: "[patterns/list-screen]" } });
+  docUi("patterns/list-screen");
+  assert.deepEqual(naRaiz(() => checar(pasta, { ui: "docs/ui" })).erros, []);
+
+  rmSync(join(raiz, "docs", "ui", "patterns", "list-screen.md"));
+  const { erros } = naRaiz(() => checar(pasta, { ui: "docs/ui" }));
+  assert.equal(erros.length, 1);
+  assert.match(erros[0], /01-a\.md: ui "patterns\/list-screen" não existe em docs\/ui$/);
+});
+
+test("ui: item que não existe mas está no toca da spec passa", () => {
+  docUi("patterns/outro");
+  const pasta = grupo("conta", "conta", {
+    "01-a.md": { toca: "[docs/ui/patterns/novo.md]", ui: "[patterns/novo]" },
+    "02-b.md": { toca: "[docs/ui/components/]", ui: "[components/Dialog]" },
+    "03-c.md": { toca: "[docs/ui/patterns/outro.md]", ui: "[patterns/novo]" },
+  });
+  const erros = naRaiz(() => checar(pasta, { ui: "docs/ui" })).erros;
+  assert.equal(erros.length, 1);
+  assert.match(erros[0], /03-c\.md: ui "patterns\/novo" não existe/);
+});
+
+test("ui: guidelines/ é aviso e outra pasta é erro", () => {
+  docUi("patterns/list-screen");
+  const pasta = grupo("conta", "conta", { "01-a.md": { toca: "[a]", ui: "[patterns/list-screen, guidelines/cores]" } });
+  const r = naRaiz(() => checar(pasta, { ui: "docs/ui" }));
+  assert.deepEqual(r.erros, []);
+  assert.equal(doUi(r.avisos).length, 1);
+  assert.match(doUi(r.avisos)[0], /ui "guidelines\/cores": as guidelines entram pelos `paths:`/);
+
+  const ruim = grupo("x", "x", { "01-a.md": { toca: "[a]", ui: "[outra/x]" } });
+  const { erros } = naRaiz(() => checar(ruim, { ui: "docs/ui" }));
+  assert.equal(erros.length, 1);
+  assert.match(erros[0], /ui "outra\/x" não é de patterns\/ nem de components\//);
+});
+
+test("ui: com itens e sem --ui dá um aviso por spec, e a cancelada não é conferida", () => {
+  const pasta = grupo("conta", "conta", {
+    "01-a.md": { toca: "[a]", ui: "[patterns/a, components/B]" },
+    "02-b.md": { toca: "[b]", ui: "[]" },
+    "03-c.md": { toca: "[c]", ui: "[outra/x, patterns/nao-existe]", status: "cancelada" },
+  });
+  const semUi = checar(pasta);
+  assert.deepEqual(semUi.erros, []);
+  const avisos = semUi.avisos.filter((a) => a.includes("`ui` não conferido: falta `--ui`"));
+  assert.equal(avisos.length, 1);
+  assert.match(avisos[0], /01-a\.md/);
+
+  const comUi = naRaiz(() => checar(pasta, { ui: "docs/ui" }));
+  assert.equal(comUi.erros.length, 2);
+  assert.ok(comUi.erros.every((e) => e.includes("01-a.md")));
+  assert.ok(comUi.avisos.every((a) => !a.includes("falta `--ui`")));
+});
+
+test("ui: sem a chave na spec e sem --ui, a saída é a de hoje", () => {
+  const pasta = grupo("conta", "conta", { "01-a.md": { toca: "[a]" } });
+  const r = checar(pasta);
+  assert.deepEqual(r.erros, []);
+  assert.deepEqual(doUi(r.avisos), []);
+  assert.deepEqual(naRaiz(() => checar(pasta, { ui: "docs/ui" })).avisos, r.avisos);
+});
+
+test("ui: lista vazia continua lista no frontmatter", () => {
+  assert.deepEqual(lerFrontmatter("---\nui: []\n---\n"), { ui: [] });
+});
+
+test("ui: a linha de comando aceita --ui, relativa ao diretório de onde roda", () => {
+  docUi("patterns/list-screen");
+  const pasta = grupo("conta", "conta", {
+    "01-a.md": { toca: "[a]", ui: "[patterns/list-screen]" },
+    "02-b.md": { toca: "[b]", ui: "[components/Dialog]" },
+  });
+  const rodar = (...extra) => execFileSync("node", [SCRIPT, "--check", pasta, ...extra], { encoding: "utf8", cwd: raiz });
+  assert.throws(() => rodar("--ui", "docs/ui"), (e) => {
+    assert.equal(e.status, 1);
+    assert.match(e.stdout, /02-b\.md: ui "components\/Dialog" não existe em docs\/ui/);
+    return true;
+  });
+  docUi("components/Dialog");
+  assert.match(rodar("--ui", "docs/ui"), /ONDAS\n1: conta-01, conta-02\n/);
+  assert.match(rodar(), /01-a\.md: `ui` não conferido: falta `--ui`\n/);
+});
+
 test("--self-check passa", () => {
   const saida = execFileSync("node", [SCRIPT, "--self-check"], { encoding: "utf8" });
   assert.match(saida, /self-check: ok/);
