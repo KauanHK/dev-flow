@@ -139,12 +139,12 @@ Leia o diff inteiro e, quando precisar de contexto, o arquivo em volta. Confira:
    invertida, erro não tratado num caminho que o critério cobre, rota sem a
    autorização que as vizinhas têm. Não é uma caça a bugs; para isso existe o
    `/code-review`.
-6. **Commits e versão.** Mensagens no formato `<tipo>: … [<REF>]`, com a
+7. **Commits e versão.** Mensagens no formato `<tipo>: … [<REF>]`, com a
    referência da spec no final, e um commit marcando os critérios. Nenhum commit
    nem o corpo do PR leva `Co-Authored-By` ou "Generated with": isso é `bloqueia`. O título do PR
    segue o mesmo formato. O changelog só muda se
    a seção de versões da visão geral disser que esta spec sai sozinha.
-7. **PR**, se houver. Base certa (empilhado sobre a dependência aberta, ou
+8. **PR**, se houver. Base certa (empilhado sobre a dependência aberta, ou
    `git.base`; nunca a produção, a menos que `git.base` seja a própria produção),
    link para a spec, critérios com evidência e a linha `Jira: <CHAVE>` quando a
    spec tiver card. O que o PR afirma e o código não confirma é achado.
