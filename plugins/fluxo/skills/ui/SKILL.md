@@ -88,20 +88,20 @@ gravado.
 Só depois do ok.
 
 - **Base:** copie `base/` para a pasta `ui:` e adapte. Os `paths:` das guidelines
-  passam a ser os globs do projeto; "Componentes" e `usa:` dos patterns passam a citar
-  os componentes dele; "Referência" aponta para a tela real, com `caminho:linha`.
-  Doc da base que a proposta não trouxe não é copiado. Mantenha o corpo sem nome de
-  produto de outro projeto.
+  passam a ser os globs do projeto; "Componentes" e `usa:` dos patterns passam a
+  citar os componentes dele; "Referência" aponta para a tela real, com
+  `caminho:linha`. Doc da base que a proposta não trouxe não é copiado.
 - **Components:** um doc por componente aprovado, em `components/`, no modelo
-  `modelos/component.md`, com `codigo:` e "Exemplo" reais. O nome é o do componente no
-  código: o do arquivo quando o arquivo é dele (`EmptyState.tsx` vira
+  `modelos/component.md`, com `codigo:` e "Exemplo" reais. O nome é o do componente
+  no código: o do arquivo quando o arquivo é dele (`EmptyState.tsx` vira
   `EmptyState.md`), o do export quando o arquivo reúne vários (`Field` de
   `primitives.tsx` vira `Field.md`). Variantes, estados e usos vêm da exploração, não
   de chute.
 - **Principles:** `guidelines/principles.md`, no modelo `modelos/guideline.md`, com o
-  que é o produto e para quem, o tom e as decisões de layout que se repetem (densidade,
-  navegação, onde fica a ação principal), tirados do código e do `CLAUDE.md`. O que
-  não deu para conferir fica marcado como suposição. Cabe em 40 linhas de corpo.
+  que é o produto e para quem, o tom e as decisões de layout que se repetem
+  (densidade, navegação, onde fica a ação principal), tirados do código e do
+  `CLAUDE.md`. O que não deu para conferir fica marcado como suposição. Cabe em 40
+  linhas de corpo.
 - **Índice:** o `README.md` no modelo `modelos/README.md`, com o nome do produto no
   título e uma linha em cada tabela para cada doc, e "quando ler" que diz a situação,
   não o assunto. Nenhum doc fica de fora nem aparece duas vezes. Seção sem doc fica
