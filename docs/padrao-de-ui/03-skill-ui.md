@@ -3,7 +3,7 @@ id: ui-03
 tipo: feat
 depende_de: [ui-01, ui-02]
 estimativa_h: 4
-status: rascunho
+status: aprovada
 jira:
 toca: [plugins/fluxo/skills/ui/SKILL.md, plugins/fluxo/skills/iniciar/SKILL.md, plugins/fluxo/.claude-plugin/plugin.json, README.md, .claude/CLAUDE.md, .claude/rules/]
 ---
