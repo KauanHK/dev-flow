@@ -1,6 +1,6 @@
 ---
 sigla: ui
-jira:
+jira: DEV-10
 ---
 
 # Padrão de UI por projeto — visão geral e índice

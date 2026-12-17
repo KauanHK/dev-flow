@@ -4,7 +4,7 @@ tipo: feat
 depende_de: [ui-01]
 estimativa_h: 4
 status: aprovada
-jira:
+jira: DEV-12
 toca: [plugins/fluxo/skills/ui/base/, testes/ui.test.mjs, plugins/fluxo/.claude-plugin/plugin.json, .claude/rules/]
 ---
 
