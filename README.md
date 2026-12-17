@@ -38,7 +38,7 @@ instalação feita pelo `/plugin` é uma cópia: depois de editar as skills, sub
 
 | Comando | O que faz |
 |---|---|
-| `/fluxo:iniciar` | Grava `.claude/fluxo.yml` no projeto: base, pasta de specs, verificação, perfil de padrões e Jira |
+| `/fluxo:iniciar` | Grava `.claude/fluxo.yml` no projeto: base, pasta de specs, pasta de docs de UI (`ui:`), verificação, perfil de padrões e Jira |
 | `/fluxo:intake <tema> <transcrição, mensagem ou caminho>` | Transforma a call, a conversa de WhatsApp ou o documento do cliente em `docs/<tema>/requisitos.md`: requisitos numerados com a fonte, regras, fora de escopo, suposições e perguntas em aberto, mais uma mensagem pronta para o cliente. Não estima nem desenha solução |
 | `/fluxo:estimator <tema>` | Grava `docs/<tema>/estimativa.md` para o orçamento: quebra preliminar em entregas do tamanho de uma spec, com horas e confiança, o planejamento do grupo (o real até agora mais uma porcentagem da quebra), premissas, riscos com a contingência de cada um, calibração pelas horas reais dos grupos entregues e um texto para o cliente. Só horas, nunca dinheiro. Para no gate da aprovação |
 | `/fluxo:specs <tema ou grupo> <demanda ou pedido de mudança>` | Explora o código com subagentes `haiku` em paralelo, propõe a quebra e espera a sua aprovação; então escreve `docs/<tema>/00-VISAO-GERAL.md` e uma spec por PR, com desenho, pontos de partida (`caminho:linha`), critérios em checklist, dependências, os arquivos que toca e horas, e confere o grupo com o `specs.mjs --check --estrito` (frontmatter, corpo no modelo, `depende_de` e ondas), a partir do `requisitos.md` e da `estimativa.md` da pasta, se houver. Num grupo que já existe, faz um change request: edita, cria ou cancela specs conforme o estado de cada uma, reestima e calcula o aditivo. Para no gate de revisão |
@@ -186,6 +186,26 @@ A camada entra numa etapa quando os `paths:` do frontmatter cobrem algum arquivo
 dela. As regras do projeto usam o formato do Claude Code, então também carregam
 sozinhas fora do fluxo. Formato e como acrescentar um perfil:
 `plugins/fluxo/padroes/README.md`.
+
+## Docs de UI do projeto
+
+A chave `ui:` do `fluxo.yml` (padrão `docs/ui`; vazio é projeto sem interface, e nada
+muda) aponta para a pasta onde o projeto guarda a sua UI: um `README.md` que serve de
+índice, com uma tabela por seção (o arquivo e quando ler), mais `guidelines/`,
+`patterns/` e `components/`, em português e sem supor a stack. Um doc leva `descricao`
+no frontmatter; a guideline leva `paths:` e o componente leva `codigo:`. O `iniciar`
+grava a chave, e os modelos de cada tipo de doc estão em
+`plugins/fluxo/skills/ui/modelos/`.
+
+O `plugins/fluxo/skills/ui/ui.mjs` confere se uma pasta segue a convenção: erra no
+frontmatter que falta, no `usa:` e no `codigo:` que apontam para o que não existe e
+no índice que esquece, repete ou cita um arquivo que não existe; avisa nas chaves
+desconhecidas, nas seções do modelo que faltam, na guideline com mais de 40 linhas e
+no nome fora do kebab-case. Roda da raiz do repositório e sai `1` com erro:
+
+```
+node plugins/fluxo/skills/ui/ui.mjs --check docs/ui
+```
 
 ## Regras que o plugin segue
 
@@ -348,6 +368,7 @@ esforço e, na dúvida, pergunta. Os testes ficam em `testes/`, com os do
 python3 -m unittest discover testes
 node --test testes/*.test.mjs
 node plugins/fluxo/skills/specs/specs.mjs --self-check   # sem a suíte, onde o plugin está instalado
+node plugins/fluxo/skills/ui/ui.mjs --check docs/ui      # confere uma pasta de UI
 python3 scripts/checar.py stdlib                         # só biblioteca padrão
 python3 scripts/checar.py versao --base origin/main         # bump do version, antes do push
 python3 scripts/checar.py commits --base origin/main        # títulos e coautoria dos commits

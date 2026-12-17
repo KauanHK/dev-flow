@@ -130,24 +130,24 @@ fica no projeto consumidor, não neste repositório.
 
 ## Critérios de aceite
 
-- [ ] O modelo do `fluxo.yml` tem `ui: docs/ui` com o comentário. O `iniciar` grava
+- [x] O modelo do `fluxo.yml` tem `ui: docs/ui` com o comentário. O `iniciar` grava
       `docs/ui` com `docs/ui/README.md`. Num projeto com interface sem a pasta,
       grava `docs/ui` e avisa. Sem interface, grava vazio.
-- [ ] Os quatro modelos existem em `plugins/fluxo/skills/ui/modelos/`, com o
+- [x] Os quatro modelos existem em `plugins/fluxo/skills/ui/modelos/`, com o
       frontmatter e as seções da tabela do Desenho.
-- [ ] `ui.mjs --check` aceita uma pasta montada com os modelos preenchidos e sai `0`
+- [x] `ui.mjs --check` aceita uma pasta montada com os modelos preenchidos e sai `0`
       (teste em `testes/ui.test.mjs`).
-- [ ] `ui.mjs --check` recusa cada um destes casos com uma linha de erro e sai `1`:
+- [x] `ui.mjs --check` recusa cada um destes casos com uma linha de erro e sai `1`:
       sem README, doc sem `descricao`, guideline sem `paths:`, component com
       `codigo:` que não existe, `usa:` para doc que não existe, doc fora do índice,
       doc citado duas vezes e link do índice para arquivo que não existe (testes).
-- [ ] Avisa sem reprovar: chave desconhecida, seção do modelo faltando, guideline
+- [x] Avisa sem reprovar: chave desconhecida, seção do modelo faltando, guideline
       com 41 linhas de corpo, pattern em snake_case (testes).
-- [ ] Sem argumentos, `ui.mjs` mostra o uso e sai `2`.
-- [ ] `checar.py referencias` aceita `` `docs/ui/README.md` `` num `.md` do plugin,
+- [x] Sem argumentos, `ui.mjs` mostra o uso e sai `2`.
+- [x] `checar.py referencias` aceita `` `docs/ui/README.md` `` num `.md` do plugin,
       com teste em `testes/test_checar.py`, e `checar.py stdlib` passa com o
       `ui.mjs`.
-- [ ] Os testes que já existem passam sem mudança.
-- [ ] O `version` sobe. O `README.md` e a regra de `.claude/rules/` que descreve
+- [x] Os testes que já existem passam sem mudança.
+- [x] O `version` sobe. O `README.md` e a regra de `.claude/rules/` que descreve
       as skills falam da chave `ui:` e do `ui.mjs`, e o `.claude/CLAUDE.md` só
       ganha o comando do `ui.mjs` na seção "Comandos".

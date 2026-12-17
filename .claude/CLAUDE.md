@@ -16,6 +16,7 @@ python3 -m unittest discover testes                      # testes em Python
 python3 -m unittest testes.test_guarda_git.GuardaGit.test_push_para_base_ou_producao_pergunta  # um teste
 node --test testes/*.test.mjs                            # specs.mjs (sem o glob, o Node 22 não acha)
 node plugins/fluxo/skills/specs/specs.mjs --self-check   # casos embutidos do specs.mjs
+node plugins/fluxo/skills/ui/ui.mjs --check docs/ui      # confere uma pasta de UI
 python3 scripts/checar.py stdlib                         # só biblioteca padrão
 python3 scripts/checar.py skills                         # toda skill no README e aqui
 python3 scripts/checar.py referencias                    # caminhos e links citados existem

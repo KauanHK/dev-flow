@@ -25,6 +25,8 @@ git:
 specs:
   dir: docs                    # cada grupo em <dir>/<tema>/
 
+ui: docs/ui                    # docs de UI do projeto (/fluxo:ui); vazio = projeto sem interface
+
 # Roteiro de verificação: caminho de um arquivo com o roteiro (uma skill do
 # projeto, por exemplo) ou uma lista de comandos.
 verificacao: .claude/skills/verify/SKILL.md
