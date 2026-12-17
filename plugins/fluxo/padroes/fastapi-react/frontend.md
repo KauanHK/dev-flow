@@ -43,16 +43,10 @@ Feature nova replica o trio e a página da feature mais completa do projeto.
 
 ## Regras
 
-- **Textos de UI em português**, e a opção diz o que faz: um select de códigos
-  ("1", "2", "3") vira rótulos que explicam o efeito.
 - Decisão de erro pelo `code` do `ApiError`, não pelo texto. A mensagem do backend
   já vem em português e pode ser mostrada.
-- Validação que existe no backend é espelhada no formulário, com o mesmo limite,
-  mas o backend continua sendo quem decide.
-- Enquanto um dado necessário carrega, o padrão é **não oferecer a ação**: botão
-  que responderia erro fica desabilitado, com o motivo no tooltip.
-- Painel e diálogo fecham no Esc e no clique fora, e devolvem o foco ao gatilho.
-  Diálogo com requisição em andamento não fecha.
 - Data de negócio no fuso do negócio, igual ao backend; a data trafega em
   `AAAA-MM-DD`.
 - Comentários em português.
+- As regras de UI (texto, estados, acessibilidade, layout) ficam na pasta `ui:` do
+  projeto; a `/fluxo:ui` a cria.

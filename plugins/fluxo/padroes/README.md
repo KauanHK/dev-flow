@@ -51,3 +51,5 @@ Do mais geral para o mais específico; onde dois divergem, vale o de baixo.
   regra.
 - Escreva só o que é do perfil, e não de um projeto: regra de negócio, nome de
   módulo e histórico ficam no `CLAUDE.md` ou em `.claude/rules/` do projeto.
+- Regra de UI (texto, estados, acessibilidade, layout) não entra num perfil: vai
+  para a pasta `ui:` do projeto, que a `/fluxo:ui` cria a partir da base.
