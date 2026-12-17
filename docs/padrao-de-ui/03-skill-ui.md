@@ -128,22 +128,22 @@ Num projeto com interface sem a pasta, o resumo do `iniciar` sugere `/fluxo:ui`.
 
 ## Critérios de aceite
 
-- [ ] `plugins/fluxo/skills/ui/SKILL.md` tem `name: ui`. O `README.md` ganha a
+- [x] `plugins/fluxo/skills/ui/SKILL.md` tem `name: ui`. O `README.md` ganha a
       linha `/fluxo:ui` na tabela de comandos e o `.claude/CLAUDE.md` o item
       `` - `ui` ``. `checar.py skills` passa.
-- [ ] A skill explora com `Explore` em `haiku`, em paralelo, e propõe numa mensagem,
+- [x] A skill explora com `Explore` em `haiku`, em paralelo, e propõe numa mensagem,
       sem `AskUserQuestion`, antes de gravar qualquer arquivo.
-- [ ] A proposta dá a origem de cada doc e mostra onde a base e o projeto divergem.
-- [ ] A skill só grava dentro da pasta `ui:`, e a chave no `fluxo.yml` quando ela
+- [x] A proposta dá a origem de cada doc e mostra onde a base e o projeto divergem.
+- [x] A skill só grava dentro da pasta `ui:`, e a chave no `fluxo.yml` quando ela
       faltava. Ela roda o `ui.mjs --check` e só termina com ele sem erro.
-- [ ] Numa pasta que já existe, a proposta traz só o que falta ou ficou para trás, e
+- [x] Numa pasta que já existe, a proposta traz só o que falta ou ficou para trás, e
       nenhum doc fora dela é reescrito.
-- [ ] Commit e PR só a pedido, na branch `docs/ui` ou `docs/ui-<AAAA-MM-DD>`.
-- [ ] O `iniciar` sugere `/fluxo:ui` num projeto com interface sem a pasta.
+- [x] Commit e PR só a pedido, na branch `docs/ui` ou `docs/ui-<AAAA-MM-DD>`.
+- [x] O `iniciar` sugere `/fluxo:ui` num projeto com interface sem a pasta.
 - [ ] Passo manual, descrito no PR: no notas-fiscais, `/fluxo:ui` propõe as
       guidelines e os patterns de lista, formulário e vazio, com referência em
       `ClientsListPage.tsx` e `ClientForm.tsx`, e um doc por primitiva usada em mais
       de uma tela. A pasta gravada passa no `ui.mjs --check`. Nada vai para o git
       do notas-fiscais sem o Kauan pedir.
-- [ ] O `version` sobe, e a regra de `.claude/rules/` que descreve as skills ganha
+- [x] O `version` sobe, e a regra de `.claude/rules/` que descreve as skills ganha
       a `ui`.
