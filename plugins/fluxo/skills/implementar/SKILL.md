@@ -54,7 +54,9 @@ Para achar o arquivo de uma chave: `grep -rlE '^jira: *<CHAVE>( |$)' <specs.dir>
 node ${CLAUDE_PLUGIN_ROOT}/skills/specs/specs.mjs --check <pasta do grupo> --raiz <specs.dir>
 ```
 
-também quando a entrada é uma spec só (a pasta é a dela). Se sair com erro, mostre
+também quando a entrada é uma spec só (a pasta é a dela). Com `ui:` no `fluxo.yml`,
+acrescente `--ui <ui>` ao comando: cada item do `ui:` das specs tem de existir em
+`<ui>` ou ser criado pela própria spec. Se sair com erro, mostre
 os erros e pare: eles se corrigem com o `/fluxo:specs`, não aqui. Os avisos vão
 para o plano numa linha cada, se mudarem algo nele.
 
@@ -328,7 +330,8 @@ que fica de pé sozinho, com testes passando, e lista:
 - o que entrega;
 - os arquivos que toca;
 - os critérios de aceite que atende;
-- os padrões que valem para ela (abaixo).
+- os padrões que valem para ela (abaixo);
+- os docs de UI que valem para ela, se houver (abaixo).
 
 Spec pequena é uma etapa só; não divida por dividir. Todo critério de aceite precisa
 estar em alguma etapa. Não mostre as etapas: siga.
@@ -347,6 +350,36 @@ para não carregar o que não usa. Monte a lista de arquivos assim:
    etapa (as que não têm `paths:` valem para todas).
 
 Use caminhos absolutos (os da worktree, numa spec em paralelo).
+
+**Docs de UI da etapa.** Valem só com `ui:` no `fluxo.yml` e a pasta existente. O
+subagente lê só os docs de UI que cobrem a etapa, não a pasta inteira. A etapa de UI
+é a que tem algum arquivo coberto pelos `paths:` (no frontmatter) de uma guideline de
+`<ui>/guidelines/`. Os docs são:
+
+1. as guidelines cujos `paths:` cobrem algum arquivo da etapa;
+2. numa etapa de UI, os itens do `ui:` da spec (`patterns/…` e `components/…`, sem
+   `.md`, relativos a `<ui>`) mais o `usa:` de cada um, só um nível: não desça ao
+   `usa:` dos docs trazidos pelo `usa:`;
+3. os components de `<ui>/components/` cujo `codigo:` a etapa toca;
+4. numa etapa que cria um doc de UI (o doc está no `toca` da spec), o modelo do
+   tipo, de `${CLAUDE_PLUGIN_ROOT}/skills/ui/modelos/` (`guideline.md`, `pattern.md`
+   ou `component.md`).
+
+Etapa sem arquivo coberto por uma guideline e sem `codigo:` tocado não recebe doc de
+UI das regras 1 a 3, mesmo que a spec tenha `ui:`: uma etapa só de backend não
+carrega a pasta. Só a regra 4 vale à parte, para quem cria o doc. Use caminhos
+absolutos, como nos padrões.
+
+- Sem a chave, ou com ela vazia, não há docs de UI e não há aviso, a não ser o da
+  camada `frontend`, abaixo.
+- Pasta configurada que não existe: a spec segue sem docs de UI, e o relatório
+  (passo 14) avisa uma vez que a pasta não existe e que a `/fluxo:ui` a cria.
+- Etapa que toca a camada `frontend` do perfil num projeto sem `ui:`: o mesmo aviso,
+  uma vez no relatório, porque as regras de UI saíram da camada e ficam na pasta
+  `ui:` do projeto.
+- Precedência: os docs de UI são regra do projeto e, onde divergem do padrão do
+  plugin, valem eles. A spec vale mais que eles. Se a spec muda um pattern, o doc
+  dele está no `toca` da spec e a etapa o atualiza.
 
 **Spec errada volta para a spec.** Se o código contradiz o que a spec afirma (o
 arquivo não existe, a função faz outra coisa, o desenho não fecha), pare essa spec.
@@ -378,6 +411,9 @@ usuário pedir; `opus` pedido sem esforço vai com `medium`.
 - o caminho da spec e da visão geral, e os das specs do `depende_de`;
 - a etapa: o que entrega, arquivos e critérios;
 - os padrões da etapa (passo 8), dizendo quais são do plugin e quais do projeto;
+- os docs de UI da etapa (passo 8), numa lista à parte dos padrões e dizendo de qual
+  regra vem cada um (guideline, pattern do `ui:`, `usa:`, component ou modelo). Sem
+  docs de UI na etapa, o prompt não traz a lista;
 - o que as etapas anteriores já fizeram;
 - a branch em que ele está e, numa spec em paralelo, a worktree: "Você trabalha na
   worktree `<caminho>`, na branch `<branch>`. Comece todo comando Bash com
@@ -405,7 +441,8 @@ da parada.
 
 A verificação é a que o implementador da última etapa rodou e relatou. Se algum
 comando falhou, chame um `fluxo:corretor` com a saída da falha, os padrões dos
-arquivos que falharam e o roteiro de verificação para rodar de novo. Isso não conta
+arquivos que falharam, os docs de UI deles (montados como no passo 8, à parte dos
+padrões) e o roteiro de verificação para rodar de novo. Isso não conta
 como ciclo de revisão. Se o corretor relatar que não resolveu, pare a spec e chame
 o usuário.
 
@@ -437,8 +474,8 @@ ${CLAUDE_PLUGIN_ROOT}/skills/revisar/SKILL.md e siga. Os padrões do plugin est�
 em ${CLAUDE_PLUGIN_ROOT}/padroes. Entrada: <branch> --base <base>`. Numa spec em
 paralelo, antes da entrada: "A branch está na worktree `<caminho>`." Numa spec de
 risco, acrescente: "Esta spec mexe em <risco>: confira isso com rigor." Ele monta
-sozinho os padrões a partir do diff. Não passe a ele o que os outros subagentes
-relataram. Revisores de specs em paralelo rodam em paralelo.
+sozinho os padrões, e os docs de UI com `ui:`, a partir do diff. Não passe a ele o
+que os outros subagentes relataram. Revisores de specs em paralelo rodam em paralelo.
 
 **Decidir**, pelo relatório:
 
@@ -451,7 +488,8 @@ relataram. Revisores de specs em paralelo rodam em paralelo.
 subagente `fluxo:corretor` com o caminho da spec, a branch (e a worktree, numa spec
 em paralelo), o formato dos commits (`fix: <o que muda> [<REF>]`, sem coautoria),
 os achados como vieram, com `arquivo:linha` e o que fazer, os padrões das camadas
-dos arquivos dos achados, montados como no passo 8, e o roteiro de verificação
+dos arquivos dos achados, montados como no passo 8, os docs de UI desses arquivos,
+montados da mesma forma e listados à parte dos padrões, e o roteiro de verificação
 para rodar no fim. Ajuste as marcações de critério que o relato mudar.
 
 **Revisar de novo, só as correções.** A segunda revisão olha só os commits da
@@ -623,6 +661,9 @@ Quando todas as specs terminarem, no idioma do usuário:
   variável de ambiente, passo manual);
 - depois de uma parada: as branches com commit WIP e as worktrees que o git não
   deixou tirar, com o caminho;
+- o aviso dos docs de UI (passo 8), uma vez e só se houver: a pasta `ui:` que não
+  existe, ou a etapa de `frontend` num projeto sem `ui:`, com a `/fluxo:ui` que a
+  cria;
 - onde o projeto segue outro jeito que o padrão do plugin sem regra que o
   registre, com a regra de `.claude/rules/` que você sugere;
 - o que precisa mudar nas specs, se houver.

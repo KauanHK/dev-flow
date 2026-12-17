@@ -127,22 +127,22 @@ a que tem algum arquivo coberto pelos `paths:` de uma guideline. Os docs são:
 
 ## Critérios de aceite
 
-- [ ] O passo 8 do `implementar` monta os docs de UI da etapa pelas quatro regras
+- [x] O passo 8 do `implementar` monta os docs de UI da etapa pelas quatro regras
       do Desenho, e o prompt do implementador os lista à parte dos padrões.
-- [ ] Uma etapa sem arquivo coberto por guideline e sem `codigo:` tocado não recebe
+- [x] Uma etapa sem arquivo coberto por guideline e sem `codigo:` tocado não recebe
       doc de UI.
-- [ ] O corretor recebe os docs de UI dos arquivos dos achados.
-- [ ] O check do passo 2 roda com `--ui` quando `ui:` está no `fluxo.yml`.
-- [ ] Projeto sem `ui:`: o diff do `implementar` e do `revisar` só acrescenta
+- [x] O corretor recebe os docs de UI dos arquivos dos achados.
+- [x] O check do passo 2 roda com `--ui` quando `ui:` está no `fluxo.yml`.
+- [x] Projeto sem `ui:`: o diff do `implementar` e do `revisar` só acrescenta
       trechos condicionados à chave, e os testes que já existem passam sem mudança.
-- [ ] Pasta configurada que não existe: um aviso no relatório, e a spec segue.
-- [ ] O `revisar` monta a mesma lista pelo diff e classifica assim: tela fora do
+- [x] Pasta configurada que não existe: um aviso no relatório, e a spec segue.
+- [x] O `revisar` monta a mesma lista pelo diff e classifica assim: tela fora do
       pattern ou do doc citado é `bloqueia`; componente reutilizável novo sem doc,
       doc de componente desatualizado e `ui.mjs` com erro são `ajuste`.
-- [ ] `implementador.md`, `corretor.md` e `revisor.md` citam os docs de UI.
-- [ ] `frontend.md` não tem mais as regras que a spec 02 levou para a base e aponta
+- [x] `implementador.md`, `corretor.md` e `revisor.md` citam os docs de UI.
+- [x] `frontend.md` não tem mais as regras que a spec 02 levou para a base e aponta
       para a pasta `ui:`. O `padroes/README.md` diz que regra de UI não entra em
       perfil.
-- [ ] O `version` sobe. As linhas do `/fluxo:implementar` e do `/fluxo:revisar` e as
+- [x] O `version` sobe. As linhas do `/fluxo:implementar` e do `/fluxo:revisar` e as
       regras do `README.md` falam dos docs de UI, e a regra de `.claude/rules/` que
       descreve as skills também.

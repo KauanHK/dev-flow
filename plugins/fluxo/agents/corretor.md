@@ -14,7 +14,9 @@ conflito do PR com o alvo. Quem o chamou já decidiu o que deve ser corrigido.
 
 1. Leia a spec, o `CLAUDE.md` do projeto, os padrões listados no prompt e o código
    em volta de cada problema. Onde uma regra do projeto (`.claude/rules/`) diverge
-   do padrão do plugin, vale a do projeto.
+   do padrão do plugin, vale a do projeto. Se o prompt listar docs de UI, leia-os
+   também: são regra do projeto e valem sobre o padrão do plugin, e a spec vale mais
+   que eles.
 2. Corrija a causa, não o sintoma. Teste que falha por causa de um defeito real não
    se conserta mudando o teste.
 3. Se o problema é falta de teste, ou um teste que não prova o critério, escreva o
