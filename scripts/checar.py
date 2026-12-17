@@ -74,8 +74,14 @@ GLOBS_MD = ("plugins/fluxo/**/*.md", README, CLAUDE_MD, REGRAS_MD)
 EXTENSOES = (".md", ".py", ".mjs", ".json", ".yml")
 # Caminhos que as skills citam mas que são do projeto consumidor do plugin, não
 # deste repositório: não há o que conferir. `docs/nfse/` é o exemplo de grupo de
-# specs do modelo `visao-geral.md`.
-EXCECOES_REFERENCIAS = (".claude/rules/", ".claude/skills/", "docs/nfse/")
+# specs do modelo `visao-geral.md`; `docs/ui/` é a pasta de UI padrão (`ui:` do
+# `fluxo.yml`).
+EXCECOES_REFERENCIAS = (
+    ".claude/rules/",
+    ".claude/skills/",
+    "docs/nfse/",
+    "docs/ui/",
+)
 # Onde cada início de caminho é resolvido, na ordem: da raiz do repositório ou de
 # `plugins/fluxo/`. O que não começa por um deles é ignorado (ou, em `modelos/` e
 # `../`, resolvido pela pasta da skill e pelo arquivo).

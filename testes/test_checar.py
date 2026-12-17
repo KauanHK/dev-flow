@@ -804,6 +804,16 @@ class Referencias(Documentacao):
         )
         self.assertEqual(r.returncode, 0, r.stdout)
 
+    def test_pasta_de_ui_do_projeto_consumidor_nao_falha(self):
+        r = self.citar(
+            "Leia `docs/ui/README.md` e `docs/ui/patterns/list-screen.md`;\n"
+            "a pasta é `docs/ui/`.\n"
+        )
+        self.assertEqual(r.returncode, 0, r.stdout)
+        r = self.citar("`docs/uix/README.md` não é a pasta de UI.\n")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("`docs/uix/README.md` não existe", r.stdout)
+
     def test_caminho_sem_extensao_conhecida_e_ignorado(self):
         r = self.citar("`modelos/x.txt`, `scripts/checar` e `modelos/semfim`.\n")
         self.assertEqual(r.returncode, 0, r.stdout)
