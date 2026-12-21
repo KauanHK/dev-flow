@@ -8,6 +8,9 @@ argument-hint: "[AAAA-MM-DD]"
 
 Entrada: $ARGUMENTS
 
+**No chat**, leia e siga o `${CLAUDE_PLUGIN_ROOT}/chat.md`, também nas respostas
+depois da skill: só o que o usuário precisa fazer e o que fugiu do esperado.
+
 Apontamos o tempo do usuário, não o do agente. A maior parte desse tempo ele passa
 em sessões do Claude Code, e o `horas.py` mede pelos transcripts as janelas em que
 ele interagiu: até 15 min antes de cada mensagem dele (lendo e escrevendo) e até 5
@@ -126,6 +129,6 @@ linha, não registre e diga o erro. As outras seguem.
 
 ## 4. Relatório
 
-Tabela do que foi lançado (destino, horas, worklog), do que ficou pendente e do que
-foi descartado, e o total lançado no dia. Lembre que o `/fluxo:reporter` lê esses
-worklogs: o épico é o planejamento do grupo, e os cards, a implementação.
+Uma linha com o total lançado no dia. Depois, só se houver: o worklog que o Jira
+recusou, com o erro, e as horas pendentes, com o `/fluxo:jira <pasta>` que cria o
+épico delas.

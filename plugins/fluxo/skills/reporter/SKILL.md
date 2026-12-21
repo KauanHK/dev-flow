@@ -8,6 +8,9 @@ argument-hint: "[<pasta do grupo | chave do épico>] [--de AAAA-MM-DD --ate AAAA
 
 Entrada: $ARGUMENTS
 
+**No chat**, leia e siga o `${CLAUDE_PLUGIN_ROOT}/chat.md`, também nas respostas
+depois da skill: só o que o usuário precisa fazer e o que fugiu do esperado.
+
 O repositório é dono da estimativa (`estimativa_h` das specs, `estimativa.md` do
 grupo); o Jira é dono das horas lançadas. Esta skill lê os dois e compara. Ela nunca
 escreve no Jira: não lança, não edita nem apaga worklog, não muda estimativa nem
@@ -121,7 +124,8 @@ TZ=America/Sao_Paulo date -d '<ate> +1 day' +%s000   # startedBefore
 
 ## 4. Relatório
 
-Sempre no chat. **Grupo:** uma linha por spec, canceladas incluídas.
+Sempre no chat, só as tabelas, os totais e as pendências. **Grupo:** uma linha por
+spec, canceladas incluídas.
 
 | Spec | Card | Tipo | Status | Estimado | Real | Desvio |
 |---|---|---|---|---|---|---|

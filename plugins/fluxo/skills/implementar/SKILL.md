@@ -8,6 +8,9 @@ argument-hint: <caminho da spec ou do grupo | chave do Jira> [--merge <branch>]
 
 Entrada: $ARGUMENTS
 
+**No chat**, leia e siga o `${CLAUDE_PLUGIN_ROOT}/chat.md`, também nas respostas
+depois da skill: só o que o usuário precisa fazer e o que fugiu do esperado.
+
 Você é o orquestrador: lê as specs, apresenta o plano, divide o trabalho, chama os
 subagentes e entrega. **Você não escreve o código da implementação nem da
 correção:** isso é dos subagentes. Mantenha o seu contexto enxuto: leia os relatos
@@ -158,7 +161,7 @@ Dentro de uma spec, as etapas são sempre uma de cada vez, na mesma branch.
 
 Apresente o plano numa mensagem curta e direta, só com o essencial, e espere a
 resposta. Não use `AskUserQuestion`. Não detalhe etapas, padrões nem o porquê de
-cada escolha: isso fica para o relatório.
+cada escolha; quem quiser pergunta.
 
 ```markdown
 **Plano — <grupo ou spec>**
@@ -481,7 +484,7 @@ que os outros subagentes relataram. Revisores de specs em paralelo rodam em para
 
 - Veredito "volta para a spec": pare, como no passo 8.
 - Achados `bloqueia` e `ajuste`: vão para a correção.
-- `nota`: não se corrige; vai para o relatório.
+- `nota`: não se corrige; vai para as "Notas da revisão" do PR.
 - Sem `bloqueia` nem `ajuste`: siga para a entrega.
 
 **Corrigir.** Anote o último commit da branch (`git rev-parse <branch>`) e chame um
@@ -498,8 +501,9 @@ anotado>`, mais os achados da revisão anterior, como vieram. Mesmo modelo e
 esforço.
 
 **Limite: 2 ciclos de correção.** Se depois da segunda correção a revisão ainda
-trouxer `bloqueia`, pare a spec e chame o usuário com o relatório e o que já foi
-tentado. Se sobrar só `ajuste`, siga e registre em "Notas da revisão".
+trouxer `bloqueia`, pare a spec e chame o usuário com os `bloqueia` que sobraram, o
+que já foi tentado e a decisão que falta. Se sobrar só `ajuste`, siga e registre em
+"Notas da revisão".
 
 ## 12. Conferir a coautoria
 
@@ -524,7 +528,8 @@ Uma spec de cada vez, com os comandos dentro da worktree dela, se houver.
 ### Branches locais
 
 Sem push, sem PR e sem transição para `em_revisao`. A branch fica pronta para a
-próxima spec empilhar sobre ela. Guarde para o relatório as notas que iriam no PR.
+próxima spec empilhar sobre ela. Guarde para o relatório os achados que iriam nas
+"Notas da revisão" do PR.
 
 ### PRs
 
@@ -556,8 +561,8 @@ arquivos.>
 
 ### Notas da revisão
 
-<Só se sobrou achado do /fluxo:revisar sem correção: o achado e por que ficou.
-Remova a seção se não houver.>
+<Só se sobrou achado do /fluxo:revisar sem correção (`ajuste` ou `nota`): o achado e
+por que ficou. Remova a seção se não houver.>
 
 Jira: <CHAVE>
 ```
@@ -638,35 +643,37 @@ grupo faltando, não abra: o relatório diz quais faltam.
 
 ## 14. Relatório
 
-Quando todas as specs terminarem, no idioma do usuário:
+Quando todas as specs terminarem, no idioma do usuário. O que cada spec entregou, o
+revisor, os ciclos e as notas da revisão estão no PR: não os conte. No chat, só o que
+houver de:
 
-- uma linha por spec: o que entregou, branch ou PR com a base, o revisor usado e
-  os ciclos de revisão;
-- com merge: os PRs com merge no alvo, com as correções de CI de cada um; os que
-  ficaram abertos e por quê (sem checks, check que não terminou, CI que falhou
-  três vezes, conflito, spec parada); e o PR da branch de integração, com o link,
-  ou as specs do grupo que faltam para abri-lo;
-- com PRs empilhados, a ordem de merge, de baixo para cima, e que cada PR filho tem
-  que ser redirecionado para `git.base` depois do merge do pai: o
-  `/fluxo:entregar` faz isso para todas as pilhas, e rodar de novo o
-  `/fluxo:implementar` na spec também;
-- que, depois dos merges, o `/fluxo:entregar` escreve o changelog, abre o PR de
-  release e conclui os cards que chegarem à produção;
-- as specs aguardando ou de fora, e o que cada uma espera;
-- as que aguardam vaga: o merge de qualquer PR de spec libera uma, e basta rodar
-  de novo; se o usuário mandou passar do limite, quantos PRs de spec ficaram
-  abertos;
-- pontos de atenção: os achados `nota` e os `ajuste` que ficaram, suposições,
-  testes que falharam ou não rodaram, e o que o usuário precisa fazer (migração,
-  variável de ambiente, passo manual);
-- depois de uma parada: as branches com commit WIP e as worktrees que o git não
+**Falta você**, na ordem:
+
+- os PRs que esperam o merge do usuário, com o link, na ordem do merge. Empilhados,
+  de baixo para cima, com o `/fluxo:entregar` depois de cada um: ele redireciona o PR
+  filho para a `git.base`, senão o conteúdo não chega a ela. Com merge, o PR da
+  branch de integração. Em branches locais, as branches;
+- a decisão que destrava cada spec parada, e o que precisa mudar na spec;
+- o passo manual: migração, variável de ambiente, teste de tela;
+- rodar o `/fluxo:implementar` de novo, e depois de qual merge, para as specs que
+  aguardam dependência ou vaga ou que faltam para o PR da integração;
+- depois do último merge, o `/fluxo:entregar`;
+- a regra de `.claude/rules/` que você sugere, onde o projeto segue outro jeito que o
+  padrão do plugin sem regra que o registre.
+
+**Atenção:**
+
+- onde a entrega desviou da spec, e a suposição que muda o comportamento;
+- o teste que falhou ou que ninguém rodou;
+- o achado `ajuste` que ficou sem correção; em branches locais, também a `nota`, que
+  não tem PR onde ficar;
+- com merge, o PR que ficou aberto e por quê (sem checks, check que não terminou, CI
+  que falhou três vezes, conflito);
+- depois de uma parada, as branches com commit WIP e as worktrees que o git não
   deixou tirar, com o caminho;
-- o aviso dos docs de UI (passo 8), uma vez e só se houver: a pasta `ui:` que não
-  existe, ou a etapa de `frontend` num projeto sem `ui:`, com a `/fluxo:ui` que a
-  cria;
-- onde o projeto segue outro jeito que o padrão do plugin sem regra que o
-  registre, com a regra de `.claude/rules/` que você sugere;
-- o que precisa mudar nas specs, se houver.
+- o aviso dos docs de UI (passo 8), uma vez: a pasta `ui:` que não existe, ou a etapa
+  de `frontend` num projeto sem `ui:`, com a `/fluxo:ui` que a cria;
+- a chave `padroes` que falta no `fluxo.yml` (passo 8), com o `/fluxo:iniciar`.
 
 Relate a verificação como os subagentes a relataram: nunca diga que passou o que
 ninguém rodou.

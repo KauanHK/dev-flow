@@ -3,6 +3,7 @@ paths:
   - "plugins/fluxo/skills/**"
   - "plugins/fluxo/agents/**"
   - "plugins/fluxo/padroes/**"
+  - "plugins/fluxo/chat.md"
 ---
 
 # Ao mexer em skills, agentes e padrões
@@ -10,6 +11,10 @@ paths:
 - Mudou o comportamento de uma skill: atualize a tabela de comandos e as regras do
   `README.md`. Skill nova também ganha uma linha na lista do `.claude/CLAUDE.md`
   (o `checar.py skills` confere as duas).
+- O que a skill escreve no chat segue `plugins/fluxo/chat.md`, citado logo depois do
+  `Entrada:` de cada uma (menos a `revisar`, cujo relatório é o resultado). Passo
+  final novo lista só o que falta ao usuário e o que fugiu do esperado, nunca o que
+  foi feito.
 - As skills citam operações do Atlassian MCP pelo nome; a que não é ferramenta
   primária é chamada via `discover` + `execute*`. Nunca invente nome de operação: a
   nova entra em `scripts/operacoes-atlassian.txt` depois de confirmada pelo

@@ -8,6 +8,9 @@ argument-hint: <pasta do grupo> [--sprint [<sprint>]] [--confirmado]
 
 Entrada: $ARGUMENTS
 
+**No chat**, leia e siga o `${CLAUDE_PLUGIN_ROOT}/chat.md`, também nas respostas
+depois da skill: só o que o usuário precisa fazer e o que fugiu do esperado.
+
 **Quem é dono de quê.** O repositório é dono do conteúdo: título, objetivo,
 critérios, dependências e estimativa. O Jira é dono do estado: status, sprint,
 responsável e horas lançadas. Esta skill escreve só conteúdo e nunca muda o status
@@ -74,7 +77,7 @@ dependência fica para a próxima rodada; diga isso no relatório.
 Mostre uma tabela com o que vai acontecer: épico e cards a criar, campos a
 atualizar e links a criar. Escrever no Jira publica para quem tem acesso ao
 projeto: peça confirmação antes de seguir. Com `--confirmado`, mostre a tabela e
-siga sem perguntar; ela entra também no relatório.
+siga sem perguntar.
 
 **Título e componente.** Todo épico e todo card segue o padrão
 `<jira.cliente> - <título>`, com hífen simples, e leva o componente do cliente:
@@ -154,12 +157,15 @@ sprint.
 
 ## 7. Relatório
 
-Tabela spec → chave → ação (criado, atualizado, sem mudança), mais os links criados
-e os que sobraram no Jira. Liste à parte as specs puladas que têm card: as
-canceladas, para o usuário fechar ou descartar o card, e as que voltaram para
-rascunho, que o card acompanha depois da nova aprovação. Lembre o usuário que as
-chaves gravadas nos arquivos precisam ir para o repositório, num commit
-`docs(<sigla>): chaves do Jira`.
+O usuário já viu a tabela do plano: não a repita. No chat, só o que houver de:
+
+- **Falta você:** commitar as chaves gravadas, num commit `docs(<sigla>): chaves do
+  Jira`; fechar ou descartar o card das specs `cancelada`; decidir os links que
+  sobraram no Jira; rodar o `/fluxo:apontar-horas` para as horas do planejamento
+  pendentes, com quantas são.
+- **Atenção:** o card duplicado, com as duas chaves; o que o Jira recusou; as specs
+  em rascunho puladas, que esperam a sua aprovação, e o link de dependência que ficou
+  para a próxima rodada por causa delas; os cards que ficaram fora da sprint pedida.
 
 Com `--confirmado`, se alguma chave foi gravada, faça isso você mesmo:
 
@@ -168,7 +174,8 @@ Com `--confirmado`, se alguma chave foi gravada, faça isso você mesmo:
 2. Na `git.base` ou na `git.producao`, crie antes a branch `docs/<sigla>-jira`
    (com sufixo `-2`, `-3`… se já existir). Push nessas duas nunca.
 3. Push da branch e um PR para a `git.base`, com o título do commit e no corpo a
-   tabela do relatório. Se já houver PR aberto da branch, só o
+   tabela spec → chave → ação (criado, atualizado, sem mudança) e os links criados.
+   Se já houver PR aberto da branch, só o
    push. Merge nunca.
 4. Se o push ou o PR falhar, diga no relatório que as chaves estão só no commit
    local e que a próxima rodada vai duplicar os cards até elas chegarem à base.

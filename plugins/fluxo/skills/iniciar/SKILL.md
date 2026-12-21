@@ -5,6 +5,9 @@ description: Configura o plugin fluxo num repositório. Descobre a branch base, 
 
 # Iniciar o fluxo num repositório
 
+**No chat**, leia e siga o `${CLAUDE_PLUGIN_ROOT}/chat.md`, também nas respostas
+depois da skill: só o que o usuário precisa fazer e o que fugiu do esperado.
+
 O plugin é global; o que muda de um projeto para outro fica em `.claude/fluxo.yml`,
 na raiz do repositório. Esta skill escreve esse arquivo a partir do modelo
 `fluxo.yml` desta pasta. Os comentários do modelo explicam cada chave.
@@ -30,8 +33,7 @@ e proponha acrescentá-la.
   `release/*`), menos a base e a produção. Proponha o resto em `git.protegidas` e
   confirme com o usuário; sem nenhuma, `[]`. O hook pede confirmação antes de push
   direto nelas, e o `/fluxo:entregar` não as trata como pai de pilha.
-- **Limite de PRs:** não pergunte. Use o `limite_prs` do modelo e diga ao usuário
-  que ele limita os PRs de spec abertos ao mesmo tempo e que vazio tira o limite.
+- **Limite de PRs:** não pergunte. Use o `limite_prs` do modelo.
 - **Specs:** procure `*/00-VISAO-GERAL.md` abaixo de `docs/`. A pasta que contém os
   grupos é `specs.dir`. Sem nenhum, use `docs`.
 - **UI:** com `docs/ui/README.md`, `ui: docs/ui`. Sem ele, procure outra pasta com
@@ -100,9 +102,12 @@ nota curta no fim da linha onde o valor muda o comportamento de um jeito que o n
 não diz: `quadro` e `status.em_revisao` vazios, `limite_prs` vazio (sem limite),
 `padroes` (regra em `.claude/rules/<camada>.md` complementa a camada do perfil) e
 `ui` vazio (projeto sem interface). A seção `agentes` só entra se o usuário pedir
-outro modelo ou esforço. Mostre o arquivo final. Lembre que ele vai para o git: é
-configuração do projeto e não tem segredo.
+outro modelo ou esforço.
 
-Com `ui` preenchido e a pasta ainda inexistente, feche o resumo sugerindo
+No chat, o link do arquivo, para o usuário conferir e commitar, e uma linha para cada
+valor que você escolheu sem perguntar e que muda o comportamento (o `limite_prs`, o
+perfil de `padroes`). Não repita o arquivo.
+
+Com `ui` preenchido e a pasta ainda inexistente, feche sugerindo
 `/fluxo:ui`, que explora o frontend e cria os docs de UI com a sua aprovação. Projeto
 sem interface (`ui` vazio) ou com a pasta já criada não recebe a sugestão.
