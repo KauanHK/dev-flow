@@ -8,6 +8,9 @@ argument-hint: <tema> <transcrição, mensagem ou caminho>
 
 Entrada: $ARGUMENTS
 
+**No chat**, leia e siga o `${CLAUDE_PLUGIN_ROOT}/chat.md`, também nas respostas
+depois da skill: só o que o usuário precisa fazer e o que fugiu do esperado.
+
 O resultado é `<specs.dir>/<tema>/requisitos.md`, no modelo `modelos/requisitos.md`
 desta skill. Ele registra o que o cliente pediu e o que falta perguntar; não estima
 nem desenha solução. Depois dele vêm o `/fluxo:estimator` e, com o orçamento
@@ -53,7 +56,7 @@ O arquivo vai para o git. Não copie CPF, telefone, e-mail, endereço nem nome d
 pessoa física, do cliente ou de terceiros, que apareçam na entrada: use o papel ("a
 gerente financeira"). O nome da empresa cliente pode entrar. Valor do serviço
 (preço, orçamento, quanto o cliente pode pagar) também fica fora do arquivo: diga ao
-usuário no resumo.
+usuário no chat.
 
 ## 4. Escrever
 
@@ -74,10 +77,11 @@ usuário no resumo.
 
 ## 5. Fim
 
-Termine com um resumo para o usuário: os requisitos, as suposições e o valor do
-serviço que o cliente mencionou, se houver. Depois, uma mensagem pronta para mandar
-ao cliente com as perguntas em aberto e as suposições que mudam o escopo ("Entendi
-que…, confere?"): texto curto, sem jargão, numerado. A skill não envia nada.
+Termine com o link do `requisitos.md` e uma mensagem pronta para mandar ao cliente,
+com as perguntas em aberto e as suposições que mudam o escopo ("Entendi que…,
+confere?"): texto curto, sem jargão, numerado. A skill não envia nada. Os requisitos
+ficam no arquivo; não os repita no chat. O valor do serviço que o cliente mencionou
+vai no chat, porque não está no arquivo.
 
 Quando não sobrar pergunta que muda o escopo, lembre que quem troca
 `status: rascunho` por `validado` é o usuário. Fora do change request, o próximo

@@ -8,6 +8,9 @@ argument-hint: <tema, ou grupo existente (pasta, sigla ou épico)> <demanda ou p
 
 Entrada: $ARGUMENTS
 
+**No chat**, leia e siga o `${CLAUDE_PLUGIN_ROOT}/chat.md`, também nas respostas
+depois da skill: só o que o usuário precisa fazer e o que fugiu do esperado.
+
 O resultado é uma pasta `<specs.dir>/<tema>/` com `00-VISAO-GERAL.md` e um
 `NN-<slug>.md` por spec, nos modelos de `modelos/` desta skill. A pasta é o grupo;
 no Jira ela vira um épico, e cada spec vira um card.
@@ -187,11 +190,14 @@ erros e rode de novo até passar. Aviso, corrija ou diga ao usuário por que fic
 tabela de ondas da visão geral é a que ele imprime; se ele avisar que diverge,
 corrija a tabela.
 
-Termine com um resumo para o usuário: a tabela de specs (dependências e horas), o
-total, as ondas e as perguntas em aberto. Com `requisitos.md`, a cobertura:
-requisito → specs, e os que ficaram fora com o porquê. Com `estimativa.md`, o total
-das specs contra a `quebra_h` e o `total_h` dela (passo 4), com a diferença
-explicada.
+O usuário já aprovou a quebra (passo 5): não a repita. Termine com o link da visão
+geral e, no chat, só o que houver de:
+
+- **Falta você:** revisar as specs e trocar o `status`; responder as perguntas em
+  aberto, escritas ali mesmo, com a spec de cada uma.
+- **Atenção:** o que mudou da quebra aprovada para o que foi escrito; o requisito que
+  ficou sem spec; o total que passou da `quebra_h` da `estimativa.md`, com a
+  diferença; o aviso do check que ficou.
 
 **Não crie nada no Jira.** As specs passam por revisão humana: quem revisa troca
 `status: rascunho` por `status: aprovada`, e só as aprovadas vão para o Jira. Nunca
@@ -220,7 +226,7 @@ a CR anterior ainda não foi decidida: pergunte se esta entra nela ou espera.
 - Com `requisitos.md`, o pedido pode já estar nele, numa rodada do `/fluxo:intake`:
   os requisitos novos e os riscados desde a última CR (veja o Histórico dele) são o
   que entra e o que sai. Spec nova ou alterada diz os `R*` que atende, e o resumo
-  mostra a cobertura, como no passo 7.
+  cita o requisito que ficou sem spec, como no passo 7.
 
 ### Estado das specs afetadas
 
@@ -282,9 +288,9 @@ Se a pasta tem `estimativa.md` com `status: aprovada`, ela é o orçamento, e o
 aditivo desta CR são as horas que o cliente aprova: o Δ vezes a `calibracao` da
 estimativa, arredondado para cima (sem calibração, o próprio Δ). Negativo, é
 redução. A contingência da estimativa é dos riscos dela e não absorve escopo novo.
-A diferença entre as specs e a `quebra_h` que já existia antes da CR não entra: o
-resumo do passo 7 já a mostrou. Sem estimativa aprovada, não há aditivo, e a coluna
-fica com `—`. O aditivo vai para a linha da CR na visão geral; se o usuário
+A diferença entre as specs e a `quebra_h` que já existia antes da CR não entra: a
+proposta do passo 5 já a mostrou. Sem estimativa aprovada, não há aditivo, e a
+coluna fica com `—`. O aditivo vai para a linha da CR na visão geral; se o usuário
 negociar outro número com o cliente, ele corrige a coluna, e o `/fluxo:reporter`
 soma o que estiver lá.
 
@@ -304,8 +310,7 @@ Depois, como no passo 7: nada no Jira, e nenhuma spec aprovada por você. O resu
 - o Δ, o total antes → depois e, com estimativa aprovada, o aditivo;
 - as specs em implementação ou entregues, o que foi decidido para cada uma, e os
   PRs que precisam acompanhar ou ser fechados;
-- as canceladas e as que voltaram para `rascunho` que têm card: o `/fluxo:jira` não
-  mexe no card da cancelada e só atualiza o da que voltou depois da nova aprovação;
+- o card das canceladas, para o usuário fechar;
 - o texto curto do aditivo para mandar ao cliente, na linguagem dele e sem `id` de
   spec: o escopo que entra, o que sai e as horas.
 

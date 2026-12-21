@@ -221,6 +221,10 @@ node plugins/fluxo/skills/ui/ui.mjs --check docs/ui
 
 ## Regras que o plugin segue
 
+- No chat, as skills escrevem só o que você precisa fazer em seguida e o que fugiu do
+  esperado (desvio da spec, card duplicado, teste que falhou). O que saiu como o
+  plano dizia fica no PR, no card e no arquivo. Plano que espera o seu ok continua
+  mostrando tudo o que será publicado. A regra está em `plugins/fluxo/chat.md`.
 - O repositório é dono do conteúdo: requisitos, estimativa e specs. O Jira é dono
   do estado dos cards e das horas lançadas.
 - Requisitos e estimativa vão para o repositório do cliente: sem CPF, telefone,

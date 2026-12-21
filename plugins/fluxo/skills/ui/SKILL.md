@@ -8,6 +8,9 @@ argument-hint: "[foco]"
 
 Entrada: $ARGUMENTS
 
+**No chat**, leia e siga o `${CLAUDE_PLUGIN_ROOT}/chat.md`, também nas respostas
+depois da skill: só o que o usuário precisa fazer e o que fugiu do esperado.
+
 O resultado é a pasta apontada por `ui:` no `.claude/fluxo.yml`: um `README.md` que
 serve de índice, mais `guidelines/`, `patterns/` e `components/`, nos modelos de
 `modelos/` desta skill. O ponto de partida é a `base/` desta skill, sem stack, que a
@@ -112,15 +115,14 @@ Só depois do ok.
   node "${CLAUDE_PLUGIN_ROOT}/skills/ui/ui.mjs" --check <ui>
   ```
 
-  e corrija até passar sem erro. Aviso que ficar vai para o resumo, com o porquê.
+  e corrija até passar sem erro. Aviso que ficar vai para o chat, com o porquê.
 - **Onde grava:** só dentro da pasta `ui:` e, se a proposta incluiu, a chave `ui:` no
   `fluxo.yml` (que faltava ou estava vazia). Nada no código do projeto, nada nas
   skills, nada em outra pasta.
 - Texto em português correto, com acentos, quebrado em torno de 85 colunas.
 
-Termine com um resumo para o usuário: a pasta, os docs criados por seção, as
-divergências resolvidas, os componentes sem doc, os avisos do check que ficaram e as
-suposições.
+O usuário já aprovou a proposta: não a repita. Termine com o link do índice e, só se
+houver, os avisos do check que ficaram e as suposições que ele precisa confirmar.
 
 Para versionar, sugira uma branch `docs/ui` a partir de `git.base` e um PR com o
 título `docs(ui): docs de UI do projeto`. Faça o commit e o PR só se o usuário

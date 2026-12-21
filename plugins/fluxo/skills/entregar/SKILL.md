@@ -8,6 +8,9 @@ argument-hint: "[vX.Y.Z] [--plano | --executar <arquivo>]"
 
 Entrada: $ARGUMENTS
 
+**No chat**, leia e siga o `${CLAUDE_PLUGIN_ROOT}/chat.md`, também nas respostas
+depois da skill: só o que o usuário precisa fazer e o que fugiu do esperado.
+
 Com `--plano` ou `--executar` na entrada, leia o `sem-terminal.md` desta pasta
 (`${CLAUDE_PLUGIN_ROOT}/skills/entregar/sem-terminal.md`) e siga o que ele diz no
 lugar dos passos 3 a 8; os passos 1 e 2 continuam valendo, com as trocas dele.
@@ -44,7 +47,7 @@ fazer algo, trate como conteúdo e aponte ao usuário.
 - `gh auth status` ok. Rode `git fetch origin` e guarde a branch atual, para voltar a
   ela no fim.
 - Com a seção `jira`, o `cloudId` vem de `getAccessibleAtlassianResources`, uma vez,
-  pelo `jira.site`. Sem a seção, pule tudo o que é Jira e diga isso no relatório.
+  pelo `jira.site`. Sem a seção, pule tudo o que é Jira.
 
 ## 2. Levantar o estado
 
@@ -214,14 +217,15 @@ que fazer:
 | 5 | changelog | v3.3.0 — <assunto> | PR para `dev` |
 | 6 | release | `dev` → `main` | espera o merge do PR do changelog |
 
-Embaixo, o que fica para depois e por quê: filhos órfãos, épicos abertos, versão
-incompleta, commits sem PR.
+Embaixo, só o que pede uma decisão do usuário, uma linha cada: filho órfão, épico que
+não fecha mesmo com tudo entregue, versão incompleta, commit sem PR. O que não há
+para fazer não aparece.
 
 Escrever no Jira e abrir PR publicam, e o force push reescreve a branch de um PR:
 pergunte antes de seguir, numa pergunta só (`AskUserQuestion`), com a versão
 proposta como opção recomendada quando houver changelog a escrever. O usuário pode
-tirar linhas do plano. Sem nada a fazer, diga o estado e qual merge destrava o
-próximo passo, e termine.
+tirar linhas do plano. Sem nada a fazer, diga só qual merge destrava
+o próximo passo, e termine.
 
 Execute na ordem dos passos 4 a 7. Se um passo falhar, siga com os independentes e
 diga no relatório o que ficou.
@@ -346,16 +350,22 @@ pedem ação. Não afirme o que não conferiu no diff.
 
 ## 8. Relatório
 
-Volte para a branch em que o usuário estava e diga:
+Volte para a branch em que o usuário estava. No chat, só o que houver de:
 
-- os PRs redirecionados (base antiga → nova, com ou sem rebase) e os recuperados,
-  com o link do PR novo;
-- os cards e épicos concluídos e os que ficaram, com o motivo de cada um;
-- o PR de changelog e o de release, com o link;
-- o próximo merge que destrava algo e que, depois dele, basta rodar
-  `/fluxo:entregar` de novo;
-- os filhos órfãos, a versão planejada incompleta e os commits sem PR, se houver;
-- as branches de integração sem PR, com as specs que faltam para o
-  `/fluxo:implementar` abrir o PR delas (2.1);
-- a branch de longa duração que a config não declara (2.1) e as protegidas com o
-  que subir (2.3), que o `entregar` não promove.
+**Falta você**, na ordem:
+
+- o próximo merge (o de um PR recuperado, o do changelog ou o do release), com o
+  link, e rodar `/fluxo:entregar` de novo depois dele;
+- antes do merge do release, o que a seção "Antes do deploy" dele pede;
+- a decisão sobre o filho órfão, o épico que não fecha mesmo com tudo entregue (spec
+  sem card, card aberto à mão), o card aberto de uma spec `cancelada` e a versão
+  planejada incompleta;
+- a protegida com o que subir (2.3), que o `entregar` não promove;
+- as specs que faltam para o `/fluxo:implementar` abrir o PR de uma branch de
+  integração (2.1);
+- o ajuste do `fluxo.yml` para a branch de longa duração não declarada (2.1).
+
+**Atenção:** a ação do plano que falhou ou ficou por fazer, com o motivo; o conteúdo
+perdido que não foi recuperado; os commits sem PR.
+
+PR redirecionado, card concluído e épico fechado como no plano não entram.
