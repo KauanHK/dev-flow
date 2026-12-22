@@ -262,6 +262,11 @@ a CR anterior ainda não foi decidida: pergunte se esta entra nela ou espera.
 - Com Issues, elas são o pedido, lidas como no passo 1, e a origem são os links. As
   regras de Issues dos passos 3 e 6 valem para as specs novas e alteradas, e o resumo
   diz a Issue que ficou fora porque o problema já não existe.
+- Issue que já está no `issues:` de outra spec não cancelada do grupo (o problema
+  voltou, ou o PR saiu com `Refs`): o número passa para a spec nova, e a antiga fica
+  com `issues: []`, porque o `--check` não aceita o mesmo número em duas. Vale também
+  para a entregue: muda só essa linha do frontmatter, não o conteúdo. Se o PR da
+  antiga está aberto com `Closes`, o resumo diz para trocá-lo por `Refs`.
 - Com `requisitos.md`, o pedido pode já estar nele, numa rodada do `/fluxo:intake`:
   os requisitos novos e os riscados desde a última CR (veja o Histórico dele) são o
   que entra e o que sai. Spec nova ou alterada diz os `R*` que atende, e o resumo

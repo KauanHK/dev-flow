@@ -66,6 +66,9 @@ fecha sozinha quando o PR entra na branch padrão.
 - **Quebra** (passo 3): uma spec por Issue. Issues pequenas que mexem no mesmo lugar
   podem dividir uma spec. Issue que não cabe em 8 horas vira mais de uma spec, e só a
   última, que depende das outras, leva o número em `issues:`.
+- **Issue que volta ao mesmo grupo**, porque o problema voltou ou o PR saiu com
+  `Refs`: no change request, o número passa para a spec nova, e a antiga fica com
+  `issues: []`, também se já foi entregue. Só essa linha do frontmatter muda.
 - **Tipo da spec:** `fix` para erro, segurança e desempenho; `refactor` para
   manutenção que não muda comportamento; `feat` para pedido de funcionalidade.
 - **Proposta** (passo 5): a linha de cada spec diz as Issues que ela fecha.
@@ -78,14 +81,16 @@ Só quando alguma spec da execução tem `issues:`.
 
 - **PR da spec** (passo 13): a linha `Closes #12, closes #15`, uma palavra por Issue,
   antes da linha `Jira:`. Com critério de aceite não atendido no PR, a linha é
-  `Refs #12, #15`, e a Issue continua aberta.
+  `Refs #12, #15`, e a Issue continua aberta. Critério a que só falta o teste manual
+  não conta como não atendido.
 - **PR da branch de integração:** a mesma linha, com as Issues das specs que estão
   nele e que não ficaram com `Refs` (A20).
 - **Plano** (passo 5): se a branch que recebe o merge final não é a padrão do
   repositório (`gh repo view --json defaultBranchRef`), uma linha diz que as Issues
-  não fecham sozinhas e quais são.
+  não fecham sozinhas e quais são. Vale também para a branch que o usuário digitar na
+  resposta ao "Merge?".
 - **Relatório** (passo 14): com mais de 10 Issues num PR, lista as que o GitHub não
-  vai ligar, para o usuário fechar.
+  ligou, lidas do `closingIssuesReferences` do PR, para o usuário fechar.
 
 ### `SKILL.md` do `auditar`
 
