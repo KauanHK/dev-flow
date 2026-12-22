@@ -224,4 +224,6 @@ visibilidade, vale o mesmo: o achado de segurança não vira Issue.
 Falha no meio: siga com os outros e diga quais não saíram. Rodar de novo não duplica,
 por causa do passo 4.
 
-No chat, os links do que foi aberto e o que falhou.
+No chat, os links do que foi aberto e o que falhou. Com Issue aberta agora, uma
+linha em **Falta você** com o próximo passo, em outra sessão: `/fluxo:specs <tema>
+#12 #15`, com os números dessas Issues. As recusadas e os advisories ficam fora dela.
