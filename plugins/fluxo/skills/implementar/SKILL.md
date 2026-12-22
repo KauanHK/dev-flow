@@ -200,6 +200,11 @@ Staging; o hook pergunta a cada merge)
 - Se a verificação precisa de um arquivo ignorado que o `.worktreeinclude` não
   lista (um `.env`) e há specs em paralelo, pergunte aqui, uma vez para a execução.
   Não leia o conteúdo de `.env`.
+- Só com `issues:` em alguma spec da execução: veja a branch padrão do repositório,
+  o do `origin` (`gh repo view <dono>/<nome> --json defaultBranchRef`). Se a que
+  recebe o merge final (a `git.base`, também com branch de integração, ou o outro
+  alvo do `--merge`) não é ela, uma linha diz que as Issues não fecham sozinhas e
+  quais são.
 
 **A linha "Merge?"** oferece "não" e os alvos, com o recomendado primeiro:
 
@@ -211,7 +216,9 @@ Staging; o hook pergunta a cada merge)
   a `git.base` que você abre e não mergeia (passo 13). Se já existe, diga "já
   existe" no lugar de "nasce da".
 - **`git.base`:** recomendada quando a entrada é uma spec só.
-- A `git.producao` não entra como opção. O usuário pode digitar outra branch.
+- A `git.producao` não entra como opção. O usuário pode digitar outra branch. Se há
+  `issues:` e ela não é a padrão do repositório, diga antes de começar quais Issues
+  não fecham sozinhas.
 
 Em cada alvo, diga o que o push nele dispara: os workflows de
 `.github/workflows/` cujo `on.push.branches` casa com a branch (pelo `name:`
@@ -564,8 +571,15 @@ arquivos.>
 <Só se sobrou achado do /fluxo:revisar sem correção (`ajuste` ou `nota`): o achado e
 por que ficou. Remova a seção se não houver.>
 
+<Só com `issues:` na spec: `Closes #12, closes #15`.>
+
 Jira: <CHAVE>
 ```
+
+**Issues.** A linha do `issues:` tem uma palavra por Issue, porque o GitHub só fecha
+a que tem a sua. Com critério de aceite não atendido no PR, ela vira `Refs #12, #15`,
+e a Issue continua aberta. Critério a que só falta o teste manual não conta como não
+atendido.
 
 Se a spec tiver `jira`, no card: link remoto para o PR
 (`createJiraIssueRemoteIssueLink`), comentário curto com o PR e o que ficou pendente,
@@ -635,6 +649,9 @@ PR é seu.
 <Os achados que sobraram nos PRs das specs, com o PR de cada um. Remova a seção se
 não houver.>
 
+<Só se alguma spec do PR tem `issues:`: `Closes #12, closes #15`, com as Issues das
+specs que estão nele e cujo PR não ficou com `Refs`.>
+
 Jira: <ÉPICO>
 ```
 
@@ -654,6 +671,9 @@ houver de:
   filho para a `git.base`, senão o conteúdo não chega a ela. Com merge, o PR da
   branch de integração. Em branches locais, as branches;
 - a decisão que destrava cada spec parada, e o que precisa mudar na spec;
+- só com `issues:`: num PR para a branch padrão com mais de 10 Issues, o GitHub liga
+  só 10. Leia as ligadas (`gh pr view <n> --json closingIssuesReferences`) e liste as
+  outras da linha `Closes`, para o usuário fechar depois do merge;
 - o passo manual: migração, variável de ambiente, teste de tela;
 - rodar o `/fluxo:implementar` de novo, e depois de qual merge, para as specs que
   aguardam dependência ou vaga ou que faltam para o PR da integração;

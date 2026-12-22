@@ -24,6 +24,10 @@
 // `<pasta>/<item>.md`, ou estar no `toca` da spec, que o cria. Sem ela, a spec com
 // `ui:` ganha um aviso. O `ui:` só aceita `patterns/` e `components/`.
 //
+// O `issues:` de uma spec não cancelada (as Issues que o PR dela fecha) leva inteiros
+// positivos, sem `#`, e cada número fica numa spec só do grupo. Se a Issue existe não
+// é conferido: não há rede.
+//
 // `--self-check` roda os casos embutidos num diretório temporário.
 //
 // Sai com 1 se houver erro, e não imprime ondas nesse caso. Só usa a biblioteca
@@ -81,7 +85,7 @@ export function lerFrontmatter(texto) {
   }
   // Chave vazia sem itens embaixo é valor vazio, não lista.
   for (const [chave, valor] of Object.entries(dados)) {
-    if (Array.isArray(valor) && !valor.length && !["depende_de", "toca", "ui"].includes(chave)) {
+    if (Array.isArray(valor) && !valor.length && !["depende_de", "toca", "ui", "issues"].includes(chave)) {
       dados[chave] = "";
     }
   }
@@ -220,6 +224,47 @@ function validarUi(spec, ui, erros, avisos) {
   if (ui === undefined) avisos.push(`${caminho}: \`ui\` não conferido: falta \`--ui\``);
 }
 
+// Itens do `issues:` como estão escritos na spec. O `lerFrontmatter` não serve: ele
+// corta a linha em ` #` como comentário, e `[12, #15]` viraria `[12]` em silêncio.
+// Aqui, um `#` colado num número não abre comentário.
+function itensDeIssues(texto) {
+  const linhas = texto.match(/^---\r?\n([\s\S]*?)\r?\n---/)[1].split(/\r?\n/);
+  const i = linhas.findIndex((l) => l.startsWith("issues:"));
+  if (i < 0) return [];
+  const semComentario = (v) => limpar(v.replace(/(^|\s)#(?!\d).*$/, ""));
+  const valor = linhas[i].slice("issues:".length).trim();
+  if (valor.startsWith("[")) {
+    return valor.slice(1).split("]")[0].split(",").map(limpar).filter(Boolean);
+  }
+  if (semComentario(valor)) return [semComentario(valor)];
+  const itens = [];
+  for (const linha of linhas.slice(i + 1)) {
+    const item = linha.match(/^\s+-\s*(.*)$/);
+    if (item) itens.push(semComentario(item[1]));
+    else if (!/^\s*(#.*)?$/.test(linha)) break;
+  }
+  return itens;
+}
+
+// Confere o `issues:` de uma spec não cancelada. `donas` guarda, por número, a spec
+// do grupo que já o tem: em duas, o primeiro merge fecharia a Issue com trabalho
+// faltando.
+function validarIssues(spec, donas, erros) {
+  if (spec.status === "cancelada") return;
+  const { caminho } = spec;
+  for (const item of itensDeIssues(spec.texto)) {
+    if (item.includes("#")) {
+      erros.push(`${caminho}: issues "${item}": tire o \`#\`, vai só o número`);
+    } else if (!/^[1-9]\d*$/.test(item)) {
+      erros.push(`${caminho}: issues "${item}" não é um inteiro positivo`);
+    } else if (!donas.has(item)) {
+      donas.set(item, caminho);
+    } else if (donas.get(item) !== caminho) {
+      erros.push(`issues: ${item} está em duas specs: ${donas.get(item)} e ${caminho}`);
+    }
+  }
+}
+
 // Seções `##` do corpo, fora de blocos de código: [{ nome, linhas }].
 export function lerSecoes(texto) {
   const corpo = texto.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "");
@@ -314,11 +359,13 @@ export function checar(pastaGrupo, { pular = [], raiz, estrito = false, ui } = {
     const lido = lerGrupo(outra, []);
     if (lido) grupos.push(lido);
   }
+  const donasDeIssues = new Map();
   for (const g of grupos) {
     for (const spec of g.specs) {
       validarSpec(spec, g === grupo ? erros : [], g === grupo ? avisos : []);
       if (g === grupo) validarCorpo(spec, erros, avisos, estrito);
       if (g === grupo) validarUi(spec, ui, erros, avisos);
+      if (g === grupo) validarIssues(spec, donasDeIssues, erros);
       if (!spec.id) continue;
       if (porId.has(spec.id)) {
         erros.push(`id "${spec.id}" repetido: ${porId.get(spec.id).caminho} e ${spec.caminho}`);
@@ -575,6 +622,36 @@ function autoChecagem(escrever) {
     } finally {
       process.chdir(origem);
     }
+
+    // `issues:`: um grupo bom (inline, em bloco, `#` só no comentário e número
+    // repetido numa cancelada) e um ruim (não inteiro, com `#` e em duas specs).
+    const issuesBom = checar(
+      gravar(join(raiz, "issues-bom"), "isb", [
+        ["01-a.md", { issues: "[12, 15]  # fecha a #12 e a #15" }],
+        ["02-b.md", { issues: "  # ver a #12\n  - 16  # a #15\n  - 17" }],
+        ["03-c.md", { issues: "[12, #x]", status: "cancelada" }, "# Cancelada\n"],
+      ]),
+      { estrito: true },
+    );
+    if (issuesBom.erros.length) falhas.push(`issues: bom com erros:\n  ${issuesBom.erros.join("\n  ")}`);
+    const issuesRuim = checar(
+      gravar(join(raiz, "issues-ruim"), "isr", [
+        ["01-a.md", { issues: "[abc, 12, #15]" }],
+        ["02-b.md", { issues: "\n  - #16\n  - 12" }],
+        ["03-c.md", { issues: "#17" }],
+      ]),
+      { estrito: true },
+    ).erros;
+    for (const esperado of [
+      'issues "abc" não é um inteiro positivo',
+      'issues "#15": tire o `#`',
+      'issues "#16": tire o `#`',
+      'issues "#17": tire o `#`',
+      "issues: 12 está em duas specs",
+    ]) {
+      if (!issuesRuim.some((e) => e.includes(esperado))) falhas.push(`erro esperado não apareceu: ${esperado}`);
+    }
+    if (issuesRuim.length !== 5) falhas.push(`issues: um erro por problema:\n  ${issuesRuim.join("\n  ")}`);
   } finally {
     rmSync(raiz, { recursive: true, force: true });
   }

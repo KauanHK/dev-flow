@@ -66,6 +66,9 @@ fecha sozinha quando o PR entra na branch padrão.
 - **Quebra** (passo 3): uma spec por Issue. Issues pequenas que mexem no mesmo lugar
   podem dividir uma spec. Issue que não cabe em 8 horas vira mais de uma spec, e só a
   última, que depende das outras, leva o número em `issues:`.
+- **Issue que volta ao mesmo grupo**, porque o problema voltou ou o PR saiu com
+  `Refs`: no change request, o número sai da antiga e vai para a spec nova, também se
+  a antiga já foi entregue. Só essa linha do frontmatter dela muda.
 - **Tipo da spec:** `fix` para erro, segurança e desempenho; `refactor` para
   manutenção que não muda comportamento; `feat` para pedido de funcionalidade.
 - **Proposta** (passo 5): a linha de cada spec diz as Issues que ela fecha.
@@ -78,14 +81,16 @@ Só quando alguma spec da execução tem `issues:`.
 
 - **PR da spec** (passo 13): a linha `Closes #12, closes #15`, uma palavra por Issue,
   antes da linha `Jira:`. Com critério de aceite não atendido no PR, a linha é
-  `Refs #12, #15`, e a Issue continua aberta.
+  `Refs #12, #15`, e a Issue continua aberta. Critério a que só falta o teste manual
+  não conta como não atendido.
 - **PR da branch de integração:** a mesma linha, com as Issues das specs que estão
   nele e que não ficaram com `Refs` (A20).
 - **Plano** (passo 5): se a branch que recebe o merge final não é a padrão do
   repositório (`gh repo view --json defaultBranchRef`), uma linha diz que as Issues
-  não fecham sozinhas e quais são.
+  não fecham sozinhas e quais são. Vale também para a branch que o usuário digitar na
+  resposta ao "Merge?".
 - **Relatório** (passo 14): com mais de 10 Issues num PR, lista as que o GitHub não
-  vai ligar, para o usuário fechar.
+  ligou, lidas do `closingIssuesReferences` do PR, para o usuário fechar.
 
 ### `SKILL.md` do `auditar`
 
@@ -124,23 +129,23 @@ entra nela.
 
 ## Critérios de aceite
 
-- [ ] `issues: [12, 15]` passa no `specs.mjs --check`; `issues: [abc]` dá erro
+- [x] `issues: [12, 15]` passa no `specs.mjs --check`; `issues: [abc]` dá erro
       (teste).
-- [ ] `issues: [12, #15]` e `issues: [#12]` dão erro que manda tirar o `#` (teste).
-- [ ] O mesmo número em duas specs do grupo dá erro, e não dá se uma delas está
+- [x] `issues: [12, #15]` e `issues: [#12]` dão erro que manda tirar o `#` (teste).
+- [x] O mesmo número em duas specs do grupo dá erro, e não dá se uma delas está
       cancelada (teste).
-- [ ] Spec sem `issues:` e com `issues: []` tem a mesma saída de hoje, e os testes que
+- [x] Spec sem `issues:` e com `issues: []` tem a mesma saída de hoje, e os testes que
       já existem passam sem mudança.
 - [ ] Passo manual: `/fluxo:specs <tema> #<a> #<b>` propõe um grupo com uma spec por
       Issue, e a proposta diz a Issue de cada uma.
-- [ ] A skill `specs` recusa número de PR e advisory, e pergunta diante de Issue
+- [x] A skill `specs` recusa número de PR e advisory, e pergunta diante de Issue
       fechada ou já citada em outra spec.
 - [ ] Passo manual: o PR da spec leva `Closes #<a>`, e o merge na branch padrão fecha
       a Issue.
-- [ ] O modelo do PR da branch de integração leva o `Closes` das specs que estão nele,
+- [x] O modelo do PR da branch de integração leva o `Closes` das specs que estão nele,
       e o PR com critério não atendido leva `Refs`.
-- [ ] O plano do `implementar` avisa quando a base do merge final não é a branch
+- [x] O plano do `implementar` avisa quando a base do merge final não é a branch
       padrão, e não diz nada sobre Issues quando nenhuma spec tem `issues:`.
-- [ ] A `/fluxo:auditar` termina com o comando `/fluxo:specs` das Issues abertas, sem
+- [x] A `/fluxo:auditar` termina com o comando `/fluxo:specs` das Issues abertas, sem
       os advisories.
-- [ ] O README e a regra de contratos descrevem `issues:`, e o `version` subiu.
+- [x] O README e a regra de contratos descrevem `issues:`, e o `version` subiu.
