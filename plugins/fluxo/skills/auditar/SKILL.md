@@ -118,8 +118,10 @@ gh api repos/<dono>/<nome>/security-advisories --paginate
 | Issue fechada como resolvida, ou advisory publicado | volta à lista, com o link: o problema reapareceu |
 
 Issue fechada como duplicada (`stateReason` `DUPLICATE`) vale pelo estado da
-original, citada nos comentários dela (`gh issue view <n> --json comments`). Sem
-achar a original, trate como resolvida.
+original, que em geral está na mesma listagem, com o mesmo problema. Se não estiver
+clara, procure nos comentários da duplicada
+(`gh issue view <n> -R <dono>/<nome> --json comments`). Sem achá-la, trate como
+resolvida.
 
 Guarde os que não voltam, com o link e o estado: a lista os mostra.
 

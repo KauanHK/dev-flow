@@ -135,7 +135,8 @@ usa essa branch como base.
 1. Num repositório privado de teste, `/fluxo:auditar` lista os achados do
    repositório inteiro; com "abrir 1, 3; recusar 2", ficam duas Issues abertas e uma
    fechada como "not planned", com as labels.
-2. Rodar de novo no mesmo commit não lista nenhum dos três.
+2. Rodar de novo no mesmo commit não traz nenhum dos três como achado numerado: eles
+   aparecem só entre os omitidos, com o link.
 3. `/fluxo:specs <tema> #<a> #<b>`, com as duas Issues abertas, propõe um grupo com
    uma spec para cada uma, e o `specs.mjs --check` passa com o `issues:` delas.
 4. O `/fluxo:implementar` de uma delas abre um PR com `Closes #<a>`, e o merge na

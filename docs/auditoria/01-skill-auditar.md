@@ -203,7 +203,8 @@ Severidade: alta · Revisado em `238eda1`
       modelo, e nada é criado antes da resposta.
 - [ ] Passo manual: com `abrir 1; recusar 2`, a 1 fica aberta com as duas labels, a 2
       fica fechada como "not planned", e um achado não citado não aparece no GitHub.
-- [ ] Passo manual: a segunda rodada no mesmo commit não lista os itens 1 e 2.
+- [ ] Passo manual: a segunda rodada no mesmo commit não traz os itens 1 e 2 como
+      achados numerados; eles aparecem só entre os omitidos, com o link.
 - [ ] Passo manual, num repositório público de teste: o achado de segurança escolhido
       vira rascunho de advisory, e nenhuma Issue o cita; o recusado termina fechado,
       ou a skill pede para fechá-lo à mão.
