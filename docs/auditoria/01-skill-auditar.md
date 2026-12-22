@@ -185,13 +185,13 @@ Severidade: alta · Revisado em `238eda1`
 
 ## Critérios de aceite
 
-- [ ] O `auditor` tem `model: opus` e `effort: medium`, não tem Edit nem Write, e as
+- [x] O `auditor` tem `model: opus` e `effort: medium`, não tem Edit nem Write, e as
       regras dele proíbem mudar o repositório e o GitHub.
-- [ ] Com `agentes.auditar` no `fluxo.yml`, a skill manda passar o modelo e o esforço
+- [x] Com `agentes.auditar` no `fluxo.yml`, a skill manda passar o modelo e o esforço
       de lá; sem a chave, não passa.
-- [ ] A skill define o escopo para as quatro entradas: vazia (repositório inteiro),
+- [x] A skill define o escopo para as quatro entradas: vazia (repositório inteiro),
       pasta, módulo e intervalo de commits.
-- [ ] O `allowed-tools` não tem nenhum comando que escreve no GitHub.
+- [x] O `allowed-tools` não tem nenhum comando que escreve no GitHub.
 - [ ] Passo manual, num repositório privado de teste com um erro e uma falha de
       segurança plantados: a lista traz os dois, com título, labels e corpo no
       modelo, e nada é criado antes da resposta.
@@ -201,10 +201,10 @@ Severidade: alta · Revisado em `238eda1`
 - [ ] Passo manual, num repositório público de teste: o achado de segurança escolhido
       vira rascunho de advisory, e nenhuma Issue o cita; o recusado termina fechado,
       ou a skill pede para fechá-lo à mão.
-- [ ] A skill diz que, sem permissão para o advisory ou sem saber a visibilidade, o
+- [x] A skill diz que, sem permissão para o advisory ou sem saber a visibilidade, o
       achado de segurança não vira Issue.
 - [ ] Passo manual: num repositório sem `.claude/fluxo.yml`, a auditoria roda e avisa,
       sem chamar a `iniciar`.
 - [ ] Um segredo plantado aparece na lista pelo local e pelo tipo, sem o valor.
-- [ ] `python3 scripts/checar.py skills` e `referencias` passam com a skill nova no
+- [x] `python3 scripts/checar.py skills` e `referencias` passam com a skill nova no
       README e no `.claude/CLAUDE.md`, e o `version` subiu.
