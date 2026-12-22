@@ -46,6 +46,7 @@ instalação feita pelo `/plugin` é uma cópia: depois de editar as skills, sub
 | `/fluxo:jira <pasta do grupo> [--sprint [<sprint>]] [--confirmado]` | Espelha o grupo no Jira: épico, cards, links "bloqueia" e estimativa. Grava as chaves nas specs. Com `--confirmado`, segue sem perguntar e publica as chaves num PR (para rotinas na cloud) |
 | `/fluxo:implementar <spec, grupo ou chave> [--merge <branch>]` | Confere o grupo com o `specs.mjs` (com `--ui` se há `ui:`), mostra um plano curto e espera a aprovação. Depois roda as ondas: as specs da mesma onda que não tocam os mesmos arquivos vão em paralelo, cada uma numa worktree em `../<repo>-<id>`. Divide cada spec em etapas, implementa, revisa e corrige com subagentes (a etapa de interface recebe os docs de UI do `ui:`), e entrega em branches locais ou em PRs, empilhados ou não, com o card atualizado e no máximo `git.limite_prs` PRs de spec abertos. Se você autorizar na linha "Merge?" do plano (ou com `--merge`), espera os checks de cada PR, corrige o CI que falhar e faz o merge no alvo: a branch de integração do grupo, cujo PR para a base fica para você, ou a base |
 | `/fluxo:revisar [PR, branch ou spec] [--base <branch>] [--comentar]` | Confere a implementação contra a spec, os padrões das camadas do diff e os docs de UI do `ui:` num agente que só lê, e devolve um relatório com veredito. Com `--comentar`, publica o relatório no PR |
+| `/fluxo:auditar [pasta \| módulo \| <de>..<até>]` | Audita o código que já está no repositório, com um subagente por área que só lê, e mostra os achados numerados por severidade. Só o que você escolher vai para o GitHub, como Issue ou, para segurança em repositório público, como rascunho de advisory (veja "Auditoria") |
 | `/fluxo:entregar [vX.Y.Z] [--plano \| --executar <arquivo>]` | Depois dos merges: redireciona para a base os PRs filhos cujo pai teve merge, escreve a entrada do changelog num PR para a base, abre o PR de release para a produção, conclui os cards que chegaram à produção e fecha o épico do grupo entregue. Cada rodada para no próximo merge. Sem terminal: `--plano` só levanta e grava o plano em `.fluxo/entrega/plano.json`, sem publicar nada; `--executar <arquivo>` faz as ações do plano aprovado e só elas, ou grava `divergiu` se o estado mudou (veja "Na cloud") |
 | `/fluxo:apontar-horas [AAAA-MM-DD]` | No fim do dia: mede pelos transcripts do Claude Code o tempo em que você interagiu, em todos os projetos, e propõe os worklogs por card (implementação) e por épico (planejamento e gestão do grupo). Você ajusta, acrescenta o que fez fora do Claude e confirma; só então ele lança. Grupo sem épico fica pendente até o `/fluxo:jira` criá-lo |
 | `/fluxo:reporter [<pasta do grupo ou épico>] [--de AAAA-MM-DD --ate AAAA-MM-DD]` | Compara as horas lançadas no Jira com as estimadas nas specs. Por grupo: o desvio por spec e por tipo, o planejamento lançado no épico e o real contra o orçamento; com o grupo entregue, grava o fechamento em `horas.md`, que calibra o `estimator`. Por período: as horas do cliente, para o faturamento. Só lê o Jira |
@@ -219,6 +220,38 @@ no nome fora do kebab-case. Roda da raiz do repositório e sai `1` com erro:
 node plugins/fluxo/skills/ui/ui.mjs --check docs/ui
 ```
 
+## Auditoria
+
+O `/fluxo:auditar` procura no código que já está na base o que o `/fluxo:revisar`,
+que olha o diff de uma spec, não procura: bug, falha de segurança, problema de
+desempenho e de manutenção (testes inclusive). Sem argumento, audita o repositório
+inteiro; com um, só a pasta, o módulo ou o que um intervalo de commits criou ou
+expôs. Cada área vai para um `fluxo:auditor` que só lê (opus, esforço medium,
+trocados pela chave `agentes.auditar`), até 6 ao mesmo tempo, e o verificador de
+dependências que o projeto já tem (`npm audit`, `pip-audit`) roda sem instalar nada.
+Não há um segundo agente conferindo os achados: quem filtra é você, na lista.
+Funciona sem `.claude/fluxo.yml`, com aviso e sem os padrões do perfil.
+
+Numa sessão só de auditoria, a lista mostra cada achado como vai sair, com destino,
+título, labels e corpo, e nada é publicado antes da resposta (`abrir 1, 3;
+recusar 2`):
+
+| Sua resposta | O que acontece no GitHub |
+|---|---|
+| abrir | Issue com a label do tipo (`bug`, `segurança`, `desempenho`, `manutenção`) e a da severidade (`severidade: crítica`, `alta`, `média` ou `baixa`). Segurança em repositório público vira rascunho de Security Advisory, privado |
+| recusar | A Issue é criada e fechada como "not planned"; o advisory, criado e fechado. O achado não volta |
+| não citar | Nada. O achado pode voltar na próxima rodada |
+
+A rodada seguinte não repete o que tem Issue ou advisory em aberto, nem o recusado; o
+que foi fechado como resolvido e reapareceu volta, com o link do anterior. A Issue
+fechada como duplicada segue a original. Os omitidos por já existirem aparecem
+embaixo da lista, com o link, e você pode trazer um de volta. Em repositório público,
+sem administrá-lo, a API só mostra os advisories publicados, e a lista avisa que a
+comparação é parcial. Sem permissão para criar o advisory (é preciso administrar o
+repositório), o achado fica só no chat e nunca vira Issue pública. Segredo achado no
+código é citado pelo local e pelo tipo, nunca pelo valor. A auditoria não corrige
+nada e não abre PR.
+
 ## Regras que o plugin segue
 
 - No chat, as skills escrevem só o que você precisa fazer em seguida e o que fugiu do
@@ -241,6 +274,8 @@ node plugins/fluxo/skills/ui/ui.mjs --check docs/ui
   quando o grupo chega inteiro. Quem move é o `/fluxo:entregar`.
 - Um PR filho cujo pai teve merge é redirecionado para a base antes do merge dele;
   senão, o conteúdo cai na branch do pai e não chega à base.
+- Issue, label e advisory do `/fluxo:auditar` só saem com a sua escolha na lista.
+  Falha de segurança de repositório público nunca vai para um lugar público.
 - Escrita no Jira só depois de confirmação. Numa rotina sem ninguém para
   responder, o `--confirmado` do `/fluxo:jira` é essa confirmação; nesse modo
   toda pergunta vira parada.

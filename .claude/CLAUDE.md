@@ -69,6 +69,8 @@ se encadeiam pelos artefatos que gravam no repositório do projeto.
 - `implementar` orquestra `agents/implementador.md`, `revisor.md` e `corretor.md`
   por onda, em worktrees, e entrega em branches ou PRs, com merge se autorizado.
 - `revisar` roda o `agents/revisor.md` em fork, só leitura, e devolve um veredito.
+- `auditar` audita a base com um `agents/auditor.md` por área, só leitura, e abre as
+  Issues ou os advisories que o usuário escolher na lista.
 - `entregar` fecha o ciclo depois dos merges (pilhas, changelog, release, Jira); com
   `--plano` e `--executar`, faz a entrega sem terminal.
 - `apontar-horas` mede o tempo do usuário nos transcripts e lança os worklogs.
