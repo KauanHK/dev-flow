@@ -45,7 +45,8 @@ nunca pelo valor: no chat, na Issue, no advisory e no prompt de um subagente.
 - Leia `.claude/fluxo.yml`. Sem ele, siga sem os padrões do perfil e avise na lista.
   Não rode a skill `iniciar`.
 - O repositório no GitHub é o do `origin` (`git remote get-url origin`):
-  `gh repo view <dono>/<nome> --json nameWithOwner,url,visibility,hasIssuesEnabled`.
+  `gh repo view <dono>/<nome>
+  --json nameWithOwner,url,visibility,hasIssuesEnabled,viewerPermission`.
   Daqui em diante, passe `-R <dono>/<nome>` nos `gh issue` e `gh label` e escreva
   `<dono>/<nome>` nos caminhos do `gh api`: num fork, sem isso o `gh` pode ir para o
   `upstream`.
@@ -91,7 +92,8 @@ O prompt leva, porque o auditor começa sem contexto:
 - com intervalo de commits, o `<de>..<até>`.
 
 **Dependências.** Com o manifesto delas no escopo, rode você o verificador que o
-projeto já tem (`npm audit`, `pip-audit`), sem `--fix` e sem instalar nada.
+projeto já tem (`npm audit`, `pip-audit`), sem instalar nada. Nunca rode
+`npm audit fix` nem `pip-audit --fix`: eles alteram o lockfile ou instalam.
 Vulnerabilidade conhecida é achado de segurança, um por dependência. Sem a
 ferramenta, ou se ela precisar instalar para conferir, o item vai para "não coberto".
 
@@ -115,8 +117,17 @@ gh api repos/<dono>/<nome>/security-advisories --paginate
 | Issue fechada como "not planned", ou advisory fechado (`closed`) | não volta à lista: foi recusado |
 | Issue fechada como resolvida, ou advisory publicado | volta à lista, com o link: o problema reapareceu |
 
-Se não deu para ler os advisories de um repositório público, avise na lista: um
-achado de segurança pode já estar lá.
+Issue fechada como duplicada (`stateReason` `DUPLICATE`) vale pelo estado da
+original, citada nos comentários dela (`gh issue view <n> --json comments`). Sem
+achar a original, trate como resolvida.
+
+Guarde os que não voltam, com o link e o estado: a lista os mostra.
+
+Em repositório público, sem `ADMIN` no `viewerPermission`, a API devolve só os
+advisories publicados e omite, sem erro, os rascunhos e os fechados. Avise na lista
+que a comparação é parcial e que criar o advisory pode falhar (gerente de segurança
+também pode criar). Se a leitura der erro, avise também: um achado de segurança pode
+já estar lá.
 
 ## 5. Lista
 
@@ -136,8 +147,13 @@ e do jeito que vai sair:
   uma linha **Antes:** com o link do anterior. Nada de dado pessoal nem de trecho de
   log de cliente.
 
-Embaixo, o repositório onde vai sair (público ou privado), o que não foi coberto e os
-avisos do passo 1.
+Embaixo da lista:
+
+- **omitidos por já existirem**, uma linha cada: o problema, o link e o estado. O
+  usuário pode pedir um de volta: ele entra na lista como item numerado, com a linha
+  **Antes:**;
+- o repositório onde vai sair (público ou privado), o que não foi coberto e os avisos
+  dos passos 1 e 4.
 
 Termine com o formato da resposta, `abrir 1, 3; recusar 2` ("abrir todos" vale): o
 aberto é publicado; o recusado é registrado já fechado e não volta; o que não for
@@ -147,11 +163,13 @@ que não dá para publicar, a lista termina no motivo, sem o formato da resposta
 - Número que não existe, ou o mesmo nos dois lados: pergunte.
 - Pedido de mudança num item (severidade, texto, juntar dois): aplique e mostre o
   item mudado de novo antes de publicar.
-- Sem nenhum achado, uma linha, sem pedir resposta.
+- Sem nenhum achado na lista, uma linha, sem pedir resposta, e os omitidos embaixo,
+  se houver.
 
 ## 6. Publicar
 
-Só os números citados na resposta.
+Só os números citados na resposta. Nem Issue nem advisory leva `Co-Authored-By`,
+"Generated with" ou outra atribuição.
 
 **Labels.** Só nas Issues: veja as que existem com
 `gh label list -R <dono>/<nome> --limit 1000` e crie, das que serão usadas, as que

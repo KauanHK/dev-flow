@@ -243,10 +243,14 @@ recusar 2`):
 | não citar | Nada. O achado pode voltar na próxima rodada |
 
 A rodada seguinte não repete o que tem Issue ou advisory em aberto, nem o recusado; o
-que foi fechado como resolvido e reapareceu volta, com o link do anterior. Sem
-permissão para criar o advisory (é preciso administrar o repositório), o achado fica
-só no chat e nunca vira Issue pública. Segredo achado no código é citado pelo local e
-pelo tipo, nunca pelo valor. A auditoria não corrige nada e não abre PR.
+que foi fechado como resolvido e reapareceu volta, com o link do anterior. A Issue
+fechada como duplicada segue a original. Os omitidos por já existirem aparecem
+embaixo da lista, com o link, e você pode trazer um de volta. Em repositório público,
+sem administrá-lo, a API só mostra os advisories publicados, e a lista avisa que a
+comparação é parcial. Sem permissão para criar o advisory (é preciso administrar o
+repositório), o achado fica só no chat e nunca vira Issue pública. Segredo achado no
+código é citado pelo local e pelo tipo, nunca pelo valor. A auditoria não corrige
+nada e não abre PR.
 
 ## Regras que o plugin segue
 
