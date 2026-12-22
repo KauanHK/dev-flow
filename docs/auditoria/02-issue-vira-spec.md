@@ -67,8 +67,8 @@ fecha sozinha quando o PR entra na branch padrão.
   podem dividir uma spec. Issue que não cabe em 8 horas vira mais de uma spec, e só a
   última, que depende das outras, leva o número em `issues:`.
 - **Issue que volta ao mesmo grupo**, porque o problema voltou ou o PR saiu com
-  `Refs`: no change request, o número passa para a spec nova, e a antiga fica com
-  `issues: []`, também se já foi entregue. Só essa linha do frontmatter muda.
+  `Refs`: no change request, o número sai da antiga e vai para a spec nova, também se
+  a antiga já foi entregue. Só essa linha do frontmatter dela muda.
 - **Tipo da spec:** `fix` para erro, segurança e desempenho; `refactor` para
   manutenção que não muda comportamento; `feat` para pedido de funcionalidade.
 - **Proposta** (passo 5): a linha de cada spec diz as Issues que ela fecha.
