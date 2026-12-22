@@ -80,7 +80,8 @@ Os subagentes seguem os padrões de `plugins/fluxo/padroes/<perfil>/<camada>.md`
 escolhidos pelo `padroes:` do `fluxo.yml` e pelos `paths:` de cada camada
 (`plugins/fluxo/padroes/README.md`). O hook `plugins/fluxo/hooks/guarda-git.py`
 (`PreToolUse` de `Bash`) pergunta antes de merge, push em protegida e force push, e
-nega coautoria; o comportamento está na seção "Hook de proteção do git" do README.
+nega coautoria e o que os subagentes não podem fazer; o comportamento está na seção
+"Hook de proteção do git" do README.
 
 Regras que carregam sozinhas ao abrir os arquivos que cobrem:
 

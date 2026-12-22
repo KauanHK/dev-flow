@@ -48,7 +48,7 @@ fica velha antes do merge.>
 ## Critérios de aceite
 
 - [ ] <Um comportamento por item, verificável por teste ou por um passo manual
-      descrito.>
+      descrito. Inclua o que pode parecer pronto e estar errado.>
 
 ## Perguntas em aberto
 

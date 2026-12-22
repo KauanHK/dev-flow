@@ -27,6 +27,8 @@ origem ainda não segue em todo lugar. Vale o de sempre: onde o código vizinho
 segue outro jeito sem regra do projeto que o registre, o subagente segue o vizinho
 e cita a diferença, e o revisor a trata como `nota`.
 
+Como escolher o que cobre uma etapa, um diff ou uma área está em `padroes/montar.md`.
+
 ## Precedência
 
 Do mais geral para o mais específico; onde dois divergem, vale o de baixo.

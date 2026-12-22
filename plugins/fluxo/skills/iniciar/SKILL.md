@@ -108,6 +108,26 @@ No chat, o link do arquivo, para o usuário conferir e commitar, e uma linha par
 valor que você escolheu sem perguntar e que muda o comportamento (o `limite_prs`, o
 perfil de `padroes`). Não repita o arquivo.
 
-Com `ui` preenchido e a pasta ainda inexistente, feche sugerindo
+Com `ui` preenchido e a pasta ainda inexistente, sugira
 `/fluxo:ui`, que explora o frontend e cria os docs de UI com a sua aprovação. Projeto
 sem interface (`ui` vazio) ou com a pasta já criada não recebe a sugestão.
+
+## 4. Proteções do projeto
+
+O que uma skill pede ainda depende do modelo. O que não pode falhar nem uma vez fica
+fora dele: numa regra `deny`, num check do CI ou na proteção da branch. Veja o que
+falta no projeto e proponha, na mesma mensagem do link, uma lista numerada só com o
+que falta. Grave só o que o usuário escolher, sem commit; o que já existe não
+aparece.
+
+| Proteção | Falta quando | O que propor |
+|---|---|---|
+| CI em PR | nenhum workflow de `.github/workflows/` roda em `pull_request` | um workflow que roda os comandos da `verificacao` em todo PR, sem `if:` no job (job pulado conta como aprovado) e sem secret de deploy. Sem ele, o `/fluxo:implementar` nunca faz merge |
+| Checks exigidos na `git.base` | `gh api repos/{owner}/{repo}/rules/branches/<base>` e `…/branches/<base>/protection` não exigem nenhum | exigir PR e o job do CI pelo nome, no GitHub. É o usuário quem aplica: dê o comando. Se a API responder que o plano do repositório não tem a proteção, não proponha |
+| Regras `deny` | o `.claude/settings.json` não cobre os itens de `modelos/settings.json` | juntar os que faltam ao arquivo, sem tirar nada dele, mais os arquivos ignorados com segredo (pelo nome, sem ler: `git ls-files --others --ignored --exclude-standard --directory`) e os comandos sem volta dos scripts do projeto (`npm publish`, deploy) |
+| Roteiro `verify` | há aplicação para subir e não há `.claude/skills/verify/SKILL.md` | rodar `/verify` uma vez, que é comando do usuário: ele sobe a aplicação e grava o roteiro. Depois, a `verificacao` pode apontar para ele |
+| `REVIEW.md` | não existe na raiz | criar pelo `modelos/REVIEW.md`, perguntando ao usuário qual é a falha grave do projeto. O `/fluxo:revisar` e o `/code-review` o leem |
+
+As regras `deny` valem para todos e nem o usuário as libera na conversa. Por isso
+ficam de fora o `gh pr merge` e o push, em que o hook do fluxo pergunta, e o
+`git restore`, que os subagentes usam para desfazer um arquivo.

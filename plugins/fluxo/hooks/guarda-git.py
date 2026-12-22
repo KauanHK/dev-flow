@@ -19,6 +19,17 @@ E nega (`permissionDecision: deny`) o `git commit` e o `gh pr create`/`edit` cuj
 texto leva coautoria: uma linha `Co-Authored-By: Nome <e-mail>` ou "Generated with
 Claude Code". No fluxo, nada sai com coautoria.
 
+Nega também, só nos subagentes do fluxo (o `agent_type` que o Claude Code manda ao
+hook), o que a definição de cada um proíbe:
+
+- `implementador` e `corretor`: push, trocar de branch, `rebase`, `reset`, `merge` (o
+  corretor pode `git merge origin/<alvo>`), `clean`, `stash` e `worktree`, e toda
+  escrita no GitHub pelo `gh`;
+- `revisor` e `auditor`: o mesmo e o que mais muda o repositório (`add`, `commit`,
+  `restore`…). O `revisor` pode `gh pr comment`, do `--comentar`.
+
+Na sessão principal nada disso vale: ela é quem cuida de branch, push e PR.
+
 O resto passa sem saída, e a permissão segue o fluxo normal do Claude Code. É uma
 grade de proteção, não uma barreira de segurança: a análise do comando é de
 melhor esforço e erra para o lado de perguntar.
@@ -64,6 +75,33 @@ PADRAO_PROTEGIDAS = {"main", "master"}
 COAUTORIA = re.compile(
     r"co-authored-by:[^\n<]*<[^>\n]*@[^>\n]*>|generated with \[?claude code", re.IGNORECASE
 )
+SEM_COAUTORIA = "No fluxo, nada sai com coautoria: tire a linha e rode de novo"
+
+# Subagentes do fluxo (`agent_type` do hook, `fluxo:<nome>`): o que a definição de cada
+# um proíbe, com o que dizer a ele. A regra no prompt depende do modelo; esta, não.
+PREFIXO_AGENTE = "fluxo:"
+AGENTES_QUE_ESCREVEM = {"implementador", "corretor"}
+AGENTES_SO_LEITURA = {"revisor", "auditor"}
+GIT_DO_ORQUESTRADOR = {
+    "push": "o push é de quem chamou você",
+    "switch": "você fica na branch em que está",
+    "checkout": "você fica na branch em que está; para desfazer um arquivo, use"
+    " `git restore <arquivo>`",
+    "rebase": "a base da branch é de quem chamou você",
+    "reset": "ele descarta trabalho; para tirar um arquivo do índice, use"
+    " `git restore --staged <arquivo>`",
+    "merge": "o merge é de quem chamou você",
+    "clean": "ele apaga arquivos que o git não recupera; apague pelo nome os que você criou",
+    "stash": "o stash é um só para todas as worktrees; faça um commit ou use `git show`",
+    "worktree": "as worktrees são de quem chamou você",
+}
+GIT_QUE_ESCREVE = {
+    "add", "am", "apply", "cherry-pick", "commit", "mv", "pull", "restore", "revert", "rm",
+}
+OPCOES_GIT_MERGE_COM_VALOR = {"-m", "-F", "--file", "-s", "--strategy", "-X", "--strategy-option"}
+GRUPOS_GH = {"pr", "issue", "release", "label", "repo", "workflow", "run"}
+LEITURA_GH = {"view", "list", "diff", "checks", "status", "watch", "download", "clone"}
+CAMPOS_GH_API = ("-f", "-F", "--field", "--raw-field", "--input")
 
 # Entrega sem terminal (spec entrega-03): o force push que o plano aprovado lista.
 PLANO_PY = os.path.join(
@@ -485,9 +523,74 @@ def analisar_merge(args, diretorio, protegidas):
     return motivos
 
 
-def analisar(comando, cwd, negar=None, pushes=None):
+def subagente_do_fluxo(entrada):
+    """Nome do subagente do fluxo que roda o comando, sem o prefixo, ou None."""
+    tipo = entrada.get("agent_type") or ""
+    nome = tipo.removeprefix(PREFIXO_AGENTE)
+    conhecidos = AGENTES_QUE_ESCREVEM | AGENTES_SO_LEITURA
+    return nome if tipo != nome and nome in conhecidos else None
+
+
+def merge_do_corretor(args):
+    """Se o `git merge` é o que o corretor faz: `origin/<alvo>`, ou o fim dele."""
+    posicionais = []
+    i = 0
+    while i < len(args):
+        if args[i] in ("--abort", "--continue"):
+            return True
+        if args[i] in OPCOES_GIT_MERGE_COM_VALOR:
+            i += 1
+        elif not args[i].startswith("-"):
+            posicionais.append(args[i])
+        i += 1
+    return len(posicionais) == 1 and posicionais[0].startswith("origin/")
+
+
+def barrar_git(agente, subcomando, args):
+    """Por que o subagente não pode rodar este `git`, ou "" se pode."""
+    if subcomando in GIT_QUE_ESCREVE and agente in AGENTES_SO_LEITURA:
+        return f"`git {subcomando}` muda o repositório, e você só lê"
+    if subcomando not in GIT_DO_ORQUESTRADOR:
+        return ""
+    if agente in AGENTES_QUE_ESCREVEM and (
+        (subcomando == "checkout" and "--" in args)
+        or (subcomando == "clean" and {"-n", "--dry-run"} & set(args))
+        or (subcomando == "merge" and agente == "corretor" and merge_do_corretor(args))
+    ):
+        return ""
+    if (subcomando, *args[:1]) in (("worktree", "list"), ("stash", "list"), ("stash", "show")):
+        return ""
+    return f"`git {subcomando}` não é do {agente}: {GIT_DO_ORQUESTRADOR[subcomando]}"
+
+
+def barrar_gh(agente, args):
+    """Por que o subagente não pode rodar este `gh`, ou "" se só lê."""
+    grupo, acao = (args + ["", ""])[:2]
+    if grupo == "api":
+        metodo = ""
+        campos = False
+        for i, arg in enumerate(args):
+            if arg in ("-X", "--method"):
+                metodo = (args + [""])[i + 1]
+            elif arg.startswith("--method="):
+                metodo = arg.split("=", 1)[1]
+            elif arg.startswith("-X"):
+                metodo = arg[2:]
+            campos = campos or arg.startswith(CAMPOS_GH_API)
+        escreve = metodo.upper() != "GET" if metodo else campos
+    else:
+        escreve = grupo in GRUPOS_GH and bool(acao) and acao not in LEITURA_GH
+        if agente == "revisor" and (grupo, acao) == ("pr", "comment"):
+            escreve = False
+    if not escreve:
+        return ""
+    return f"`gh {grupo} {acao}` escreve no GitHub, e isso é de quem chamou você"
+
+
+def analisar(comando, cwd, negar=None, pushes=None, agente=None):
     """Motivos para perguntar. Os motivos para negar vão para a lista `negar`.
 
+    Com `agente` (um subagente do fluxo), o que a definição dele proíbe é negado.
     Cada `git push` num repositório do fluxo vai para a lista `pushes`, como o
     `analisar_push` o descreve.
     """
@@ -500,16 +603,20 @@ def analisar(comando, cwd, negar=None, pushes=None):
         if not palavras:
             continue
         programa = os.path.basename(palavras[0])
+        if agente and programa == "gh":
+            barrado = barrar_gh(agente, palavras[1:])
+            if barrado and achar_config(diretorio):
+                negar.append(barrado)
 
         if programa in ("cd", "pushd") and len(palavras) > 1:
             diretorio = os.path.normpath(os.path.join(diretorio, os.path.expanduser(palavras[1])))
         elif programa in ("bash", "sh", "zsh") and "-c" in palavras:
             interno = palavras[palavras.index("-c") + 1 :]
             if interno:
-                motivos += analisar(interno[0], diretorio, negar, pushes)
+                motivos += analisar(interno[0], diretorio, negar, pushes, agente)
         elif programa == "gh" and palavras[1:2] == ["pr"] and palavras[2:3] in (["create"], ["edit"]):
             if COAUTORIA.search(comando) and achar_config(diretorio):
-                negar.append("o corpo do PR leva coautoria (Generated with Claude Code)")
+                negar.append(f"o corpo do PR leva coautoria (Generated with Claude Code). {SEM_COAUTORIA}")
         elif programa == "gh" and palavras[1:3] == ["pr", "merge"]:
             config = achar_config(diretorio)
             if config:
@@ -526,9 +633,13 @@ def analisar(comando, cwd, negar=None, pushes=None):
                 if palavras[i] == "-C" and i + 1 < len(palavras):
                     alvo = os.path.normpath(os.path.join(alvo, os.path.expanduser(palavras[i + 1])))
                 i += 2 if palavras[i] in OPCOES_GIT_COM_VALOR else 1
+            if agente and i < len(palavras):
+                barrado = barrar_git(agente, palavras[i], palavras[i + 1 :])
+                if barrado and achar_config(alvo):
+                    negar.append(barrado)
             if i < len(palavras) and palavras[i] == "commit":
                 if COAUTORIA.search(comando) and achar_config(alvo):
-                    negar.append("a mensagem do commit leva coautoria (Co-Authored-By)")
+                    negar.append(f"a mensagem do commit leva coautoria (Co-Authored-By). {SEM_COAUTORIA}")
             elif i < len(palavras) and palavras[i] == "push":
                 config = achar_config(alvo)
                 if config:
@@ -770,14 +881,18 @@ def branches_liberadas(comando, push, plano):
 def main():
     entrada = json.load(sys.stdin)
     comando = (entrada.get("tool_input") or {}).get("command") or ""
-    if not re.search(r"\b(push|merge)\b", comando) and not COAUTORIA.search(comando):
+    agente = subagente_do_fluxo(entrada)
+    arriscado = re.search(r"\b(push|merge)\b", comando) or COAUTORIA.search(comando)
+    if not arriscado and not (agente and re.search(r"\b(git|gh)\b", comando)):
         return
     cwd = entrada.get("cwd") or os.getcwd()
     negar = []
     pushes = []
     try:
-        motivos = analisar(comando, cwd, negar, pushes)
+        motivos = analisar(comando, cwd, negar, pushes, agente)
     except Exception as erro:  # comando que não deu para analisar: pergunte
+        if not arriscado:  # só um subagente lendo: não pare a execução por isso
+            return
         motivos = [f"não consegui analisar o comando ({erro})"]
         pushes = []
     liberadas = []
@@ -794,7 +909,7 @@ def main():
                 liberadas = []
     if negar:
         decisao = "deny"
-        razao = "; ".join(dict.fromkeys(negar)) + ". No fluxo, nada sai com coautoria: tire a linha e rode de novo"
+        razao = "; ".join(dict.fromkeys(negar))
     elif liberadas:
         decisao = "allow"
         razao = "; ".join(f"force push de `{branch}` aprovado no plano" for branch in liberadas)

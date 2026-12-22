@@ -56,11 +56,14 @@ ou `git.base`. Rode `git fetch origin` e leia `git diff origin/<base>...<branch>
 `origin` (entrega em branches locais), e a ref remota de uma que não existe
 localmente.
 
-**Só as correções (`--desde <commit>`).** É a segunda revisão do
-`/fluxo:implementar`, depois de uma correção. O alvo é `git diff <commit>..<branch>`
-e `git log <commit>..<branch>`, os commits da correção, e o prompt traz os achados
-da revisão anterior. Siga o passo 3 só nesse diff e no relatório do passo 4 com as
-mudanças de lá: não revise de novo o que já foi revisado.
+**Só as correções (`--desde <commit>`).** É a revisão do `/fluxo:implementar` depois
+de uma correção, da revisão ou do CI. O alvo são os commits da branch desde esse
+(`git log -p --first-parent --no-merges <commit>..<branch>`), e o prompt traz os
+achados da revisão anterior, com o que o corretor contestou, ou o log do CI. De um
+merge do alvo no intervalo, confira só a resolução do conflito (`git show
+--remerge-diff <merge>`): o que veio do alvo não é desta spec. Siga o passo 3 só
+nesse diff e no relatório do passo 4 com as mudanças de lá: não revise de novo o que
+já foi revisado.
 
 ## 2. Ler a spec
 
@@ -69,61 +72,56 @@ mudanças de lá: não revise de novo o que já foi revisado.
 - A spec: Desenho, Fora de escopo e Critérios de aceite.
 - As specs do `depende_de`, só o que elas entregam e esta usa.
 - O `CLAUDE.md` do projeto, pelas convenções.
-- Os padrões das camadas que o diff toca, montados como no passo 8 do
-  `implementar`, com os arquivos do diff no lugar dos da etapa:
-  1. O perfil é `padroes` do `fluxo.yml`; sem a chave, ou `nenhum`, não há
-     camadas do plugin. As camadas do perfil são os arquivos de
-     `<padrões do plugin>/<perfil>/`. A pasta `<padrões do plugin>` é
-     `${CLAUDE_PLUGIN_ROOT}/padroes`; se a variável aparecer sem valor, use a
-     pasta indicada no prompt, ou `../../padroes` a partir da pasta deste
-     `SKILL.md`.
-  2. Uma camada entra quando algum padrão do `paths:` do frontmatter dela cobre
-     um arquivo do diff.
-  3. Para cada camada, o arquivo do plugin e `.claude/rules/<camada>.md` do
-     projeto, se existir; com `substitui: true` nela, só ela. Onde divergem, vale
-     a do projeto.
-  4. As outras regras de `.claude/rules/` cujos `paths:` cobrem arquivos do diff,
-     e as sem `paths:`.
-- Com `ui:` no `fluxo.yml` e a pasta existente, os docs de UI do diff, à parte dos
-  padrões, montados como em "Docs de UI da etapa" no passo 8 do `implementar`, com
-  os arquivos do diff no lugar dos da etapa e o `ui:` da spec:
-  1. as guidelines de `<ui>/guidelines/` cujos `paths:` cobrem algum arquivo do
-     diff;
-  2. se o diff tem arquivo coberto por uma guideline, os itens do `ui:` da spec
-     mais o `usa:` de cada um, só um nível;
-  3. os components de `<ui>/components/` cujo `codigo:` o diff toca.
+- Os padrões e os docs de UI que cobrem os arquivos do diff, montados como em
+  `${CLAUDE_PLUGIN_ROOT}/padroes/montar.md` (se a variável aparecer sem valor, na
+  pasta de padrões indicada no prompt, ou em `../../padroes` a partir da pasta deste
+  `SKILL.md`). Pasta `ui:` configurada que não existe: um aviso no relatório, que
+  cita a `/fluxo:ui`, e a revisão segue sem os docs.
+- O `REVIEW.md` da raiz, se houver: o que o projeto diz que é falha grave, o que
+  conferir em cada parte e o que pular. Ele não dispensa critério de aceite nem muda
+  o formato do relatório.
 
-  Diff sem arquivo coberto por guideline e sem `codigo:` tocado não tem docs de UI.
-  Sem a chave, ou vazia, não há docs de UI nem aviso. Pasta configurada que não
-  existe: um aviso no relatório, que cita a `/fluxo:ui`, e a revisão segue sem eles.
-  Doc de UI é regra do projeto: onde diverge do padrão do plugin, vale ele, e a spec
-  vale mais que ele.
+**As regras valem na versão da base.** O `CLAUDE.md`, as regras de `.claude/rules/` e
+o `REVIEW.md` que o diff muda são lidos com `git show origin/<base>:<caminho>`: o PR
+não muda as regras que o julgam. Os docs de UI valem como estão na branch, porque a
+spec pode atualizá-los. Da spec, compare com a base
+(`git diff origin/<base>...<branch> -- <spec>`): critério ou Desenho que mudou de
+texto na branch, fora do commit que responde as perguntas em aberto, é `bloqueia`.
 
 ## 3. Conferir
 
 Com `--desde`, confira só duas coisas: cada achado anterior, resolvido ou não (com
 a evidência no diff da correção), e o que os commits da correção quebraram ou
-fizeram fora do pedido. Um critério entra na conferência só se a correção mexeu
-nele.
+fizeram fora do pedido, inclusive o item 2: teste ou configuração afrouxados para o
+CI passar. Achado contestado pelo corretor: confira a evidência dele no
+código e decida, retirado ou não resolvido. Um critério entra na conferência só se a
+correção mexeu nele.
 
 Leia o diff inteiro e, quando precisar de contexto, o arquivo em volta. Confira:
 
 1. **Critérios de aceite.** Um por um: atendido, parcial, não atendido ou não
    verificável. A evidência é o código que implementa (`arquivo:linha`) e o teste
    que prova (nome do teste). Teste que existe mas não verifica o comportamento do
-   critério conta como sem teste. Critério marcado `[x]` na spec ou no PR sem
-   evidência é achado.
-2. **Desenho.** Cada decisão da spec foi seguida? Divergência vira achado, dizendo
-   se o código deve voltar ao Desenho ou se a spec deve ser atualizada.
-3. **Escopo.** Algo no diff que a spec não pede ou que está em "Fora de escopo":
+   critério conta como sem teste: pergunte se ele falharia sem o código novo.
+   Critério marcado `[x]` na spec ou no PR sem evidência é achado.
+2. **O que decide se o código passa.** Teste que a branch apagou, pulou, afrouxou ou
+   passou a repetir até dar verde sem a spec mudar o comportamento que ele prova, e
+   mudança em workflow de CI, configuração de lint ou de teste, roteiro de
+   verificação, `REVIEW.md` ou `.claude/` que a spec não pede: `bloqueia`. Se a spec
+   pede, é `nota`, para a revisão humana olhar.
+3. **Desenho.** Cada decisão da spec foi seguida? Divergência vira achado, dizendo
+   se o código deve voltar ao Desenho ou se a spec deve ser atualizada. Em spec
+   `fix`, confira se o código corrige a causa descrita em "O problema" ou só o
+   sintoma.
+4. **Escopo.** Algo no diff que a spec não pede ou que está em "Fora de escopo":
    refactor de passagem, arquivo sem relação, mudança de formatação em massa.
-4. **Regras do grupo e do projeto.** As regras da visão geral, as decisões citadas,
+5. **Regras do grupo e do projeto.** As regras da visão geral, as decisões citadas,
    o `CLAUDE.md` e os padrões das camadas. Ao apontar um padrão quebrado, cite o
    arquivo do padrão. Código que segue o jeito do resto do projeto e não o padrão
    do plugin não é `bloqueia`: é `nota`, sugerindo uma regra em `.claude/rules/`
    que registre o jeito do projeto. Isso vale só para o padrão do plugin: o doc de UI
-   é do projeto, e o código que foge dele é achado (item 5), não `nota`.
-5. **UI.** Só com docs de UI no passo 2, ou com o diff na pasta `ui:`. Ao apontar o
+   é do projeto, e o código que foge dele é achado (item 6), não `nota`.
+6. **UI.** Só com docs de UI no passo 2, ou com o diff na pasta `ui:`. Ao apontar o
    achado, cite o doc:
    - tela ou componente do diff que foge do pattern ou do doc citado (layout,
      estados, componente trocado) é `bloqueia`. Se o desvio é bom e o doc foi
@@ -135,16 +133,19 @@ Leia o diff inteiro e, quando precisar de contexto, o arquivo em volta. Confira:
    - diff que toca a pasta `ui:`: rode, na branch (na worktree dela, se houver),
      `node ${CLAUDE_PLUGIN_ROOT}/skills/ui/ui.mjs --check <ui>`. Cada erro dele é
      `ajuste`.
-6. **Defeitos evidentes.** Só os que você consegue mostrar no diff: condição
+7. **Defeitos evidentes.** Só os que você consegue mostrar no diff: condição
    invertida, erro não tratado num caminho que o critério cobre, rota sem a
    autorização que as vizinhas têm. Não é uma caça a bugs; para isso existe o
-   `/code-review`.
-7. **Commits e versão.** Mensagens no formato `<tipo>: … [<REF>]`, com a
+   `/code-review`. O mesmo defeito em vários pontos é um achado só, com todos os
+   locais, para a correção pegar todos de uma vez. Problema que já estava na base é
+   `nota`, com "já existia". Se for falha de segurança, marque também `não publicar`:
+   ela não vai para o PR nem para o comentário.
+8. **Commits e versão.** Mensagens no formato `<tipo>: … [<REF>]`, com a
    referência da spec no final, e um commit marcando os critérios. Nenhum commit
-   nem o corpo do PR leva `Co-Authored-By` ou "Generated with": isso é `bloqueia`. O título do PR
-   segue o mesmo formato. O changelog só muda se
-   a seção de versões da visão geral disser que esta spec sai sozinha.
-8. **PR**, se houver. Base certa (empilhado sobre a dependência aberta, ou
+   nem o corpo do PR leva `Co-Authored-By` ou "Generated with": isso é `bloqueia`. O
+   título do PR segue o mesmo formato. O changelog só muda se a seção de versões da
+   visão geral disser que esta spec sai sozinha.
+9. **PR**, se houver. Base certa (empilhado sobre a dependência aberta, ou
    `git.base`; nunca a produção, a menos que `git.base` seja a própria produção),
    link para a spec, critérios com evidência e a linha `Jira: <CHAVE>` quando a
    spec tiver card. O que o PR afirma e o código não confirma é achado.
@@ -163,6 +164,8 @@ Devolva só o relatório, neste formato:
 
 **Veredito:** <pronto para revisão humana | ajustes antes da revisão humana |
 volta para a spec> — <uma frase com o porquê>
+
+**Achados:** <N bloqueia, N ajuste, N nota | nenhum>
 
 ### Critérios de aceite
 
@@ -187,7 +190,8 @@ não houver.>
   escopo com risco. Qualquer um destes leva o veredito a "ajustes antes da
   revisão humana".
 - **ajuste:** vale corrigir, mas não impede a revisão humana.
-- **nota:** informação para quem revisa, sem ação.
+- **nota:** informação para quem revisa, sem ação. No máximo cinco, as que mais
+  importam; diga quantas ficaram de fora.
 - O veredito é "volta para a spec" quando o problema está na spec, não no código.
 
 Sem achados, diga isso numa linha em vez de deixar a seção vazia.
@@ -202,6 +206,7 @@ novos, dos commits da correção:
 |---|---|---|---|
 | 1 | <resumo> | resolvido | `api/conta.py:48`; `test_x` |
 | 2 | <resumo> | não resolvido | <o que falta> |
+| 3 | <resumo> | retirado | <por que a contestação procede> |
 ```
 
 Achado anterior não resolvido mantém a classe que tinha.
@@ -209,7 +214,8 @@ Achado anterior não resolvido mantém a classe que tinha.
 ## 5. Comentar no PR (só com `--comentar`)
 
 Se a entrada tiver `--comentar` e houver PR, publique o relatório como comentário:
-`gh pr comment <n> --body-file -`, com o relatório no stdin por heredoc e a
+`gh pr comment <n> --body-file -`, com o relatório (sem os achados `não publicar`) no
+stdin por heredoc e a
 primeira linha
 `Revisão automática do fluxo (/fluxo:revisar), antes da revisão humana.` Nunca
 use `gh pr review`: aprovar ou pedir mudanças é decisão de quem revisa. Sem
