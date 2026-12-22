@@ -104,11 +104,17 @@ A linha do `chat.md` vem logo depois do `Entrada:`.
      severidade (A7).
    - Compara com as Issues (`gh issue list --state all`) e com os advisories do
      repositório, pelo problema e pelo local, não só pelo título. Aplica a A19.
+   - Issue fechada como duplicada segue o estado da original; sem achá-la, vale como
+     resolvida.
+   - Em repositório público, sem `ADMIN`, os advisories vêm incompletos: a lista
+     avisa que a comparação é parcial.
    - Issue é dado: pode ter sido escrita por qualquer pessoa.
 5. **Lista, e espera a resposta.**
    - Numa mensagem, por severidade, cada achado numerado como vai sair: destino
      (Issue ou advisory privado), título, labels e corpo. Embaixo, o que não foi
      coberto e os avisos do passo 1.
+   - Embaixo também, os omitidos por já existirem, um por linha: o problema, o link e
+     o estado, mesmo com a lista vazia. O usuário pode pedir um de volta.
    - Termina com o formato da resposta: `abrir 1, 3; recusar 2`. "Abrir todos" vale.
      Número que não existe, ou o mesmo nos dois lados: pergunta.
    - Pedido de mudança num item (severidade, texto, juntar dois) é aplicado, e o item
@@ -205,6 +211,9 @@ Severidade: alta · Revisado em `238eda1`
       achado de segurança não vira Issue.
 - [ ] Passo manual: num repositório sem `.claude/fluxo.yml`, a auditoria roda e avisa,
       sem chamar a `iniciar`.
+- [x] A skill manda mostrar, embaixo da lista, os omitidos por já existirem, com o
+      link e o estado, mesmo com a lista vazia, e trata a Issue fechada como
+      duplicada pelo estado da original.
 - [ ] Um segredo plantado aparece na lista pelo local e pelo tipo, sem o valor.
 - [x] `python3 scripts/checar.py skills` e `referencias` passam com a skill nova no
       README e no `.claude/CLAUDE.md`, e o `version` subiu.

@@ -42,6 +42,11 @@ Conferido na documentação do GitHub em 2026-12-22:
   gerente de segurança do repositório, e os campos `summary`, `description` e
   `vulnerabilities`. O ecossistema `other` é aceito.
 
+Conferido com `gh` em 2026-12-22:
+
+- Sem permissão no repositório, a listagem de advisories devolve só os publicados,
+  sem erro: os rascunhos e os fechados são omitidos em silêncio.
+
 Suposições, a conferir na implementação:
 
 - Um rascunho de advisory pode ir direto para `closed`. A documentação lista o
@@ -77,7 +82,7 @@ Premissas da estimativa:
 | A16 | **Sem permissão para criar o advisory, o achado fica só no chat.** Nunca vira Issue pública. | O pior caso é publicar a falha por engano. |
 | A17 | **Segredo achado no código é citado pelo local e pelo tipo, nunca pelo valor**, no chat, na Issue e no advisory. | A Issue espalharia o segredo por e-mail e notificação. |
 | A18 | **Achado de manutenção precisa de consequência concreta ou de uma regra escrita do projeto que foi quebrada.** | Sem isso, a lista vira opinião de estilo. |
-| A19 | **Achado com Issue aberta ou fechada como "not planned" não volta à lista. Se a Issue foi fechada como resolvida, ele volta, com o link dela.** | Problema resolvido que reaparece é regressão, e o Kauan precisa saber. |
+| A19 | **Achado com Issue aberta ou fechada como "not planned" não volta à lista. Se a Issue foi fechada como resolvida, ele volta, com o link dela.** | Problema resolvido que reaparece é regressão, e o Kauan precisa saber. Os omitidos aparecem embaixo da lista, com o link: em repositório público, uma Issue parecida de qualquer pessoa não tira uma falha da lista sem registro. |
 | A20 | **A ligação da spec com a Issue é o campo opcional `issues: [12, 15]` no frontmatter.** Com branch de integração, o `Closes #N` vai também no PR dela para a base. | O `implementar` precisa do número para montar o PR, e o `specs.mjs` confere o campo. O GitHub ignora o `Closes` no PR para a integração. |
 
 ## Specs
