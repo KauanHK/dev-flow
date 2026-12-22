@@ -336,6 +336,89 @@ test("ui: a linha de comando aceita --ui, relativa ao diretório de onde roda", 
   assert.match(rodar(), /01-a\.md: `ui` não conferido: falta `--ui`\n/);
 });
 
+test("issues: lista de números passa, e o que não é inteiro positivo é um erro por item", () => {
+  const bom = grupo("conta", "conta", { "01-a.md": { toca: "[a]", issues: "[12, 15]" } });
+  assert.deepEqual(checar(bom).erros, []);
+
+  const ruim = grupo("x", "x", { "01-a.md": { toca: "[a]", issues: "[abc, 0, -3, 1.5, 12]" } });
+  const { erros } = checar(ruim);
+  assert.equal(erros.length, 4);
+  for (const [i, item] of ["abc", "0", "-3", "1.5"].entries()) {
+    assert.ok(erros[i].endsWith(`01-a.md: issues "${item}" não é um inteiro positivo`), erros[i]);
+  }
+});
+
+test("issues: número com # dá um erro que manda tirar o #", () => {
+  const casos = {
+    "[12, #15]": ["#15"],
+    "[#12]": ["#12"],
+    "[12,#15]": ["#15"],
+    '["#12", 15]': ["#12"],
+    "[#12, #15]": ["#12", "#15"],
+    "#12": ["#12"],
+    "12 #15": ["12 #15"],
+    "\n  - 12\n  - #15  # login": ["#15"],
+  };
+  for (const [valor, itens] of Object.entries(casos)) {
+    const pasta = grupo("conta", "conta", { "01-a.md": { toca: "[a]", issues: valor } });
+    const { erros } = checar(pasta);
+    assert.equal(erros.length, itens.length, `${valor}: ${erros.join("; ")}`);
+    itens.forEach((item, i) => {
+      assert.ok(erros[i].endsWith(`01-a.md: issues "${item}": tire o \`#\`, vai só o número`), erros[i]);
+    });
+  }
+});
+
+test("issues: # no comentário não é erro", () => {
+  for (const valor of [
+    "[12]  # fecha a #15",
+    "[]  # ex.: #12",
+    "12  # fecha a #15",
+    "  # sem o #\n  # 12 é a do login\n  - 12  # e a #15\n\n  - 15",
+  ]) {
+    const pasta = grupo("conta", "conta", { "01-a.md": { toca: "[a]", issues: valor } });
+    assert.deepEqual(checar(pasta).erros, [], valor);
+  }
+});
+
+test("issues: o mesmo número em duas specs do grupo é erro, menos com uma cancelada", () => {
+  grupo("outro", "outro", { "01-x.md": { toca: "[x]", issues: "[12]" } });
+  const pasta = grupo("conta", "conta", {
+    "01-a.md": { toca: "[a]", issues: "[12, 12]" },
+    "02-b.md": { toca: "[b]", issues: "[12, 15]" },
+  });
+  const { erros } = checar(pasta);
+  assert.equal(erros.length, 1);
+  assert.match(erros[0], /^issues: 12 está em duas specs: .*01-a\.md e .*02-b\.md$/);
+
+  const cancelada = grupo("x", "x", {
+    "01-a.md": { toca: "[a]", issues: "[12, #abc]", status: "cancelada" },
+    "02-b.md": { toca: "[b]", issues: "[12]" },
+  });
+  assert.deepEqual(checar(cancelada).erros, []);
+});
+
+test("issues: sem a chave e com [] a saída é a mesma", () => {
+  const rodar = (campos) => {
+    const pasta = grupo("conta", "conta", { "01-a.md": { toca: "[a]", ...campos } });
+    return execFileSync("node", [SCRIPT, "--check", pasta], { encoding: "utf8" });
+  };
+  const semChave = rodar({});
+  assert.match(semChave, /ONDAS\n1: conta-01\n/);
+  assert.equal(rodar({ issues: "[]" }), semChave);
+});
+
+test("issues: lista vazia continua lista no frontmatter", () => {
+  assert.deepEqual(lerFrontmatter("---\nissues: []\n---\n"), { issues: [] });
+});
+
+test("issues: a linha do modelo de spec passa no check", () => {
+  const modelo = readFileSync(join(dirname(SCRIPT), "modelos", "spec.md"), "utf8");
+  const valor = modelo.match(/^issues: (.*)$/m)[1];
+  const pasta = grupo("conta", "conta", { "01-a.md": { toca: "[a]", issues: valor } });
+  assert.deepEqual(checar(pasta).erros, []);
+});
+
 test("--self-check passa", () => {
   const saida = execFileSync("node", [SCRIPT, "--self-check"], { encoding: "utf8" });
   assert.match(saida, /self-check: ok/);

@@ -7,6 +7,7 @@ status: rascunho            # rascunho | aprovada | cancelada: só aprovada vai 
 jira:                       # chave do card, do /fluxo:jira; vai na branch, nos commits e no PR
 toca: []                    # arquivos e pastas que a spec muda: [api/conta.py, web/src/perfil/]
 ui: []                      # docs de UI que a spec segue: [patterns/list-screen, components/Dialog]
+issues: []                  # Issues do GitHub que o PR da spec fecha, sem o sustenido: [12, 15]
 ---
 
 # Spec NN — <Título que diz o resultado>
