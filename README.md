@@ -38,14 +38,14 @@ instalação feita pelo `/plugin` é uma cópia: depois de editar as skills, sub
 
 | Comando | O que faz |
 |---|---|
-| `/fluxo:iniciar` | Grava `.claude/fluxo.yml` no projeto: base, pasta de specs, pasta de docs de UI (`ui:`), verificação, perfil de padrões e Jira |
+| `/fluxo:iniciar` | Grava `.claude/fluxo.yml` no projeto: base, pasta de specs, pasta de docs de UI (`ui:`), verificação, perfil de padrões e Jira. No fim, propõe as proteções que faltam ao projeto (CI em PR, checks exigidos na base, regras `deny`, roteiro `verify`, `REVIEW.md`) e grava só as que você escolher |
 | `/fluxo:ui [foco]` | Cria e mantém a pasta de docs de UI do projeto (`ui:`). Explora o frontend com subagentes `haiku` em paralelo e propõe numa mensagem os docs, cada um com a origem (o doc da base ou o componente e a tela do projeto) e onde a base e o projeto divergem; com o seu ok, copia e adapta a base, escreve um doc por componente compartilhado e `guidelines/principles.md`, e confere a pasta com o `ui.mjs --check`. Com a pasta existente, a rodada nova propõe só o que falta ou ficou para trás do código. Grava só dentro da pasta; commit e PR só a pedido |
 | `/fluxo:intake <tema> <transcrição, mensagem ou caminho>` | Transforma a call, a conversa de WhatsApp ou o documento do cliente em `docs/<tema>/requisitos.md`: requisitos numerados com a fonte, regras, fora de escopo, suposições e perguntas em aberto, mais uma mensagem pronta para o cliente. Não estima nem desenha solução |
 | `/fluxo:estimator <tema>` | Grava `docs/<tema>/estimativa.md` para o orçamento: quebra preliminar em entregas do tamanho de uma spec, com horas e confiança, o planejamento do grupo (o real até agora mais uma porcentagem da quebra), premissas, riscos com a contingência de cada um, calibração pelas horas reais dos grupos entregues e um texto para o cliente. Só horas, nunca dinheiro. Para no gate da aprovação |
 | `/fluxo:specs <tema ou grupo> <demanda ou pedido de mudança>` | A demanda pode ser Issues do repositório (`#12 #15` ou links), com uma spec para cada uma; aí o tema é opcional (veja "Auditoria"). Explora o código com subagentes `haiku` em paralelo, propõe a quebra e espera a sua aprovação; então escreve `docs/<tema>/00-VISAO-GERAL.md` e uma spec por PR, com desenho, pontos de partida (`caminho:linha`), critérios em checklist, dependências, os arquivos que toca e horas. A spec que mexe em tela declara no `ui:` os docs de UI que segue (`patterns/…`, `components/…`) e, se precisa de um doc novo, o cria e o põe no `toca`; o `Explore` de UI lê antes o índice da pasta `ui:` do projeto. Confere o grupo com o `specs.mjs --check --estrito` (frontmatter, corpo no modelo, `depende_de` e ondas), com `--ui <pasta>` quando o projeto tem `ui:`, que exige que cada item do `ui:` exista na pasta ou seja criado pela spec, a partir do `requisitos.md` e da `estimativa.md` da pasta, se houver. Num grupo que já existe, faz um change request: edita, cria ou cancela specs conforme o estado de cada uma, reestima e calcula o aditivo. Para no gate de revisão |
 | `/fluxo:jira <pasta do grupo> [--sprint [<sprint>]] [--confirmado]` | Espelha o grupo no Jira: épico, cards, links "bloqueia" e estimativa. Grava as chaves nas specs. Com `--confirmado`, segue sem perguntar e publica as chaves num PR (para rotinas na cloud) |
-| `/fluxo:implementar <spec, grupo ou chave> [--merge <branch>]` | Confere o grupo com o `specs.mjs` (com `--ui` se há `ui:`), mostra um plano curto e espera a aprovação. Depois roda as ondas: as specs da mesma onda que não tocam os mesmos arquivos vão em paralelo, cada uma numa worktree em `../<repo>-<id>`. Divide cada spec em etapas, implementa, revisa e corrige com subagentes (a etapa de interface recebe os docs de UI do `ui:`), e entrega em branches locais ou em PRs, empilhados ou não, com o card atualizado e no máximo `git.limite_prs` PRs de spec abertos. Se você autorizar na linha "Merge?" do plano (ou com `--merge`), espera os checks de cada PR, corrige o CI que falhar e faz o merge no alvo: a branch de integração do grupo, cujo PR para a base fica para você, ou a base. O PR da spec com `issues:` leva `Closes #N`, e a Issue fecha no merge na branch padrão |
-| `/fluxo:revisar [PR, branch ou spec] [--base <branch>] [--comentar]` | Confere a implementação contra a spec, os padrões das camadas do diff e os docs de UI do `ui:` num agente que só lê, e devolve um relatório com veredito. Com `--comentar`, publica o relatório no PR |
+| `/fluxo:implementar <spec, grupo ou chave> [--merge <branch>]` | Confere o grupo com o `specs.mjs` (com `--ui` se há `ui:`), mostra um plano curto e espera a aprovação. Depois roda as ondas: as specs da mesma onda que não tocam os mesmos arquivos vão em paralelo, cada uma numa worktree em `../<repo>-<id>`. Divide cada spec em etapas, implementa com o teste antes do código, revisa e corrige com subagentes (a etapa de interface recebe os docs de UI do `ui:`), e entrega em branches locais ou em PRs, empilhados ou não, com o card atualizado e no máximo `git.limite_prs` PRs de spec abertos. Se você autorizar na linha "Merge?" do plano (ou com `--merge`), espera os checks de cada PR, corrige o CI que falhar e faz o merge no alvo: a branch de integração do grupo, cujo PR para a base fica para você, ou a base. O PR da spec com `issues:` leva `Closes #N`, e a Issue fecha no merge na branch padrão |
+| `/fluxo:revisar [PR, branch ou spec] [--base <branch>] [--comentar]` | Confere a implementação contra a spec, os padrões das camadas do diff, os docs de UI do `ui:` e o `REVIEW.md` do projeto, com as regras na versão da base, num agente que só lê, e devolve um relatório com veredito. Com `--comentar`, publica o relatório no PR |
 | `/fluxo:auditar [pasta \| módulo \| <de>..<até>]` | Audita o código que já está no repositório, com um subagente por área que só lê, e mostra os achados numerados por severidade. Só o que você escolher vai para o GitHub, como Issue ou, para segurança em repositório público, como rascunho de advisory (veja "Auditoria") |
 | `/fluxo:entregar [vX.Y.Z] [--plano \| --executar <arquivo>]` | Depois dos merges: redireciona para a base os PRs filhos cujo pai teve merge, escreve a entrada do changelog num PR para a base, abre o PR de release para a produção, conclui os cards que chegaram à produção e fecha o épico do grupo entregue. Cada rodada para no próximo merge. Sem terminal: `--plano` só levanta e grava o plano em `.fluxo/entrega/plano.json`, sem publicar nada; `--executar <arquivo>` faz as ações do plano aprovado e só elas, ou grava `divergiu` se o estado mudou (veja "Na cloud") |
 | `/fluxo:apontar-horas [AAAA-MM-DD]` | No fim do dia: mede pelos transcripts do Claude Code o tempo em que você interagiu, em todos os projetos, e propõe os worklogs por card (implementação) e por épico (planejamento e gestão do grupo). Você ajusta, acrescenta o que fez fora do Claude e confirma; só então ele lança. Grupo sem épico fica pendente até o `/fluxo:jira` criá-lo |
@@ -76,11 +76,12 @@ O caminho típico de uma demanda:
    plano. O alvo recomendado é a branch de integração do grupo
    (`feat/<épico>-<tema>`, que nasce da base) num grupo, e a base numa spec só.
    Com o merge autorizado, cada spec vai num PR para o alvo; ele espera os checks
-   (até 15 min), corrige o CI que falhar (até 2 vezes) e faz o merge commit,
-   apagando a branch. Sem nenhum check no PR, não há merge. As specs seguintes
-   nascem do alvo atualizado, sem pilha. Com o grupo completo na integração, ele
-   abre o PR dela para a base, e esse merge é seu. Se você escolher a produção,
-   ele pergunta de novo, citando os workflows de deploy que o push nela dispara.
+   (até 15 min), corrige o CI que falhar (até 2 vezes, com revisão de cada
+   correção) e faz o merge commit só do commit revisado e verde, apagando a branch.
+   Sem nenhum check no PR, não há merge. As specs seguintes nascem do alvo
+   atualizado, sem pilha. Com o grupo completo na integração, ele abre o PR dela
+   para a base, e esse merge é seu. Se você escolher a produção, ele pergunta de
+   novo, citando os workflows de deploy que o push nela dispara.
 8. `/fluxo:entregar` depois dos merges. Ele redireciona para a base os PRs filhos
    cujo pai teve merge e escreve a entrada do changelog num PR para a base. Depois
    do merge dela, abre o PR de release; depois do merge do release, conclui os
@@ -152,15 +153,27 @@ e cada etapa vai para um subagente, um de cada vez; a última roda o roteiro de
 verificação. Depois vem o ciclo revisar → corrigir, com no máximo 2 correções por
 spec: a segunda revisão olha só os commits da correção e os achados anteriores, e
 se ainda sobrar `bloqueia`, ele para e chama você. Com merge, o corretor também
-corrige o CI que falhar no PR (até 2 vezes, à parte) e o conflito com o alvo. O
-orquestrador confia no relato dos subagentes: não confere o trabalho deles nem roda
-a verificação de novo.
+corrige o CI que falhar no PR (até 2 vezes, à parte) e o conflito com o alvo, e o
+revisor lê essas correções antes do push. O orquestrador confia no relato dos
+subagentes, sem conferir o trabalho deles nem rodar a verificação de novo, mas só no
+que traz a prova: o comando e o fim da saída dele. Relato sem isso volta.
+
+- O implementador escreve o teste de cada critério antes do código e o vê falhar.
+- Ninguém apaga, pula ou afrouxa teste, lint ou CI para passar; o revisor trata isso
+  como `bloqueia`.
+- O corretor confere cada achado antes de mexer e pode contestar um, com a evidência;
+  a segunda revisão decide.
+- O corpo do PR diz o que foi verificado, o risco e como desfazer.
 
 | Papel | Agente | Padrão |
 |---|---|---|
 | Implementar | `fluxo:implementador` | sonnet, esforço high |
 | Revisar | `fluxo:revisor` | pela complexidade da spec: sonnet low ou medium, opus low, sonnet high, opus medium |
 | Corrigir | `fluxo:corretor` | sonnet, esforço medium |
+
+O `SKILL.md` do `implementar` fica com o que toda execução usa. O resto é lido na
+hora: `worktrees.md` (specs em paralelo), `pr.md` (corpo do PR) e `merge.md` (merge
+autorizado), na mesma pasta.
 
 Para mudar num projeto, use a seção `agentes` do `.claude/fluxo.yml`. Opus nunca
 roda com esforço high ou acima sem você pedir.
@@ -187,7 +200,9 @@ regra, e a mais específica vence:
 A camada entra numa etapa quando os `paths:` do frontmatter cobrem algum arquivo
 dela. As regras do projeto usam o formato do Claude Code, então também carregam
 sozinhas fora do fluxo. Formato e como acrescentar um perfil:
-`plugins/fluxo/padroes/README.md`.
+`plugins/fluxo/padroes/README.md`. Como o `implementar`, o `revisar` e o `auditar`
+escolhem o que cobre uma etapa, um diff ou uma área:
+`plugins/fluxo/padroes/montar.md`.
 
 ## Docs de UI do projeto
 
@@ -312,8 +327,10 @@ final é em outra (a base é `dev` e a padrão é `main`), o plano do
 - Nenhum commit nem PR leva `Co-Authored-By`, outra linha de atribuição ou
   "Generated with Claude Code". O hook nega o que levar.
 - Os subagentes só commitam na branch em que estão (numa spec em paralelo, na
-  worktree dela).
-  Trocar de branch, push, PR e Jira ficam com a sessão principal.
+  worktree dela). Trocar de branch, push, PR e Jira ficam com a sessão principal, e o
+  hook nega a eles os três primeiros.
+- O PR não muda a régua que o julga: a revisão aplica as regras da base, e mudança em
+  teste, lint, CI ou regra do projeto que a spec não pede bloqueia.
 - Hora no Jira só com a sua confirmação. O `/fluxo:apontar-horas` mede o seu tempo
   (as janelas em que você interagiu com o Claude, não o tempo do agente rodando
   sozinho), propõe e só lança depois do seu "pode lançar". O `/fluxo:reporter` só
@@ -360,6 +377,15 @@ esteja liberado no settings.
 
 E nega o `git commit` e o `gh pr create`/`edit` com coautoria (`Co-Authored-By:
 Nome <e-mail>` ou "Generated with Claude Code").
+
+Nos subagentes do fluxo (o hook os reconhece pelo `agent_type`), nega o que a
+definição de cada um proíbe, em vez de depender só do prompt. Na sessão principal e
+em outros agentes, nada disso vale:
+
+| Subagente | O que o hook nega |
+|---|---|
+| `implementador`, `corretor` | `git push`, `switch`, `checkout` (menos com `--`, para um arquivo), `rebase`, `reset`, `merge`, `clean`, `stash` e `worktree`, e a escrita no GitHub pelo `gh`. O `corretor` pode `git merge origin/<alvo>`, para o conflito do PR |
+| `revisor`, `auditor` | o mesmo e o que mais muda o repositório (`add`, `commit`, `restore`, `pull`…). O `revisor` pode `gh pr comment`, do `--comentar` |
 
 Na entrega sem terminal, `FLUXO_PLANO_APROVADO` aponta para o `plano.json` que você
 aprovou e `FLUXO_PLANO_SHA256` traz o SHA-256 dele. Com as duas, o hook deixa

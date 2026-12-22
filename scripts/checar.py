@@ -78,6 +78,7 @@ EXTENSOES = (".md", ".py", ".mjs", ".json", ".yml")
 # `fluxo.yml`).
 EXCECOES_REFERENCIAS = (
     ".claude/rules/",
+    ".claude/settings.json",
     ".claude/skills/",
     "docs/nfse/",
     "docs/ui/",

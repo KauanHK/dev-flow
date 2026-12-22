@@ -24,6 +24,11 @@ de preservar:
   `--all`/`--mirror`/`--prune`. O merge numa branch não protegida passa em silêncio.
 - `permissionDecision: deny` para `git commit` e `gh pr create`/`edit` com coautoria
   (`Co-Authored-By: Nome <e-mail>` ou "Generated with Claude Code").
+- `deny` nos subagentes do fluxo (`agent_type` igual a `fluxo:<nome>`) para o que a
+  definição deles proíbe: as listas `GIT_DO_ORQUESTRADOR`, `GIT_QUE_ESCREVE` e
+  `LEITURA_GH`. Mudou o que um agente pode fazer em `agents/`, mude aqui também. Nada
+  disso vale na sessão principal nem em outro agente, e comando que não dá para
+  analisar só pergunta quando tem push ou merge, para não parar um agente que só lê.
 - O comando é tokenizado (heredocs, redirecionamentos, prefixos como `rtk`/`env`,
   `cd`, `git -C`, `bash -c`); erro de análise pergunta.
 

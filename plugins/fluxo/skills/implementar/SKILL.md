@@ -16,13 +16,22 @@ subagentes e entrega. **Você não escreve o código da implementação nem da
 correção:** isso é dos subagentes. Mantenha o seu contexto enxuto: leia os relatos
 dos subagentes e `git diff --stat`, não os arquivos inteiros.
 
-**Confie no relato do subagente.** O que o implementador e o corretor dizem que
-fizeram e testaram, e o que o revisor achou, é a base das suas decisões. Não
-confira o trabalho deles com git nem rode de novo a verificação que eles rodaram.
+**Confie no relato que traz a prova.** O que o implementador e o corretor dizem que
+fizeram e testaram, e o que o revisor achou, é a base das suas decisões. Não confira
+o trabalho deles com git nem rode de novo a verificação que eles rodaram. Em troca,
+"os testes passam" só vale com o comando e o fim da saída dele: relato sem isso
+volta uma vez ao mesmo subagente (`SendMessage`), pedindo a saída. O que seguir sem
+prova conta como não verificado.
+
+**Arquivos desta pasta.** Leia cada um na hora em que o passo manda, não antes:
+`worktrees.md` (com specs em paralelo), `merge.md` (com merge autorizado) e `pr.md`
+(ao abrir um PR), em `${CLAUDE_PLUGIN_ROOT}/skills/implementar/`. Se a conversa for
+compactada no meio da execução, releia este `SKILL.md` antes de seguir: só o começo
+dele sobrevive.
 
 **Merge só com autorização.** Você só faz merge de PR de spec, só no alvo que o
 usuário escolheu na linha "Merge?" do plano (passo 5) e só com os checks do PR
-verdes (passo 13). Sem essa resposta, o merge é de uma pessoa, e o do PR da branch
+verdes (`merge.md`). Sem essa resposta, o merge é de uma pessoa, e o do PR da branch
 de integração para a base é sempre dela. Nunca dê push em `git.base`, em
 `git.producao` nem nas `git.protegidas`, e nunca dê force push numa branch que já
 tem PR sem perguntar. A `git.producao` e as `git.protegidas` nunca são base de uma
@@ -112,18 +121,8 @@ de uma dependência só conta como feito para uma base se o `mergeCommit` está 
 (`git merge-base --is-ancestor <mergeCommit> origin/<base>`); o merge numa branch
 de integração que ainda não chegou à base vale como PR aberto dessa branch.
 
-**Com merge** (passo 5), não há pilha: a base de toda spec é o alvo do merge, e
-uma dependência só libera a spec depois do merge dela no alvo. Uma onda começa
-quando os PRs da anterior tiveram merge ou pararam, e as specs dela nascem do alvo
-atualizado.
-
-| Situação da dependência | Com merge |
-|---|---|
-| merge no alvo, ou numa branch que já chegou a ele | ok; segue |
-| PR desta execução | a spec espera o merge dele e nasce do alvo atualizado |
-| PR aberto fora desta execução, ou merge que não chegou ao alvo | a spec fica aguardando |
-| só branch, sem PR | se está nesta execução, como PR desta execução; senão, pare |
-| sem branch nem PR, e fora desta execução | pare |
+**Com merge** (passo 5), não há pilha: toda spec nasce do alvo do merge, e a que
+depende de outra espera o merge dela. As bases estão no `merge.md`.
 
 **Spec aguardando:** ela e as que dependem dela não são feitas nesta execução.
 Siga com as outras e liste as aguardando no relatório, dizendo qual merge cada uma
@@ -230,20 +229,8 @@ roda em PR: sem checks, os PRs ficam abertos, sem merge".
 A resposta que não fala do merge é "não". O alvo não pode ser uma branch de spec
 desta execução.
 
-**Merge na produção.** Se o usuário escolher a `git.producao`, não comece:
-pergunte de novo, numa segunda mensagem, e espere um sim explícito:
-
-```markdown
-**Confirma o merge automático direto na `main`?** Cada merge publica: o push na
-`main` dispara `deploy.yml` (Deploy: imagens no GHCR e deploy na VPS). O hook
-vai pedir confirmação em cada merge.
-```
-
-Cite cada workflow que o push nela dispara, com o que ele faz (leia os jobs); sem
-nenhum, diga isso. Resposta que não é um sim claro: sem merge, ou o outro alvo que
-o usuário der. A `git.producao` nunca vem do argumento: com `--merge <git.producao>`,
-diga no plano que a produção só vale com as duas confirmações na conversa, e o
-plano segue sem merge.
+Com um alvo na resposta, leia o `merge.md` antes de começar. A `git.producao` pede
+uma segunda confirmação, que está lá, e nunca vale pelo argumento.
 
 A resposta autoriza os pushes e os PRs que o plano descreve e, com merge, a
 branch de integração, o merge dos PRs de spec no alvo e o PR da integração para a
@@ -251,44 +238,20 @@ base. Nada além. Com entrega por PRs, `gh auth status` precisa estar ok; sem el
 diga, mantenha as branches locais e dê os comandos para depois.
 
 **Depois da aprovação, rode até o fim sem pausar.** Pare só quando o usuário
-pedir, quando algo travar (passos 8, 9, 11 e 13) ou quando o plano precisar mudar de
-verdade; aí explique e espere.
+pedir, quando algo travar (passos 8, 9 e 11 e o `merge.md`) ou quando o plano
+precisar mudar de verdade; aí explique e espere.
 
 ## 6. Onde cada spec roda
 
 - **Em sequência:** no checkout principal, na branch da spec.
-- **Em paralelo:** numa worktree criada por você ao lado do repositório, em
-  `../<repo>-<id>` (`<repo>` é o nome da pasta da raiz; `conta-01` em `app` dá
-  `../app-conta-01`). Crie as worktrees de uma onda no começo dela:
-  1. `git worktree add -b <branch> <caminho> <ref da base>`, com a branch e a ref
-     do passo 7. Branch que já existe (retomada): `git worktree add <caminho>
-     <branch>`. Worktree que já existe (`git worktree list`) na branch da spec:
-     reaproveite.
-  2. Ambiente. Com `.worktreeinclude` no projeto, copie para a worktree os
-     arquivos ignorados que ele lista (`git ls-files --others --ignored
-     --exclude-from=.worktreeinclude`). Copie também `.claude/fluxo.yml` e
-     `.claude/rules/`, se o git os ignora: os subagentes leem da worktree. Prepare
-     as dependências como o roteiro de verificação ou o `CLAUDE.md` mandam
-     (`uv sync`, `npm ci`).
-  3. Rode os comandos da spec dentro da worktree (`cd <caminho> && …`), e passe o
-     caminho absoluto dela a todo subagente da spec. O git não troca para uma
-     branch que está em outra worktree.
+- **Em paralelo:** numa worktree ao lado do repositório, em `../<repo>-<id>`. Leia o
+  `worktrees.md` antes de criar a primeira: ele diz como criar, preparar o ambiente e
+  tirar cada uma, também quando a execução para no meio.
 
-  Não use o `isolation: worktree` do `Agent`: a worktree dele não nasce da base da
-  spec nem dura de uma etapa para a outra.
-
-**Tirar as worktrees.** Tire cada worktree assim que a spec dela foi entregue
-(passo 13), não no fim da execução: `git worktree remove <caminho>`. A branch fica;
-ela é a entrega, e as specs seguintes nascem dela.
-
-O mesmo vale quando a execução para no meio (trava depois do segundo ciclo, o
-usuário manda parar, erro), sem perder trabalho. Antes de tirar cada worktree:
-
-1. `git -C <caminho> status --porcelain`. Se aparecer algo, faça um commit WIP na
-   branch da spec, no formato dos commits e sem coautoria:
-   `wip: <o que estava em andamento> [<REF>]`.
-2. `git worktree remove <caminho>`, sem `--force`. Se o git recusar, deixe a
-   worktree e cite o caminho no relatório.
+Não use o `isolation: worktree` do `Agent`: a worktree dele não nasce da base da
+spec nem dura de uma etapa para a outra. Tire cada worktree assim que a spec dela
+foi entregue (passo 13), e nunca sem antes guardar num commit WIP o que estiver
+solto nela.
 
 ## 7. Branch
 
@@ -299,18 +262,14 @@ sem `jira`, `feat/conta-01-trocar-senha`).
 
 - A branch não existe: `git switch -c <branch> <ref da base>` (ou a worktree do
   passo 6). A ref é `origin/<base>`, ou `<base>` se ela só existir localmente.
-  Com merge, a base é o alvo: rode `git fetch origin` antes de criar a branch, para
-  ela nascer com os merges que já entraram.
-
-**Branch de integração.** Com merge numa branch de integração que ainda não existe
-em `origin`, crie-a antes da primeira spec:
-`git push origin origin/<git.base>:refs/heads/<integração>`.
+  Com merge, a base é o alvo, e a branch de integração pode ter de ser criada antes
+  (`merge.md`).
 - A branch já existe: é trabalho retomado. Entre nela e leia `git log <base>..HEAD`
   e os critérios já marcados antes de continuar; um commit `wip:` diz onde parou.
   O que já foi feito sai das etapas.
   - Branch numa worktree que ficou de outra execução (`git worktree list`): numa
     spec em paralelo, reaproveite a worktree; em sequência, tire a worktree como no
-    passo 6 e siga no checkout principal.
+    `worktrees.md` e siga no checkout principal.
   - Spec que mudou na base depois que a branch nasceu
     (`git log <branch>..origin/<git.base> -- <spec>` não vazio: uma change request
     a alterou): a versão da base vale. Pergunte no plano; o normal é refazer a
@@ -346,50 +305,21 @@ que fica de pé sozinho, com testes passando, e lista:
 Spec pequena é uma etapa só; não divida por dividir. Todo critério de aceite precisa
 estar em alguma etapa. Não mostre as etapas: siga.
 
-**Padrões da etapa.** O subagente lê só os padrões das camadas que a etapa toca,
-para não carregar o que não usa. Monte a lista de arquivos assim:
+**Padrões e docs de UI da etapa.** O subagente lê só os que cobrem os arquivos da
+etapa. Monte as duas listas como em `${CLAUDE_PLUGIN_ROOT}/padroes/montar.md`, com
+caminhos absolutos (os da worktree, numa spec em paralelo). Numa etapa que cria um
+doc de UI (o doc está no `toca` da spec), acrescente o modelo do tipo, de
+`${CLAUDE_PLUGIN_ROOT}/skills/ui/modelos/` (`guideline.md`, `pattern.md` ou
+`component.md`). Se a spec muda um pattern, o doc dele está no `toca`, e a etapa o
+atualiza.
 
-1. Perfil: `padroes` do `fluxo.yml`. Sem a chave, ou `nenhum`, não há camadas do
-   plugin; sem a chave, avise uma vez no relatório que `/fluxo:iniciar` a
-   acrescenta. As camadas são os arquivos de `${CLAUDE_PLUGIN_ROOT}/padroes/<perfil>/`.
-2. Camadas da etapa: as que têm um padrão em `paths:` (no frontmatter) que cobre
-   algum arquivo da etapa. Etapa que escreve teste inclui `testes`.
-3. Para cada camada: o arquivo do plugin e, se existir, `.claude/rules/<camada>.md`
-   do projeto. Se a regra do projeto tiver `substitui: true`, fica só ela.
-4. As outras regras de `.claude/rules/` cujos `paths:` cobrem algum arquivo da
-   etapa (as que não têm `paths:` valem para todas).
+Vão para o relatório (passo 14), uma vez cada:
 
-Use caminhos absolutos (os da worktree, numa spec em paralelo).
-
-**Docs de UI da etapa.** Valem só com `ui:` no `fluxo.yml` e a pasta existente. O
-subagente lê só os docs de UI que cobrem a etapa, não a pasta inteira. A etapa de UI
-é a que tem algum arquivo coberto pelos `paths:` (no frontmatter) de uma guideline de
-`<ui>/guidelines/`. Os docs são:
-
-1. as guidelines cujos `paths:` cobrem algum arquivo da etapa;
-2. numa etapa de UI, os itens do `ui:` da spec (`patterns/…` e `components/…`, sem
-   `.md`, relativos a `<ui>`) mais o `usa:` de cada um, só um nível: não desça ao
-   `usa:` dos docs trazidos pelo `usa:`;
-3. os components de `<ui>/components/` cujo `codigo:` a etapa toca;
-4. numa etapa que cria um doc de UI (o doc está no `toca` da spec), o modelo do
-   tipo, de `${CLAUDE_PLUGIN_ROOT}/skills/ui/modelos/` (`guideline.md`, `pattern.md`
-   ou `component.md`).
-
-Etapa sem arquivo coberto por uma guideline e sem `codigo:` tocado não recebe doc de
-UI das regras 1 a 3, mesmo que a spec tenha `ui:`: uma etapa só de backend não
-carrega a pasta. Só a regra 4 vale à parte, para quem cria o doc. Use caminhos
-absolutos, como nos padrões.
-
-- Sem a chave, ou com ela vazia, não há docs de UI e não há aviso, a não ser o da
-  camada `frontend`, abaixo.
-- Pasta configurada que não existe: a spec segue sem docs de UI, e o relatório
-  (passo 14) avisa uma vez que a pasta não existe e que a `/fluxo:ui` a cria.
-- Etapa que toca a camada `frontend` do perfil num projeto sem `ui:`: o mesmo aviso,
-  uma vez no relatório, porque as regras de UI saíram da camada e ficam na pasta
-  `ui:` do projeto.
-- Precedência: os docs de UI são regra do projeto e, onde divergem do padrão do
-  plugin, valem eles. A spec vale mais que eles. Se a spec muda um pattern, o doc
-  dele está no `toca` da spec e a etapa o atualiza.
+- sem a chave `padroes`: `/fluxo:iniciar` a acrescenta;
+- pasta `ui:` configurada que não existe: a spec segue sem docs de UI, e a
+  `/fluxo:ui` cria a pasta;
+- etapa que toca a camada `frontend` do perfil num projeto sem `ui:`: o mesmo aviso,
+  porque as regras de UI ficam na pasta `ui:` do projeto, não na camada.
 
 **Spec errada volta para a spec.** Se o código contradiz o que a spec afirma (o
 arquivo não existe, a função faz outra coisa, o desenho não fecha), pare essa spec.
@@ -449,7 +379,8 @@ da parada.
 
 ## 10. Verificação e critérios
 
-A verificação é a que o implementador da última etapa rodou e relatou. Se algum
+A verificação é a que o implementador da última etapa rodou e relatou, com o fim da
+saída de cada comando do roteiro. Se algum
 comando falhou, chame um `fluxo:corretor` com a saída da falha, os padrões dos
 arquivos que falharam, os docs de UI deles (montados como no passo 8, à parte dos
 padrões) e o roteiro de verificação para rodar de novo. Isso não conta
@@ -491,7 +422,8 @@ que os outros subagentes relataram. Revisores de specs em paralelo rodam em para
 
 - Veredito "volta para a spec": pare, como no passo 8.
 - Achados `bloqueia` e `ajuste`: vão para a correção.
-- `nota`: não se corrige; vai para as "Notas da revisão" do PR.
+- `nota`: não se corrige; vai para as "Notas da revisão" do PR, menos a marcada `não
+  publicar`, que vai só para o chat.
 - Sem `bloqueia` nem `ajuste`: siga para a entrega.
 
 **Corrigir.** Anote o último commit da branch (`git rev-parse <branch>`) e chame um
@@ -502,10 +434,14 @@ dos arquivos dos achados, montados como no passo 8, os docs de UI desses arquivo
 montados da mesma forma e listados à parte dos padrões, e o roteiro de verificação
 para rodar no fim. Ajuste as marcações de critério que o relato mudar.
 
+O corretor confere cada achado no código antes de mexer e pode contestar um, com a
+evidência. Contestado não é resolvido: quem decide é a segunda revisão.
+
 **Revisar de novo, só as correções.** A segunda revisão olha só os commits da
 correção e os achados anteriores: `Entrada: <branch> --base <base> --desde <commit
-anotado>`, mais os achados da revisão anterior, como vieram. Mesmo modelo e
-esforço.
+anotado>`, mais os achados da revisão anterior, como vieram, e a contestação do
+corretor, se houver. Mesmo modelo e esforço. Anote o último commit que ela leu: com
+merge, o que vier depois dele pede outra revisão.
 
 **Limite: 2 ciclos de correção.** Se depois da segunda correção a revisão ainda
 trouxer `bloqueia`, pare a spec e chame o usuário com os `bloqueia` que sobraram, o
@@ -540,123 +476,14 @@ próxima spec empilhar sobre ela. Guarde para o relatório os achados que iriam 
 
 ### PRs
 
-`git push -u origin <branch>` e `gh pr create --base <base>`. Se a branch já tem PR,
-não crie outro: atualize o corpo com `gh pr edit`. O título é
-`<tipo>: <título da spec> [<REF>]` (`feat: trocar a senha pelo perfil [PES-123]`) e o
-corpo é assim, em português, sem "Generated with" nem outra atribuição:
-
-```markdown
-Implementa a [spec NN de <grupo> — <título>](<link da spec na branch>). <Uma ou duas
-frases do problema e do que muda para quem usa.> <Versão: "não abre versão; a
-entrada do changelog vai num PR próprio, pelo `/fluxo:entregar`", ou "sai sozinha
-na vX.Y.Z".>
-
-<Se empilhado: "Empilhado sobre #N (spec MM): revisar e fazer merge depois dele.">
-<Com merge: "Merge automático em `<alvo>` depois dos checks, autorizado no plano
-do `/fluxo:implementar`.">
-
-### O que muda
-
-**<Lado ou peça>.** <Prosa: o que mudou e por quê, citando classes, rotas e
-arquivos.>
-
-### Critérios de aceite
-
-- [x] <critério da spec> (<a evidência: qual teste, ou "conferido no código; falta
-  o teste manual">)
-- [ ] <critério não atendido> (<por quê>)
-
-### Notas da revisão
-
-<Só se sobrou achado do /fluxo:revisar sem correção (`ajuste` ou `nota`): o achado e
-por que ficou. Remova a seção se não houver.>
-
-<Só com `issues:` na spec: `Closes #12, closes #15`.>
-
-Jira: <CHAVE>
-```
-
-**Issues.** A linha do `issues:` tem uma palavra por Issue, porque o GitHub só fecha
-a que tem a sua. Com critério de aceite não atendido no PR, ela vira `Refs #12, #15`,
-e a Issue continua aberta. Critério a que só falta o teste manual não conta como não
-atendido.
-
-Se a spec tiver `jira`, no card: link remoto para o PR
-(`createJiraIssueRemoteIssueLink`), comentário curto com o PR e o que ficou pendente,
-e transição para `jira.status.em_revisao` se estiver configurado. Operações fora da
-lista de ferramentas vêm do `discover` do Atlassian MCP.
-
-Depois, tire a worktree da spec, se houver (passo 6). Com merge, ela fica até o
-merge: o CI pode pedir correção.
+Leia o `pr.md` e siga: push, PR com o corpo do modelo, `Closes` das `issues:` e o
+card do Jira. Depois, tire a worktree da spec, se houver.
 
 ### PRs com merge
 
-Como em "PRs", com o PR para o alvo. Os PRs de uma onda são acompanhados em
-paralelo, e cada um passa por:
-
-1. **Conflito.** `gh pr view <n> --json mergeable` (com `UNKNOWN`, espere alguns
-   segundos e repita). Com `CONFLICTING`, que acontece quando outra spec entrou
-   antes no alvo, chame um `fluxo:corretor` para fazer `git merge origin/<alvo>` na
-   branch e resolver o conflito, sem rebase. Conflito que não for mecânico: pare a
-   spec. Push, sem force, e siga. Com conflito, o GitHub não roda os checks do PR.
-2. **Checks.** Espere em segundo plano (Bash com `run_in_background`), por até
-   15 min, `gh pr checks <n> --watch --fail-fast`, e siga com as outras specs
-   enquanto isso. Os checks levam alguns segundos para aparecer: se o `gh` disser
-   que não há checks, tente de novo por até 2 min antes de concluir que não há.
-   Depois, `gh pr checks <n> --json name,bucket,link` decide:
-   - todos `pass` ou `skipping`, com ao menos um `pass`: passo 4;
-   - algum `fail` ou `cancel`: passo 3;
-   - nenhum check: sem merge. O PR fica aberto, e o relatório diz que falta CI
-     que rode em PR;
-   - algum `pending` depois dos 15 min: sem merge. O PR fica aberto, e o
-     relatório diz qual check não terminou.
-3. **CI falhou.** Pegue o log da falha: o id do run está no `link` do check, e
-   `gh run view <run> --log-failed` dá o log (passe ao corretor só o trecho que
-   mostra o erro). Chame um `fluxo:corretor` como no passo 11, com o log no lugar
-   dos achados, dê push e volte ao passo 1. São no máximo 2 correções de CI por
-   spec, à parte dos ciclos de revisão; na terceira falha, pare a spec, deixe o PR
-   aberto e chame o usuário com o log.
-4. **Merge.** Tire a worktree da spec (passo 6) ou, no checkout principal, saia
-   da branch (`git switch --detach`), e rode
-   `gh pr merge <n> --merge --delete-branch`. É sempre merge commit: ele preserva
-   os commits da spec, e o `/fluxo:entregar` acha o PR pela história. O
-   `--delete-branch` apaga a branch em `origin` e a local. Com o alvo na
-   `git.base`, na `git.producao` ou numa das `git.protegidas`, o hook pergunta
-   antes de cada merge.
-5. `git fetch origin`: as specs que esperavam este merge nascem do alvo
-   atualizado.
-
-Spec com `ajuste` que sobrou da revisão também tem merge, com o achado nas "Notas
-da revisão" do PR. Spec parada (revisão, CI, conflito, checks) não tem merge: o PR
-fica aberto, e as que dependem dela aguardam.
-
-**PR da branch de integração.** Quando toda spec do grupo que não está `cancelada`
-tiver merge na branch de integração, ou já estiver na `git.base`, abra o PR dela:
-`gh pr create --base <git.base> --head <integração>`, com o título
-`<tipo>: <título do grupo> [<ÉPICO>]` (sem épico, sem a chave) e o corpo:
-
-```markdown
-Integra o grupo [<título>](<link da visão geral na branch>) na `<git.base>`. As
-specs tiveram merge aqui depois da revisão do fluxo e dos checks; o merge deste
-PR é seu.
-
-### Specs
-
-- #N <título do PR da spec> [<CHAVE>]
-
-### Notas da revisão
-
-<Os achados que sobraram nos PRs das specs, com o PR de cada um. Remova a seção se
-não houver.>
-
-<Só se alguma spec do PR tem `issues:`: `Closes #12, closes #15`, com as Issues das
-specs que estão nele e cujo PR não ficou com `Refs`.>
-
-Jira: <ÉPICO>
-```
-
-Se o PR já existe, atualize o corpo. Você nunca faz o merge dele. Com specs do
-grupo faltando, não abra: o relatório diz quais faltam.
+O PR é o mesmo, com o alvo do merge na base, e segue o `merge.md`: conflito, checks,
+correção do CI, merge e, com o grupo completo, o PR da branch de integração. A
+worktree fica até o merge, porque o CI pode pedir correção.
 
 ## 14. Relatório
 
@@ -685,6 +512,7 @@ houver de:
 
 - onde a entrega desviou da spec, e a suposição que muda o comportamento;
 - o teste que falhou ou que ninguém rodou;
+- a falha de segurança que o revisor marcou `não publicar`, com o `arquivo:linha`;
 - o achado `ajuste` que ficou sem correção; em branches locais, também a `nota`, que
   não tem PR onde ficar;
 - com merge, o PR que ficou aberto e por quê (sem checks, check que não terminou, CI

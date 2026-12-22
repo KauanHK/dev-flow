@@ -202,7 +202,13 @@ mudar a quebra antes do passo 6.
   da Issue e o que você conferiu no código, não a cópia do texto dela.
 - Critérios de aceite em checklist (`- [ ] …`), verificáveis lendo o diff ou
   rodando a aplicação, um comportamento por item. "Funciona" não é critério;
-  "responde `422` e não altera o hash" é.
+  "responde `422` e não altera o hash" é. Eles viram testes antes do código, então
+  cubra também o que pode parecer pronto e estar errado: a sessão que cai depois da
+  troca, o registro antigo no formato velho, a mesma chamada duas vezes, o usuário de
+  outro tenant.
+- Diga no critério a prova, quando não for um teste comum: de ponta a ponta, para um
+  fluxo de quem usa; com entradas geradas, para cálculo e conversão; contra o código
+  de hoje, com as mesmas entradas, para refactor, migração e troca de API.
 - Português correto, com acentos. Quebra de linha em torno de 85 colunas, como o
   resto da documentação.
 

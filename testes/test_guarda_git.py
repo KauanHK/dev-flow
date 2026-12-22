@@ -55,8 +55,10 @@ def sh(cwd, *args):
     subprocess.run(args, cwd=cwd, check=True, capture_output=True)
 
 
-def rodar_hook(comando, cwd, env=None, hook=HOOK):
+def rodar_hook(comando, cwd, env=None, hook=HOOK, agente=None):
     entrada = {"cwd": cwd, "tool_name": "Bash", "tool_input": {"command": comando}}
+    if agente:
+        entrada.update({"agent_id": "a1", "agent_type": agente})
     saida = subprocess.run(
         [sys.executable, hook],
         input=json.dumps(entrada),
@@ -219,6 +221,99 @@ class GuardaGit(unittest.TestCase):
 
     def test_coautoria_fora_do_fluxo_passa(self):
         self.assertPassa("git commit -m 'x\n\nCo-Authored-By: A <a@b>'", cwd=self.fora)
+
+    def assertAgente(self, agente, decisao, comandos, cwd=None):
+        """Cada comando, rodado pelo subagente, tem a decisão (None é passar)."""
+        for comando in comandos:
+            with self.subTest(agente=agente, comando=comando):
+                saida = rodar_hook(comando, cwd or self.repo, self.env, agente=agente)
+                self.assertEqual(saida and saida["permissionDecision"], decisao)
+
+    ORQUESTRACAO = (
+        "git push -u origin feat/conta-01-x",
+        "git switch dev",
+        "git checkout dev",
+        "git checkout -b outra",
+        "git rebase dev",
+        "git reset --hard HEAD~1",
+        "git merge dev",
+        "git clean -fdx",
+        "git stash",
+        "git worktree remove ../x",
+        "gh pr create --base dev --title x --body y",
+        "gh pr merge 12 --merge",
+        "gh issue close 3",
+        "gh api -X POST repos/o/r/issues -f title=x",
+        "gh api repos/o/r/issues -f title=x",
+        "cd . && rtk git -C . reset --soft HEAD~1",
+        "bash -c 'git reset --hard'",
+    )
+    LEITURA = (
+        "git status --porcelain",
+        "git log --oneline dev..HEAD",
+        "git diff origin/dev...HEAD",
+        "git show dev:a.py",
+        "git merge-base dev HEAD",
+        "git worktree list",
+        "git stash list",
+        "gh pr view 12 --json title",
+        "gh pr diff 12",
+        "gh run view 9 --log-failed",
+        "gh api repos/o/r/branches",
+        "gh api -X GET search/issues -f q=x",
+        "npm test && echo 'git reset --hard'",
+    )
+
+    def test_subagente_nao_faz_o_que_e_do_orquestrador(self):
+        for agente in ("implementador", "corretor", "revisor", "auditor"):
+            self.assertAgente(f"fluxo:{agente}", "deny", self.ORQUESTRACAO)
+            self.assertAgente(f"fluxo:{agente}", None, self.LEITURA)
+
+    def test_quem_escreve_commita_e_desfaz_arquivo(self):
+        comandos = (
+            "git add -A && git commit -m 'feat: x [PES-1]'",
+            "git restore a.py",
+            "git restore --staged a.py",
+            "git checkout -- a.py",
+            "git checkout dev -- a.py",
+            "git clean -n",
+        )
+        for agente in ("implementador", "corretor"):
+            self.assertAgente(f"fluxo:{agente}", None, comandos)
+        for agente in ("revisor", "auditor"):
+            self.assertAgente(f"fluxo:{agente}", "deny", comandos)
+
+    def test_so_o_corretor_traz_o_alvo_do_pr(self):
+        comandos = (
+            "git merge origin/dev",
+            "git merge --no-edit -m 'merge da dev' origin/dev",
+            "git merge --abort",
+            "git merge --continue",
+        )
+        self.assertAgente("fluxo:corretor", None, comandos)
+        self.assertAgente("fluxo:corretor", "deny", ("git merge origin/dev feat/y",))
+        for agente in ("implementador", "revisor", "auditor"):
+            self.assertAgente(f"fluxo:{agente}", "deny", comandos)
+
+    def test_so_o_revisor_comenta_no_pr(self):
+        self.assertAgente("fluxo:revisor", None, ("gh pr comment 12 --body-file -",))
+        for agente in ("implementador", "corretor", "auditor"):
+            self.assertAgente(f"fluxo:{agente}", "deny", ("gh pr comment 12 --body x",))
+
+    def test_outro_agente_e_a_sessao_principal_seguem_como_antes(self):
+        comandos = ("git switch dev", "git reset --hard", "git stash", "gh issue close 3")
+        for agente in (None, "general-purpose", "outro:implementador", "fluxo:outro"):
+            self.assertAgente(agente, None, comandos)
+
+    def test_subagente_fora_do_fluxo_passa(self):
+        # Um repositório de teste que o subagente cria não tem fluxo.yml.
+        self.assertAgente("fluxo:implementador", None, ("git switch -c x",), cwd=self.fora)
+        self.assertAgente("fluxo:implementador", None, (f"cd {self.fora} && git reset --hard",))
+
+    def test_subagente_com_comando_que_nao_da_para_analisar(self):
+        # Só pergunta onde já perguntava: num push ou merge.
+        self.assertAgente("fluxo:revisor", None, ("git log --grep 'aberta",))
+        self.assertAgente("fluxo:revisor", "ask", ("git push 'aberta",))
 
     def test_push_para_protegida_em_lista_inline_pergunta(self):
         self.usar_config(

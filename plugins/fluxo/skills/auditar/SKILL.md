@@ -84,10 +84,9 @@ O prompt leva, porque o auditor começa sem contexto:
 
 - a área: as pastas e os arquivos;
 - as categorias: bug, segurança, desempenho e manutenção;
-- os caminhos das regras que cobrem a área: o `CLAUDE.md`, as regras de
-  `.claude/rules/` e as camadas do perfil, montadas como no passo 2 de
-  `${CLAUDE_PLUGIN_ROOT}/skills/revisar/SKILL.md`, com os arquivos da área no lugar
-  dos do diff;
+- os caminhos das regras que cobrem a área: o `CLAUDE.md`, o `REVIEW.md` da raiz, se
+  houver, e os padrões e docs de UI montados como em
+  `${CLAUDE_PLUGIN_ROOT}/padroes/montar.md`;
 - os arquivos da área que têm mudança sem commit;
 - com intervalo de commits, o `<de>..<até>`.
 
