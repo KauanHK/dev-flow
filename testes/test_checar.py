@@ -6,6 +6,7 @@ Rode da raiz do repositório: `python3 -m unittest discover testes`.
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -124,6 +125,27 @@ class Stdlib(unittest.TestCase):
         self.assertIn("plugins/fluxo/skills/x/a.mjs:4:", r.stdout)
         self.assertIn("plugins/fluxo/skills/x/a.mjs:5:", r.stdout)
         self.assertIn("plugins/fluxo/hooks/b.js:1:", r.stdout)
+
+    def test_js_sem_espaco_com_crase_e_cjs(self):
+        self.escrever("plugins/fluxo/skills/x/a.mjs", 'import{a}from"pacote-a";import"pacote-b";\n')
+        self.escrever("plugins/fluxo/skills/x/b.mjs", "const m = await import(`pacote-c`);\n")
+        self.escrever("plugins/fluxo/skills/x/c.cjs", "require('pacote-d');\n")
+        r = self.stdlib()
+        for pacote in ("pacote-a", "pacote-b", "pacote-c", "pacote-d"):
+            self.assertIn(f"`{pacote}`", r.stdout)
+
+    def test_python_em_subpasta_dos_hooks_e_import_dinamico(self):
+        self.escrever("plugins/fluxo/hooks/util/x.py", "import yaml\n")
+        self.escrever(
+            HOOK,
+            "import importlib\n__import__('requests')\n"
+            "importlib.import_module('numpy.linalg')\nimportlib.import_module('json')\n"
+            "importlib.import_module(nome)\n",
+        )
+        r = self.stdlib()
+        for modulo in ("yaml", "requests", "numpy"):
+            self.assertIn(f"`{modulo}`", r.stdout)
+        self.assertEqual(r.stdout.count("erro:"), 3, r.stdout)
 
     def test_js_fora_do_plugin_e_ignorado(self):
         self.escrever("testes/x.test.mjs", 'import x from "lodash";\n')
@@ -318,6 +340,21 @@ class Versao(RepoGit):
         r = self.versao()
         self.assertEqual(r.returncode, 0, r.stdout)
 
+    def test_arquivo_que_sai_do_plugin_exige_bump(self):
+        self.git("mv", SKILL, "movido.md")
+        self.commit("refactor: tira do plugin")
+        self.assertEqual(self.versao().returncode, 1)
+
+    def test_nome_com_acento_exige_bump(self):
+        self.commit("docs(fluxo): x", **{"plugins__fluxo__padrões.md": "x\n"})
+        self.assertEqual(self.versao().returncode, 1)
+
+    def test_versao_sem_as_tres_partes_falha(self):
+        self.subir_versao("0.13", "feat(fluxo): x\n\nBump 0.12.2 -> 0.13.")
+        r = self.versao()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("X.Y.Z", r.stdout)
+
     def test_pr_sem_commits_passa(self):
         self.assertEqual(self.versao().returncode, 0)
 
@@ -398,6 +435,16 @@ class Commits(RepoGit):
         self.git("merge", "-q", "--no-ff", "-m", "Merge branch 'main' into pr", "main")
         r = self.commits()
         self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_coautoria_no_merge_falha(self):
+        self.git("switch", "-q", "main")
+        self.commit("feat: y")
+        self.git("switch", "-q", "pr")
+        self.commit("feat: x")
+        self.git("merge", "-q", "--no-ff", "-m", "Merge\n\nCo-Authored-By: A <a@a>", "main")
+        r = self.commits()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("coautoria", r.stdout)
 
     def test_sem_commits_passa(self):
         self.assertEqual(self.commits().returncode, 0)
@@ -557,8 +604,8 @@ class WorkflowRelease(unittest.TestCase):
 
     def test_credencial_so_no_passo_do_push(self):
         self.assertEqual(self.codigo.count("persist-credentials: false"), 1)
-        antes, passo = self.codigo.split("name: Cria a tag e a envia")
-        passo = passo.split("name: Cria a release")[0]
+        antes, passo = self.codigo.split("name: Cria as tags e as envia")
+        passo = passo.split("name: Cria as releases")[0]
         self.assertIn("GIT_CONFIG_VALUE_0", passo)
         self.assertNotIn("extraheader", antes)
         self.assertIn("::add-mask::", passo)
@@ -567,6 +614,84 @@ class WorkflowRelease(unittest.TestCase):
         self.assertIn("git ls-remote --tags origin", self.codigo)
         self.assertIn("if: github.ref == 'refs/heads/main'", self.codigo)
         self.assertIn("claude plugin tag plugins/fluxo --push", self.codigo)
+        self.assertIn('python3 scripts/release.py "$RUNNER_TEMP/release"', self.codigo)
+
+
+class Release(RepoGit):
+    """O release.py: uma versão por commit da linha principal depois da última tag."""
+
+    def setUp(self):
+        super().setUp()
+        self.git("switch", "-q", "main")
+        self.destino = os.path.join(self.raiz, "..", os.path.basename(self.raiz) + "-saida")
+        self.addCleanup(shutil.rmtree, self.destino, True)
+
+    def release(self):
+        r = subprocess.run(
+            [sys.executable, os.path.join(RAIZ_REPO, "scripts", "release.py"), self.destino,
+             "--raiz", self.raiz],
+            capture_output=True, text=True,
+        )
+        return r
+
+    def versoes(self):
+        r = self.release()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        with open(os.path.join(self.destino, "versoes.txt"), encoding="utf-8") as arquivo:
+            return [linha.split() for linha in arquivo]
+
+    def notas(self, versao):
+        with open(os.path.join(self.destino, f"notas-{versao}.md"), encoding="utf-8") as f:
+            return f.read()
+
+    def merge_com_versao(self, versao):
+        self.git("switch", "-q", "-c", f"v{versao}")
+        self.commit(f"feat: antes da {versao}")
+        self.subir_versao(versao, f"feat(fluxo): traz a {versao}\n\nCorpo da {versao}.")
+        self.git("switch", "-q", "main")
+        self.git("merge", "-q", "--no-ff", "-m", f"Merge {versao}", f"v{versao}")
+        return self.git("rev-parse", "HEAD").strip()
+
+    def test_dois_merges_no_mesmo_push_dao_duas_versoes(self):
+        self.git("tag", "-a", "fluxo--v0.12.2", "-m", "x")
+        a = self.merge_com_versao("0.12.3")
+        self.commit("docs: sem versão")
+        b = self.merge_com_versao("0.13.0")
+        self.assertEqual(self.versoes(), [[a, "0.12.3"], [b, "0.13.0"]])
+        self.assertIn("Commits desde `fluxo--v0.12.2`.", self.notas("0.12.3"))
+        self.assertIn("### feat(fluxo): traz a 0.12.3\n\nCorpo da 0.12.3.", self.notas("0.12.3"))
+        self.assertNotIn("0.13.0", self.notas("0.12.3"))
+        self.assertIn("Commits desde `fluxo--v0.12.3`.", self.notas("0.13.0"))
+        self.assertIn("### docs: sem versão", self.notas("0.13.0"))
+        self.assertNotIn("traz a 0.12.3", self.notas("0.13.0"))
+
+    def test_sem_versao_nova_nao_ha_nada_a_publicar(self):
+        self.git("tag", "-a", "fluxo--v0.12.2", "-m", "x")
+        self.assertEqual(self.versoes(), [])
+        self.commit("docs: x")
+        self.assertEqual(self.versoes(), [])
+
+    def test_revert_da_versao_nao_e_versao_nova(self):
+        self.merge_com_versao("0.13.0")
+        self.git("tag", "-a", "fluxo--v0.13.0", "-m", "x")
+        self.subir_versao("0.12.2", "revert")
+        self.subir_versao("0.13.0", "de novo")
+        self.assertEqual(self.versoes(), [])
+        self.subir_versao("0.13.1", "feat: x")
+        self.assertEqual([v for _, v in self.versoes()], ["0.13.1"])
+
+    def test_sem_tag_anterior_so_a_do_head(self):
+        self.merge_com_versao("0.12.3")
+        b = self.merge_com_versao("0.13.0")
+        self.assertEqual(self.versoes(), [[b, "0.13.0"]])
+        self.assertIn("Primeira versão com release.", self.notas("0.13.0"))
+
+    def test_version_invalido_falha(self):
+        self.git("tag", "-a", "fluxo--v0.12.2", "-m", "x")
+        self.subir_versao("0.13", "feat: x")
+        r = self.release()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("version inválido", r.stdout)
 
 
 class WorkflowsDeManutencao(unittest.TestCase):
@@ -869,6 +994,22 @@ class Referencias(Documentacao):
         self.assertEqual(ok.returncode, 0, ok.stdout)
         r = self.citar("`../nenhuma/fluxo.yml`\n", "plugins/fluxo/skills/revisar/SKILL.md")
         self.assertEqual(r.returncode, 1)
+
+    def test_link_com_cara_de_caminho_da_raiz_parte_da_pasta_do_arquivo(self):
+        self.escrever("docs/a.md", "")
+        r = self.citar("Veja [a](docs/a.md).\n", ".claude/rules/x.md")
+        self.assertEqual(r.returncode, 1)
+        ok = self.citar("Veja [a](../../docs/a.md) e [b](/docs/a.md).\n", ".claude/rules/x.md")
+        self.assertEqual(ok.returncode, 0, ok.stdout)
+
+    def test_workflows_e_marketplace_sao_conferidos(self):
+        self.escrever(".github/workflows/ci.yml", "")
+        r = self.citar(
+            "`.github/workflows/ci.yml`, `.github/workflows/nada.yml` e"
+            " `.claude-plugin/marketplace.json`\n",
+            "README.md",
+        )
+        self.assertEqual(r.stdout.count("erro:"), 2, r.stdout)
 
     def test_link_relativo_parte_da_pasta_do_arquivo(self):
         self.escrever("plugins/fluxo/padroes/README.md", "")
