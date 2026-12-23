@@ -107,7 +107,10 @@ liste as chaves.
 
 **Branch, com `--confirmado`.** Antes de gravar ou criar a primeira chave, vá para a
 branch em que elas vão sair (passo 7), para nenhuma ficar só no checkout de outra
-branch. Depois grave as que o passo 1 anotou.
+branch.
+
+**Chaves anotadas.** Nos dois modos, depois da confirmação, grave no `jira:` de cada
+arquivo a chave que o passo 1 ou a busca acima achou.
 
 ## 3. Épico
 

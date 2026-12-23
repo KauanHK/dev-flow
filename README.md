@@ -611,10 +611,11 @@ só no job `release`). Roda no push na `main` que muda o
   `.claude-plugin/marketplace.json` concordam, cria a tag anotada `fluxo--v<version>`
   e a envia (a identidade git é a do `github-actions[bot]`), e o `gh release create`
   abre a release "fluxo v<version>". As notas são os corpos dos commits sem merge
-  desde a versão anterior, cada um sob o título dele. Se o `gh` falha no meio, a
-  rodada para em vermelho, e a próxima segue dali. Uma versão do meio cuja tag não
-  sai, ou já existe noutro commit, é pulada com aviso. Sem release anterior, só a
-  versão do `HEAD` sai, com "Primeira versão com release" e o link do histórico.
+  desde a versão anterior, cada um sob o título dele. Se uma tag ou uma release
+  falha, a rodada para em vermelho, e a próxima segue dali. A versão do meio cujo
+  `marketplace.json` diverge, ou cuja tag já existe noutro commit, é pulada com
+  aviso. Sem release anterior, só a versão do `HEAD` sai, com "Primeira versão com
+  release" e o link do histórico.
 - **Versão fixa.** Adicione o marketplace na tag e instale dele, e o plugin fica
   naquela versão:
 
@@ -627,8 +628,10 @@ só no job `release`). Roda no push na `main` que muda o
   do repositório.
 - **À mão.** Em "Actions" → "Release" → "Run workflow" na `main` (ou
   `gh workflow run release.yml --ref main`). É também o conserto de uma rodada que
-  falhou: cria só o que falta, inclusive a release de uma tag que já subiu. O
-  workflow só roda na `main`; em outra branch, o job é pulado.
+  falhou: cria só o que falta, inclusive a release de uma tag que já subiu. Se o
+  GitHub recusar a tag de um commit antigo, envie-a da sua máquina
+  (`git push origin <commit>:refs/tags/fluxo--v<version>`) e rode de novo. O workflow
+  só roda na `main`; em outra branch, o job é pulado.
 
 Os workflows e as actions também são conferidos e mantidos, sem LLM e sem secret
 além do `GITHUB_TOKEN` (`contents: read`, actions fixadas por SHA):

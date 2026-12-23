@@ -50,8 +50,8 @@ destrava:
 - **Jira que não dá para ler** (passo 1 e 2.2): sem a ferramenta do Jira ou com
   erro na leitura, nenhuma ação `jira`; os cards ficam para depois, com o motivo.
 - **Filho órfão** (2.1): o pai fechou sem merge. Fica para depois.
-- **`+` antes do último `-`** ao achar o corte (2.1): o filho fica para depois, com
-  os commits em dúvida no motivo.
+- **`+` em dúvida antes do último `-`** ao achar o corte (2.1): o filho fica para
+  depois, com os commits em dúvida no motivo.
 - **Conflito no rebase** (2.1 e passo 4): o filho que precisa de rebase passa pela
   conferência abaixo. Com conflito, qualquer conflito, nenhuma ação para ele.
 - **Branch local divergente** (passo 4, item 1): a branch local do filho tem commits
@@ -96,13 +96,16 @@ git branch -D fluxo-plano-conferir          # só se ficou de uma rodada anterio
 git switch -c fluxo-plano-conferir origin/<branch>
 git rebase --onto origin/<nova base> <corte>
 git log --oneline origin/<nova base>..HEAD  # sem conflito: os commits do filho
+git rev-list --merges <corte>..origin/<branch>  # com algum, a comparação abaixo
 git rebase --abort                          # só se parou em conflito
 git switch <branch de partida>              # ou git switch --detach <commit>
 git branch -D fluxo-plano-conferir
 ```
 
 Se o que sobra está vazio ou sem um commit do filho, o corte está errado: nenhuma
-ação para ele, e o caso vai para "fica para depois".
+ação para ele, e o caso vai para "fica para depois". O mesmo vale se o filho tem
+commits de merge e a comparação com o `git merge-tree` (passo 4, item 2, do
+`SKILL.md`) acusa diferença: o rebase perderia o que foi ajustado neles.
 
 O resultado da conferência não vai para o plano: o modo executar refaz o rebase (o
 `entregador` refaz até o clone), e o commit novo tem outro hash. Vão para o plano a

@@ -28,6 +28,8 @@ import sys
 from pathlib import Path
 
 PLUGIN_JSON = "plugins/fluxo/.claude-plugin/plugin.json"
+MARKETPLACE_JSON = ".claude-plugin/marketplace.json"
+PLUGIN = "fluxo"
 PREFIXO = "fluxo--v"
 RE_VERSAO = re.compile(r"\d+\.\d+\.\d+")
 
@@ -67,6 +69,22 @@ def versao_em(raiz, commit):
     return versao
 
 
+def conferir_marketplace(raiz, commit, versao):
+    """Erro se a entrada do marketplace no commit tem outro `version`: o
+    `claude plugin tag` recusaria a tag."""
+    texto = git(raiz, "show", f"{commit}:{MARKETPLACE_JSON}", tolerante=True)
+    try:
+        entradas = json.loads(texto or "{}").get("plugins", [])
+        no_marketplace = [e.get("version") for e in entradas if e.get("name") == PLUGIN]
+    except (ValueError, AttributeError, TypeError):
+        raise ErroRelease(f"não consegui ler o marketplace.json de {commit[:7]}") from None
+    for outra in no_marketplace:
+        if outra not in (None, versao):
+            raise ErroRelease(
+                f"o marketplace.json de {commit[:7]} diz {outra!r}, e o plugin.json, {versao!r}"
+            )
+
+
 def numeros(versao):
     return tuple(int(parte) for parte in versao.split("."))
 
@@ -97,13 +115,17 @@ def versoes_a_publicar(raiz, publicadas=None):
     for commit in commits:
         try:
             versao = versao_em(raiz, commit)
+            nova = versao and (maior is None or numeros(versao) > numeros(maior))
+            if nova:
+                conferir_marketplace(raiz, commit, versao)
         except ErroRelease as erro:
             # O histórico não muda: um commit ruim já consertado travaria tudo depois.
+            # Fora da lista, os commits dele entram nas notas da versão seguinte.
             if commit == head:
                 raise
             avisar(f"{erro}; pulei")
             continue
-        if versao and (maior is None or numeros(versao) > numeros(maior)):
+        if nova:
             achadas.append((commit, versao))
             maior = versao
     return anterior, achadas
