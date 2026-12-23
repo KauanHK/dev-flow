@@ -3,10 +3,11 @@
 Para a entrega por PRs, com ou sem merge. Leia na hora de abrir o PR (passo 13 do
 `SKILL.md`).
 
-`git push -u origin <branch>` e `gh pr create --base <base>`. Se a branch já tem PR,
-não crie outro: atualize o corpo com `gh pr edit`. O título é
-`<tipo>: <título da spec> [<REF>]` (`feat: trocar a senha pelo perfil [PES-123]`) e o
-corpo é assim, em português, sem "Generated with" nem outra atribuição:
+`git push -u origin <branch>` e `gh pr create --base <base>`. Se a branch já tem PR
+**aberto**, não crie outro: atualize o corpo com `gh pr edit`. Um PR fechado sem
+merge fica como está, e o novo cita o número dele. O título é `<tipo>: <título da
+spec> [<REF>]` (`feat: trocar a senha pelo perfil [PES-123]`) e o corpo é assim, em
+português, sem "Generated with" nem outra atribuição:
 
 ```markdown
 Implementa a [spec NN de <grupo> — <título>](<link da spec na branch>). <Uma ou duas

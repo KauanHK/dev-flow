@@ -42,8 +42,11 @@ primeira spec: `git push origin origin/<git.base>:refs/heads/<integração>`.
 
 ## De cada PR ao merge
 
-Abra o PR para o alvo, como no `pr.md`. Os PRs de uma onda são acompanhados em
-paralelo, e cada um passa por:
+Abra o PR para o alvo, como no `pr.md`. Uma spec feita em sequência, no checkout
+principal, ganha uma worktree quando algo depois do PR pede mudança nela (conflito,
+CI): `git worktree add ../<repo>-<id> <branch>`, com o preparo do `worktrees.md`. O
+checkout principal já pode estar na spec seguinte. Os PRs de uma onda são
+acompanhados em paralelo, e cada um passa por:
 
 1. **Conflito.** `gh pr view <n> --json mergeable` (com `UNKNOWN`, espere alguns
    segundos e repita). Com `CONFLICTING`, que acontece quando outra spec entrou
@@ -68,17 +71,21 @@ paralelo, e cada um passa por:
    dos achados, revise a correção (abaixo), dê push e volte ao passo 1. São no
    máximo 2 correções de CI por spec, à parte dos ciclos de revisão; na terceira
    falha, pare a spec, deixe o PR aberto e chame o usuário com o log.
-4. **Merge.** Tire a worktree da spec (`worktrees.md`) ou, no checkout
-   principal, saia da branch (`git switch --detach`), e rode
-   `gh pr merge <n> --merge --delete-branch --match-head-commit <sha>`, com o commit
+4. **Merge.** Rode `gh pr merge <n> --merge --match-head-commit <sha>`, com o commit
    dos checks verdes, que tem de estar revisado (abaixo). Se a branch andou depois
    dele, o GitHub recusa: volte ao passo 1 com os commits novos. É sempre
    merge commit: ele preserva os commits da spec, e o `/fluxo:entregar` acha o PR
-   pela história. O `--delete-branch` apaga a branch em `origin` e a local. Com o
-   alvo na `git.base`, na `git.producao` ou numa das `git.protegidas`, o hook
-   pergunta antes de cada merge.
-5. `git fetch origin`: as specs que esperavam este merge nascem do alvo
-   atualizado.
+   pela história. Com o alvo na `git.base`, na `git.producao` ou numa das
+   `git.protegidas`, o hook pergunta antes de cada merge.
+5. **Limpeza**, só depois de `gh pr view <n> --json state --jq .state` responder
+   `MERGED`; com outro estado, a worktree e a branch ficam, porque o trabalho ainda
+   depende delas.
+   - Tire a worktree da spec (`worktrees.md`) ou, no checkout principal, saia da
+     branch (`git switch --detach`).
+   - Apague a branch: `git push origin --delete <branch>`, que falha sem problema se
+     o GitHub já a apagou, e `git branch -D <branch>`. Não use o `--delete-branch` do
+     `gh pr merge`: com o `HEAD` solto ele falha depois de já ter feito o merge.
+   - `git fetch origin`: as specs que esperavam este merge nascem do alvo atualizado.
 
 **Revisar o que mudou depois da revisão.** A revisão vale para o commit que ela leu.
 Conflito resolvido e correção de CI são código que ninguém revisou: antes do push,

@@ -6,16 +6,17 @@ context: fork
 agent: fluxo:revisor
 background: false
 allowed-tools:
-  - Bash(git fetch *)
+  - Bash(git fetch origin)
   - Bash(git diff *)
   - Bash(git log *)
   - Bash(git show *)
-  - Bash(git branch *)
+  - Bash(git branch -a --list *)
+  - Bash(git branch --show-current)
   - Bash(git rev-parse *)
   - Bash(gh pr view *)
   - Bash(gh pr diff *)
   - Bash(gh pr list *)
-  - Bash(node *skills/ui/ui.mjs --check *)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/skills/ui/ui.mjs" --check *)
 ---
 
 # Revisar uma spec implementada
@@ -131,7 +132,7 @@ Leia o diff inteiro e, quando precisar de contexto, o arquivo em volta. Confira:
    - arquivo de um `codigo:` que mudou a interface (props, variantes, estados) sem o
      doc acompanhar no diff é `ajuste`;
    - diff que toca a pasta `ui:`: rode, na branch (na worktree dela, se houver),
-     `node ${CLAUDE_PLUGIN_ROOT}/skills/ui/ui.mjs --check <ui>`. Cada erro dele é
+     `node "${CLAUDE_PLUGIN_ROOT}/skills/ui/ui.mjs" --check <ui>`. Cada erro dele é
      `ajuste`.
 7. **Defeitos evidentes.** Só os que você consegue mostrar no diff: condição
    invertida, erro não tratado num caminho que o critério cobre, rota sem a
