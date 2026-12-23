@@ -220,6 +220,10 @@ test("os modelos têm o frontmatter e as seções da convenção", () => {
 const ERROS = {
   "sem README": [{ "README.md": null }, /falta o README\.md/],
   "doc sem frontmatter": [{ "components/Field.md": "# Field\n" }, /Field\.md: sem frontmatter/],
+  "frontmatter com chave repetida": [
+    { "components/Field.md": COMPONENT.replace("descricao:", "descricao: outra\ndescricao:") },
+    /Field\.md: `descricao` repetida/,
+  ],
   "doc sem descricao": [
     { "components/Field.md": COMPONENT.replace(/descricao:.*\n/, "") },
     /Field\.md: falta a `descricao`/,

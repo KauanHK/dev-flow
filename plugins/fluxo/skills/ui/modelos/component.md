@@ -1,5 +1,5 @@
 ---
-descricao: <uma frase: o que o componente é e para que serve>
+descricao: "<uma frase: o que o componente é e para que serve>"
 codigo: <caminho do arquivo dele a partir da raiz do repositório; vários, em lista>
 ---
 

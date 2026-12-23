@@ -8,10 +8,10 @@
 // `modelos/`. Sem `--raiz`, os caminhos do `codigo:` dos components valem a partir
 // do diretório atual; rode da raiz do repositório, como o `specs.mjs`.
 //
-// Erro: pasta sem README; doc sem frontmatter ou sem `descricao`; guideline sem
-// `paths:`; component sem `codigo:` ou com caminho que não existe; item de `usa:`
-// que não é um doc da pasta; doc que o README não cita, cita duas vezes, ou link do
-// README para um arquivo que não existe.
+// Erro: pasta sem README; doc sem frontmatter, com um que não dá para ler ou sem
+// `descricao`; guideline sem `paths:`; component sem `codigo:` ou com caminho que não
+// existe; item de `usa:` que não é um doc da pasta; doc que o README não cita, cita
+// duas vezes, ou link do README para um arquivo que não existe.
 //
 // Aviso: chave de frontmatter fora das do tipo; seção do modelo faltando ou fora de
 // ordem; guideline com mais de 40 linhas de corpo; nome de guideline ou pattern fora
@@ -24,7 +24,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, posix, resolve } from "node:path";
 import { argv, exit, stdout } from "node:process";
 
-import { lerFrontmatter, lerSecoes } from "../specs/specs.mjs";
+import { ehPrincipal, lerFrontmatter, lerSecoes } from "../specs/specs.mjs";
 
 // Uma subpasta por tipo de doc: o tipo, as chaves de frontmatter que ele aceita e as
 // seções `##` do modelo, na ordem.
@@ -123,7 +123,7 @@ function validarDoc(doc, ids, raiz, erros, avisos) {
   conferirSecoes(texto, secoes, caminho, avisos);
 
   if (doc.tipo === "guideline") {
-    const corpo = texto.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "");
+    const corpo = texto.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n?/, "");
     const linhas = corpo.split(/\r?\n/).filter((l) => l.trim()).length;
     if (linhas > LIMITE_GUIDELINE) {
       avisos.push(`${caminho}: guideline com ${linhas} linhas de corpo (limite ${LIMITE_GUIDELINE}): ela entra em toda etapa de UI`);
@@ -175,12 +175,19 @@ export function checarUi(pasta, { raiz = "." } = {}) {
         } else if (f.name.endsWith(".md")) {
           const arquivo = join(caminho, f.name);
           const texto = readFileSync(arquivo, "utf8");
+          const problemas = [];
+          const fm = lerFrontmatter(texto, problemas);
+          for (const p of problemas) {
+            if (p.chave === null || PASTAS[e.name].chaves.includes(p.chave)) {
+              erros.push(`${arquivo}: ${p.texto}`);
+            }
+          }
           docs.push({
             id: `${e.name}/${f.name.slice(0, -3)}`,
             arquivo,
             pasta: e.name,
             tipo: PASTAS[e.name].tipo,
-            fm: lerFrontmatter(texto),
+            fm,
             texto,
           });
         }
@@ -264,6 +271,6 @@ function main(args) {
   return r.erros.length ? 1 : 0;
 }
 
-if (resolve(argv[1] || "") === resolve(new URL(import.meta.url).pathname)) {
+if (ehPrincipal(import.meta.url)) {
   exit(main(argv.slice(2)));
 }

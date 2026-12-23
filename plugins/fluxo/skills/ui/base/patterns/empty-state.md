@@ -1,5 +1,5 @@
 ---
-descricao: Área sem nada para mostrar, em duas variantes: nada cadastrado e nada com o filtro.
+descricao: "Área sem nada para mostrar, em duas variantes: nada cadastrado e nada com o filtro."
 usa: []
 ---
 

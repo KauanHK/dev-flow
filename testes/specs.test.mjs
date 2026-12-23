@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
@@ -52,6 +52,104 @@ function ondas(r) {
 test("lê listas inline, em bloco e valores com comentário", () => {
   const fm = lerFrontmatter("---\nid: conta-01   # id\ndepende_de:\n  - conta-02\n  - 'x-01'\ntoca: [api/, web/src/*]\njira:\n---\n");
   assert.deepEqual(fm, { id: "conta-01", depende_de: ["conta-02", "x-01"], toca: ["api/", "web/src/*"], jira: "" });
+});
+
+test("lê lista em bloco sem recuo, inline em várias linhas e aspas com vírgula e #", () => {
+  const problemas = [];
+  const fm = lerFrontmatter(
+    "\uFEFF---\ndepende_de:\n- a-01\n- a-02 # nota\ntoca: [api/a.py,  # nota\n  'b, c.py', app/[id]/x.ts,\n]\n" +
+      "ui: []\ntitulo: \"a # b\"\ncopo: d'água # nota\ntexto: uma frase\n  que continua\n---\n",
+    problemas,
+  );
+  assert.deepEqual(problemas, []);
+  assert.deepEqual(fm, {
+    depende_de: ["a-01", "a-02"],
+    toca: ["api/a.py", "b, c.py", "app/[id]/x.ts"],
+    ui: [],
+    titulo: "a # b",
+    copo: "d'água",
+    texto: "uma frase que continua",
+  });
+});
+
+test("frontmatter que não dá para ler é erro, e não some das ondas", () => {
+  const erros = (fm) => checar(grupo("c", "c", { "01-a.md": {}, "02-b.md": fm })).erros.join("\n");
+  assert.match(erros({ depende_de: "[c-01" }), /02-b\.md: `depende_de`: falta o `\]` da lista/);
+  assert.match(erros({ depende_de: "\n  c-01" }), /02-b\.md: linha do frontmatter que não entendi: "c-01"/);
+  assert.match(erros({ depende_de: "[c-99]\ndepende_de: []" }), /02-b\.md: `depende_de` repetida/);
+  assert.match(erros({ toca: "[a] b" }), /sobra "b" depois do `\]`/);
+  assert.match(erros({ issues: "[12" }), /`issues`: falta o `\]`/);
+  // Numa chave do projeto, qualquer YAML passa.
+  assert.equal(erros({ extra: "\n  a:\n    - b: c" }), "");
+});
+
+test("depende_de, toca e issues em várias linhas valem para as ondas", () => {
+  const r = checar(
+    grupo("c", "c", {
+      "01-a.md": { toca: "[api/a.py]" },
+      "02-b.md": { toca: "[web/b.ts,\n  api/a.py]" },
+      "03-c.md": { depende_de: "\n- c-01", toca: "[x]" },
+    }),
+  );
+  assert.deepEqual(ondas(r), [["c-01"], ["c-02", "c-03"]]);
+  const repetida = checar(grupo("d", "d", { "01-a.md": { issues: "[12,\n  15]" }, "02-b.md": { issues: "[15]" } }));
+  assert.match(repetida.erros.join("\n"), /issues: 15 está em duas specs/);
+});
+
+test("id, tipo e status vazios são erro", () => {
+  const { erros } = checar(grupo("c", "c", { "01-a.md": { id: "" }, "02-b.md": { status: "", tipo: "" } }));
+  for (const chave of ["01-a.md: `id`", "02-b.md: `status`", "02-b.md: `tipo`"]) {
+    assert.ok(erros.some((e) => e.includes(`${chave} vazio`)), chave);
+  }
+});
+
+test("nome de spec com um dígito ou sem hífen é erro", () => {
+  const pasta = grupo("c", "c", { "01-a.md": {}, "4-y.md": {}, "05_z.md": {} });
+  writeFileSync(join(pasta, "2026-notas.md"), "# Notas\n");
+  const { erros } = checar(pasta);
+  assert.equal(erros.length, 2, erros.join("\n"));
+  assert.match(erros.join("\n"), /05_z\.md: nome fora do padrão[^]*4-y\.md: nome fora do padrão/);
+});
+
+test("toca com curinga no meio do nome, `./` e a raiz conflita com o mesmo arquivo", () => {
+  for (const [a, b, conflita] of [
+    ["api/rota*.py", "api/rotas.py", true],
+    ["./api/rotas.py", "api/rotas.py", true],
+    ["./", "web/x.ts", true],
+    ["web/src/**", "web/src", true],
+    ["web", "web/src/*.ts", true],
+    ["api/rota*.py", "api/modelos.py", false],
+    ["api/rotas.py", "api/rotas.pyi", false],
+    ["api", "api2/x.py", false],
+  ]) {
+    for (const [x, y] of [[a, b], [b, a]]) {
+      const r = checar(grupo("c", "c", { "01-a.md": { toca: `["${x}"]` }, "02-b.md": { toca: `["${y}"]` } }));
+      assert.equal(r.ondas.length, conflita ? 2 : 1, `${x} e ${y}`);
+    }
+  }
+});
+
+test("avisa de spec cancelada de que outro grupo depende", () => {
+  const pasta = grupo("c", "c", { "01-a.md": { status: "cancelada" }, "02-b.md": { toca: "[b]" } });
+  grupo("nota", "nota", { "01-a.md": { depende_de: "\n  - c-01" } });
+  assert.ok(checar(pasta).avisos.some((a) => /c-01 está cancelada, e .*nota.01-a\.md depende dela/.test(a)));
+});
+
+test("a linha de comando roda atrás de symlink e em pasta com espaço e acento", () => {
+  const skills = join(dirname(SCRIPT), "..");
+  const copia = join(raiz, "joão da silva");
+  for (const nome of ["specs/specs.mjs", "ui/ui.mjs"]) cpSync(join(skills, nome), join(copia, nome));
+  const atalho = join(raiz, "atalho");
+  symlinkSync(copia, atalho);
+  for (const pasta of [copia, atalho]) {
+    for (const nome of ["specs/specs.mjs", "ui/ui.mjs"]) {
+      assert.throws(
+        () => execFileSync("node", [join(pasta, nome), "--check", join(raiz, "nada")], { encoding: "utf8" }),
+        (e) => e.status === 1 && /ERROS/.test(e.stdout),
+        join(pasta, nome),
+      );
+    }
+  }
 });
 
 test("ondas pelo depende_de", () => {
@@ -145,6 +243,20 @@ test("avisa quando a tabela de ondas da visão geral diverge", () => {
   );
   const r = checar(pasta);
   assert.ok(r.avisos.some((a) => /põe conta-02 na onda 1; .* é a 2/.test(a)));
+});
+
+test("avisa quando a tabela de ondas não tem uma spec ou cita uma cancelada", () => {
+  const visao = "\n### Ondas\n\n| Onda | Em paralelo | Condição |\n|---|---|---|\n| 1 | 01 | — |\n| 2 | 03 | — |\n";
+  const pasta = grupo(
+    "c",
+    "c",
+    { "01-a.md": { toca: "[a]" }, "02-b.md": { toca: "[b]" }, "03-c.md": { status: "cancelada" } },
+    visao,
+  );
+  const avisos = checar(pasta).avisos.filter((a) => a.includes("tabela de ondas"));
+  assert.equal(avisos.length, 2, avisos.join("\n"));
+  assert.match(avisos[0], /não tem a c-02, que é da onda 1/);
+  assert.match(avisos[1], /cita a 03, que está cancelada/);
 });
 
 test("a linha de comando sai com 1 em erro e imprime as ondas em sucesso", () => {

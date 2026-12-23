@@ -63,7 +63,7 @@ Para achar o arquivo de uma chave: `grep -rlE '^jira: *<CHAVE>( |$)' <specs.dir>
 **Conferir o grupo.** Da raiz do repositório, rode
 
 ```bash
-node ${CLAUDE_PLUGIN_ROOT}/skills/specs/specs.mjs --check <pasta do grupo> --raiz <specs.dir>
+node "${CLAUDE_PLUGIN_ROOT}/skills/specs/specs.mjs" --check <pasta do grupo> --raiz <specs.dir>
 ```
 
 também quando a entrada é uma spec só (a pasta é a dela). Com `ui:` no `fluxo.yml`,

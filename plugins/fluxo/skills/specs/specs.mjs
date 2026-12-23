@@ -28,15 +28,20 @@
 // positivos, sem `#`, e cada número fica numa spec só do grupo. Se a Issue existe não
 // é conferido: não há rede.
 //
+// O que o leitor de frontmatter não entende numa chave do modelo (linha solta, lista
+// sem `]`, chave repetida) é erro: ignorado, a dependência ou o arquivo sumiria das
+// ondas.
+//
 // `--self-check` roda os casos embutidos num diretório temporário.
 //
 // Sai com 1 se houver erro, e não imprime ondas nesse caso. Só usa a biblioteca
 // padrão do Node.
 
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { argv, exit, stdout } from "node:process";
+import { fileURLToPath } from "node:url";
 
 const TIPOS = new Set(["feat", "fix", "refactor", "perf", "docs", "test", "chore", "build", "ci"]);
 const STATUS = new Set(["rascunho", "aprovada", "cancelada"]);
@@ -56,38 +61,130 @@ const SECOES = [
 ];
 const NOMES_SECOES = SECOES.map(([nome]) => nome);
 
-// Frontmatter YAML simples: `chave: valor`, listas inline `[a, b]` ou em bloco.
-export function lerFrontmatter(texto) {
-  const achado = texto.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
-  if (!achado) return null;
-  const dados = {};
-  let lista = null;
-  for (const bruta of achado[1].split(/\r?\n/)) {
-    const linha = bruta.replace(/(^|\s)#.*$/, "").trimEnd();
-    if (!linha.trim()) continue;
-    const item = linha.match(/^\s+-\s*(.*)$/);
-    if (item && lista) {
-      dados[lista].push(limpar(item[1]));
+// Chaves do frontmatter de uma spec que são listas: vazias, continuam lista.
+const CHAVES_LISTA = new Set(["depende_de", "toca", "ui", "issues"]);
+const CHAVES_SPEC = new Set(["id", "tipo", "estimativa_h", "status", "jira", ...CHAVES_LISTA]);
+
+// Percorre `texto` e chama `ver(c, i)` em cada caractere fora de aspas, até ela
+// devolver `true`. Aspas só abrem no começo de um valor ou de um item, para o
+// apóstrofo de `copo d'água` não contar.
+function foraDeAspas(texto, ver) {
+  let aspas = "";
+  let antes = "";
+  for (let i = 0; i < texto.length; i += 1) {
+    const c = texto[i];
+    if (aspas) {
+      if (c === "\\" && aspas === '"') i += 1;
+      else if (c === aspas) aspas = "";
       continue;
     }
-    lista = null;
-    const par = linha.match(/^([A-Za-z_][\w-]*):\s*(.*)$/);
-    if (!par) continue;
-    const [, chave, valor] = par;
-    if (valor.startsWith("[")) {
-      dados[chave] = valor.replace(/^\[|\]$/g, "").split(",").map(limpar).filter(Boolean);
-    } else if (valor === "") {
-      lista = chave;
-      dados[chave] = [];
-    } else {
-      dados[chave] = limpar(valor);
+    if ((c === '"' || c === "'") && /^[:[,-]?$/.test(antes)) {
+      aspas = c;
+      antes = c;
+      continue;
     }
+    if (ver(c, i)) return;
+    if (c.trim()) antes = c;
   }
-  // Chave vazia sem itens embaixo é valor vazio, não lista.
-  for (const [chave, valor] of Object.entries(dados)) {
-    if (Array.isArray(valor) && !valor.length && !["depende_de", "toca", "ui", "issues"].includes(chave)) {
-      dados[chave] = "";
+}
+
+const COMENTARIO = /^#/;
+// No `issues:`, um `#` colado num número é erro de quem escreveu, não comentário.
+const COMENTARIO_DE_ISSUES = /^#(?!\d)/;
+
+function tirarComentario(linha, comentario) {
+  let fim = linha.length;
+  foraDeAspas(linha, (c, i) => {
+    if (c !== "#" || (i && !/\s/.test(linha[i - 1])) || !comentario.test(linha.slice(i))) return false;
+    fim = i;
+    return true;
+  });
+  return linha.slice(0, fim).trimEnd();
+}
+
+// O que está entre o `[` do começo e o `]` que o fecha, e o que vem depois dele;
+// `null` se a lista não fecha. Um `[id]` no meio de um caminho não fecha a lista.
+function abrirLista(texto) {
+  let nivel = 0;
+  let fim = -1;
+  foraDeAspas(texto, (c, i) => {
+    if (c === "[") nivel += 1;
+    if (c === "]") nivel -= 1;
+    if (nivel) return false;
+    fim = i;
+    return true;
+  });
+  return fim < 0 ? null : { dentro: texto.slice(1, fim), depois: texto.slice(fim + 1).trim() };
+}
+
+function separarItens(dentro) {
+  const itens = [];
+  let inicio = 0;
+  foraDeAspas(dentro, (c, i) => {
+    if (c !== ",") return false;
+    itens.push(dentro.slice(inicio, i));
+    inicio = i + 1;
+    return false;
+  });
+  itens.push(dentro.slice(inicio));
+  return itens.map(limpar).filter(Boolean);
+}
+
+// Frontmatter YAML simples: `chave: valor`, listas inline `[a, b]`, em uma ou mais
+// linhas, ou em bloco, com ou sem recuo. O que não dá para ler não some em silêncio:
+// vai para `problemas` como `{ chave, texto }`, com a chave em que aconteceu.
+export function lerFrontmatter(texto, problemas = [], comentario = COMENTARIO) {
+  const achado = texto.match(/^\uFEFF?---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+  if (!achado) return null;
+  const dados = {};
+  let chave = null;
+  let emBloco = false;
+  const linhas = achado[1].split(/\r?\n/).map((l) => tirarComentario(l, comentario));
+  for (let i = 0; i < linhas.length; i += 1) {
+    const linha = linhas[i];
+    if (!linha.trim()) continue;
+    const item = linha.match(/^\s*-\s*(.*)$/);
+    if (item && emBloco) {
+      if (!Array.isArray(dados[chave])) dados[chave] = [];
+      const valor = limpar(item[1]);
+      if (valor) dados[chave].push(valor);
+      continue;
     }
+    const par = linha.match(/^([A-Za-z_][\w-]*):(?:\s+(.*))?$/);
+    if (!par && /^\s/.test(linha) && typeof dados[chave] === "string" && dados[chave]) {
+      dados[chave] += ` ${linha.trim()}`; // texto que continua na linha de baixo
+      continue;
+    }
+    if (!par) {
+      problemas.push({ chave, texto: `linha do frontmatter que não entendi: "${linha.trim()}"` });
+      continue;
+    }
+    chave = par[1];
+    let valor = (par[2] || "").trim();
+    if (Object.hasOwn(dados, chave)) {
+      problemas.push({ chave, texto: `\`${chave}\` repetida no frontmatter` });
+    }
+    emBloco = valor === "";
+    if (!valor.startsWith("[")) {
+      dados[chave] = limpar(valor);
+      continue;
+    }
+    let lista = abrirLista(valor);
+    // A lista segue nas linhas de baixo até o `]`; uma chave nova quer dizer que ele
+    // falta.
+    while (!lista && i + 1 < linhas.length && !/^[A-Za-z_][\w-]*:(\s|$)/.test(linhas[i + 1])) {
+      i += 1;
+      valor += ` ${linhas[i].trim()}`;
+      lista = abrirLista(valor);
+    }
+    if (!lista || lista.depois) {
+      const motivo = lista ? `sobra "${lista.depois}" depois do \`]\`` : "falta o `]`";
+      problemas.push({ chave, texto: `\`${chave}\`: ${motivo} da lista` });
+    }
+    dados[chave] = separarItens(lista ? lista.dentro : valor.slice(1));
+  }
+  for (const nome of CHAVES_LISTA) {
+    if (dados[nome] === "") dados[nome] = [];
   }
   return dados;
 }
@@ -136,7 +233,8 @@ function lerGrupo(pasta, erros) {
   }
   const specs = [];
   for (const nome of readdirSync(pasta).sort()) {
-    if (nome === "00-VISAO-GERAL.md" || !/^\d{2}-.*\.md$/.test(nome)) continue;
+    // Um ou dois dígitos no começo é uma spec, mesmo com o resto do nome errado.
+    if (nome === "00-VISAO-GERAL.md" || !/^\d{1,2}(?!\d).*\.md$/.test(nome)) continue;
     const caminho = join(pasta, nome);
     const achado = nome.match(ARQUIVO_SPEC);
     if (!achado) {
@@ -144,10 +242,17 @@ function lerGrupo(pasta, erros) {
       continue;
     }
     const texto = readFileSync(caminho, "utf8");
-    const fm = lerFrontmatter(texto);
+    const problemas = [];
+    const fm = lerFrontmatter(texto, problemas);
     if (!fm) {
       erros.push(`${caminho}: sem frontmatter YAML`);
       continue;
+    }
+    // Numa chave do projeto, fora do modelo, o valor pode ser qualquer YAML. Os do
+    // `issues:` são do `validarIssues`, que o lê com outra regra de comentário.
+    for (const p of problemas) {
+      if (p.chave === "issues") continue;
+      if (p.chave === null || CHAVES_SPEC.has(p.chave)) erros.push(`${caminho}: ${p.texto}`);
     }
     specs.push({ caminho, nome, nn: achado[1], fm, sigla, texto });
   }
@@ -158,6 +263,9 @@ function validarSpec(spec, erros, avisos) {
   const { caminho, fm, nn, sigla } = spec;
   for (const chave of ["id", "tipo", "depende_de", "estimativa_h", "status", "jira"]) {
     if (!(chave in fm)) erros.push(`${caminho}: falta \`${chave}\` no frontmatter`);
+    else if (["id", "tipo", "status"].includes(chave) && !fm[chave].length) {
+      erros.push(`${caminho}: \`${chave}\` vazio no frontmatter`);
+    }
   }
   if (sigla && fm.id && fm.id !== `${sigla}-${nn}`) {
     erros.push(`${caminho}: id "${fm.id}" devia ser "${sigla}-${nn}"`);
@@ -194,10 +302,7 @@ function normalizar(caminho) {
 
 // O `toca` cobre o arquivo se é ele, uma pasta que o contém ou um glob que o alcança.
 function tocaCobre(toca, alvo) {
-  return toca.some((t) => {
-    const b = normalizar(base(t));
-    return b && (b === alvo || alvo.startsWith(`${b}/`));
-  });
+  return toca.some((t) => sobrepoe(t, alvo));
 }
 
 // Confere o `ui:` de uma spec não cancelada: só `patterns/` e `components/`, e cada
@@ -224,26 +329,14 @@ function validarUi(spec, ui, erros, avisos) {
   if (ui === undefined) avisos.push(`${caminho}: \`ui\` não conferido: falta \`--ui\``);
 }
 
-// Itens do `issues:` como estão escritos na spec. O `lerFrontmatter` não serve: ele
-// corta a linha em ` #` como comentário, e `[12, #15]` viraria `[12]` em silêncio.
-// Aqui, um `#` colado num número não abre comentário.
-function itensDeIssues(texto) {
-  const linhas = texto.match(/^---\r?\n([\s\S]*?)\r?\n---/)[1].split(/\r?\n/);
-  const i = linhas.findIndex((l) => l.startsWith("issues:"));
-  if (i < 0) return [];
-  const semComentario = (v) => limpar(v.replace(/(^|\s)#(?!\d).*$/, ""));
-  const valor = linhas[i].slice("issues:".length).trim();
-  if (valor.startsWith("[")) {
-    return valor.slice(1).split("]")[0].split(",").map(limpar).filter(Boolean);
-  }
-  if (semComentario(valor)) return [semComentario(valor)];
-  const itens = [];
-  for (const linha of linhas.slice(i + 1)) {
-    const item = linha.match(/^\s+-\s*(.*)$/);
-    if (item) itens.push(semComentario(item[1]));
-    else if (!/^\s*(#.*)?$/.test(linha)) break;
-  }
-  return itens;
+// Itens do `issues:` como estão escritos na spec. O comentário comum do
+// `lerFrontmatter` não serve: ele corta a linha em ` #`, e `[12, #15]` viraria `[12]`
+// em silêncio. Aqui, um `#` colado num número não abre comentário.
+function itensDeIssues(texto, problemas) {
+  const lidos = [];
+  const { issues } = lerFrontmatter(texto, lidos, COMENTARIO_DE_ISSUES);
+  problemas.push(...lidos.filter((p) => p.chave === "issues").map((p) => p.texto));
+  return comoLista(issues);
 }
 
 // Confere o `issues:` de uma spec não cancelada. `donas` guarda, por número, a spec
@@ -252,7 +345,10 @@ function itensDeIssues(texto) {
 function validarIssues(spec, donas, erros) {
   if (spec.status === "cancelada") return;
   const { caminho } = spec;
-  for (const item of itensDeIssues(spec.texto)) {
+  const problemas = [];
+  const itens = itensDeIssues(spec.texto, problemas);
+  for (const p of problemas) erros.push(`${caminho}: ${p}`);
+  for (const item of itens) {
     if (item.includes("#")) {
       erros.push(`${caminho}: issues "${item}": tire o \`#\`, vai só o número`);
     } else if (!/^[1-9]\d*$/.test(item)) {
@@ -267,7 +363,7 @@ function validarIssues(spec, donas, erros) {
 
 // Seções `##` do corpo, fora de blocos de código: [{ nome, linhas }].
 export function lerSecoes(texto) {
-  const corpo = texto.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "");
+  const corpo = texto.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n?/, "");
   const secoes = [];
   let cerca = false;
   for (const linha of corpo.split(/\r?\n/)) {
@@ -316,15 +412,16 @@ function validarCorpo(spec, erros, avisos, estrito) {
 }
 
 // Dois caminhos se sobrepõem se um é o outro ou está dentro do outro. Um glob vale
-// pela parte antes do primeiro curinga.
-function base(caminho) {
-  return caminho.split(/[*?[{]/)[0].replace(/\/+$/, "");
-}
-
+// pelo texto antes do primeiro curinga (`api/rota*.py` alcança o que começa por
+// `api/rota`): na dúvida, as duas specs vão em sequência. A raiz sobrepõe tudo.
 function sobrepoe(a, b) {
-  const [x, y] = [base(a), base(b)];
-  if (!x || !y) return true;
-  return x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`);
+  const [x, y] = [normalizar(a), normalizar(b)];
+  const [px, py] = [x.split(/[*?[{]/)[0], y.split(/[*?[{]/)[0]];
+  if (!px || !py) return true;
+  if (px.startsWith(`${y}/`) || py.startsWith(`${x}/`)) return true;
+  if (px !== x && py.startsWith(px)) return true;
+  if (py !== y && px.startsWith(py)) return true;
+  return x === y;
 }
 
 function arquivosEmComum(a, b) {
@@ -388,6 +485,20 @@ export function checar(pastaGrupo, { pular = [], raiz, estrito = false, ui } = {
     }
   }
 
+  // Spec de outro grupo que depende de uma cancelada deste: o erro só apareceria no
+  // check do outro.
+  for (const g of grupos.slice(1)) {
+    for (const spec of g.specs) {
+      if (spec.status === "cancelada") continue;
+      for (const dep of spec.depende) {
+        const alvo = porId.get(dep);
+        if (alvo?.status === "cancelada" && doGrupo.includes(alvo)) {
+          avisos.push(`${dep} está cancelada, e ${spec.caminho} depende dela`);
+        }
+      }
+    }
+  }
+
   // Ciclos no grafo inteiro alcançável a partir do grupo.
   const estado = new Map();
   const visitar = (id, caminho) => {
@@ -433,18 +544,23 @@ export function checar(pastaGrupo, { pular = [], raiz, estrito = false, ui } = {
 
   // Rascunho trava a si e às que dependem dela, direta ou indiretamente.
   const travadas = new Map();
+  const motivos = new Map(); // id -> motivo, para não refazer o caminho das comuns
+  const acharMotivo = (s) => {
+    if (s.status === "rascunho") return s.id;
+    for (const d of s.depende) {
+      const alvo = porId.get(d);
+      if (naAgenda.has(d)) {
+        const m = motivo(alvo);
+        if (m) return m;
+      } else if (!pulados.has(d) && alvo.status === "rascunho") return d;
+    }
+    return null;
+  };
+  const motivo = (s) => {
+    if (!motivos.has(s.id)) motivos.set(s.id, acharMotivo(s));
+    return motivos.get(s.id);
+  };
   for (const spec of agenda) {
-    const motivo = (s) => {
-      if (s.status === "rascunho") return s.id;
-      for (const d of s.depende) {
-        const alvo = porId.get(d);
-        if (naAgenda.has(d)) {
-          const m = motivo(alvo);
-          if (m) return m;
-        } else if (!pulados.has(d) && alvo.status === "rascunho") return d;
-      }
-      return null;
-    };
     const m = motivo(spec);
     if (m) travadas.set(spec.id, m);
   }
@@ -454,6 +570,13 @@ export function checar(pastaGrupo, { pular = [], raiz, estrito = false, ui } = {
     const diferentes = agenda.filter((s) => daVisao.has(s.nn) && daVisao.get(s.nn) !== onda.get(s.id));
     for (const s of diferentes) {
       avisos.push(`a visão geral põe ${s.id} na onda ${daVisao.get(s.nn)}; pelo depende_de e pelo toca, é a ${onda.get(s.id)}`);
+    }
+    for (const s of agenda) {
+      if (!daVisao.has(s.nn)) avisos.push(`a tabela de ondas da visão geral não tem a ${s.id}, que é da onda ${onda.get(s.id)}`);
+    }
+    const numeros = new Set(agenda.map((s) => s.nn));
+    for (const nn of daVisao.keys()) {
+      if (!numeros.has(nn)) avisos.push(`a tabela de ondas da visão geral cita a ${nn}, que está cancelada ou não existe`);
     }
   }
   for (const s of agenda) {
@@ -678,6 +801,17 @@ function main(args) {
   return r.erros.length ? 1 : 0;
 }
 
-if (resolve(argv[1] || "") === resolve(new URL(import.meta.url).pathname)) {
+// Se o módulo de `url` é o script que o Node foi chamado para rodar. Compara os
+// caminhos reais: o plugin pode estar instalado atrás de um symlink ou numa pasta com
+// espaço ou acento, que o `import.meta.url` traz codificados.
+export function ehPrincipal(url) {
+  try {
+    return realpathSync(argv[1]) === realpathSync(fileURLToPath(url));
+  } catch {
+    return false; // sem script (`node -e`, REPL)
+  }
+}
+
+if (ehPrincipal(import.meta.url)) {
   exit(main(argv.slice(2)));
 }
