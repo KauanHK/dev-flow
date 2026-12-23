@@ -12,14 +12,16 @@ cd "${CLAUDE_PROJECT_DIR:-$(dirname "$0")/../..}" || exit 0
 estado="${TMPDIR:-/tmp}/check-<repo>"
 mkdir -p "$estado" || exit 0
 
-# O retrato do que está na árvore. Sem mudança desde a última rodada verde (uma
-# pergunta, uma leitura), não há o que conferir de novo.
+# O retrato do que está na árvore, com o nome dos arquivos novos. Sem mudança desde a
+# última rodada verde, ou desde a que ele desistiu (uma pergunta, uma leitura), não há
+# o que conferir de novo.
 retrato="$({
   git rev-parse HEAD
   git diff HEAD
+  git ls-files --others --exclude-standard
   git ls-files --others --exclude-standard -z | xargs -0 cat --
 } 2>/dev/null < /dev/null | git hash-object --stdin)"
-if [ -f "$estado/verde" ] && [ "$(cat "$estado/verde")" = "$retrato" ]; then
+if [ "$(cat "$estado/conferido" 2>/dev/null)" = "$retrato" ]; then
   exit 0
 fi
 # Nada além do que já está na base: a sessão não mudou código.
@@ -28,7 +30,7 @@ if [ -z "$(git status --porcelain)" ] && git merge-base --is-ancestor HEAD "orig
 fi
 
 if saida="$(bash scripts/check.sh 2>&1)"; then
-  echo "$retrato" > "$estado/verde"
+  echo "$retrato" > "$estado/conferido"
   rm -f "$estado/tentativas"
   exit 0
 fi
@@ -36,6 +38,7 @@ fi
 tentativas=$(($(cat "$estado/tentativas" 2>/dev/null || echo 0) + 1))
 if [ "$tentativas" -gt 3 ]; then
   rm -f "$estado/tentativas"
+  echo "$retrato" > "$estado/conferido"
   echo "O scripts/check.sh segue vermelho depois de três tentativas; deixei parar." >&2
   exit 0
 fi
