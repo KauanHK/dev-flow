@@ -320,9 +320,8 @@ na base com outro hash (squash ou rebase). Refaça a base antes de continuar:
    traz alguma linha com `-`, a dependência foi refeita: use o corte de "Refazer a
    base", no `/fluxo:entregar`.
 3. `git rebase --onto origin/<git.base> <esse commit> <branch>`. Conflito que não for
-   mecânico: pare e mostre ao usuário. Se a branch tinha commits de merge, confira
-   com o `git merge-tree`, como no passo 4 do `/fluxo:entregar`: o rebase descarta em
-   silêncio o que foi ajustado neles.
+   mecânico: pare e mostre ao usuário. Antes do push, confira o que o rebase
+   descartou, como em "Conferir o rebase" do `/fluxo:entregar` (passo 4).
 4. Se a branch já tem PR, `gh pr edit <n> --base <git.base>` e
    `git push --force-with-lease=<branch>:<commit de origin/<branch> antes do rebase>
    origin <branch>`: com o valor, o que um colega empurrou no meio não se perde. O

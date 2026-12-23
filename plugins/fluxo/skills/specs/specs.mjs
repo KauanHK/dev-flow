@@ -441,7 +441,8 @@ function ondasDaVisao(texto) {
     const texto = celulas[2]
       .replace(/\]\([^)]*\)/g, "")
       .replace(/\[/g, "")
-      .replace(/\b(\d{2}) ?(?:a|até|–|-) ?(?:[a-z][a-z0-9-]*-)?(\d{2})\b/g, (tudo, de, ate) => {
+      .replace(/\d{4}-\d{2}-\d{2}|\d+(?: ?[-–] ?| a )\d+ ?h\b/g, "")
+      .replace(/\b(\d{2})(?: (?:a|até|–|-) (?:[a-z][a-z0-9-]*-)?|[-–])(\d{2})\b/g, (tudo, de, ate) => {
         const nns = [];
         for (let n = Number(de); n <= Number(ate); n++) nns.push(String(n).padStart(2, "0"));
         return nns.length ? nns.join(" ") : tudo;
