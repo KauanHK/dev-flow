@@ -354,7 +354,8 @@ function naRaiz(fn) {
 }
 
 // Os corpos de `grupo` são um esboço: os avisos de seção faltando não interessam.
-const doUi = (avisos) => avisos.filter((a) => a.includes("ui"));
+// Sem o caminho: o nome aleatório da pasta temporária pode ter "ui" no meio.
+const doUi = (avisos) => avisos.filter((a) => a.replaceAll(raiz, "").includes("ui"));
 
 function docUi(...itens) {
   for (const item of itens) {
