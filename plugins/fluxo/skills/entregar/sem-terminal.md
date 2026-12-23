@@ -88,24 +88,28 @@ arquivo. Major só quando vem no argumento.
 
 ### Conferir o rebase
 
-Para cada filho que precisa de `rebase --onto` (2.1), confira se ele aplica sem
-conflito, numa branch descartável, e volte:
+Para cada filho que precisa de `rebase --onto` (2.1), e para cada `recuperar_pr` com
+`pai`, confira se ele aplica sem conflito e sem perder nada, numa branch descartável,
+e volte. Na recuperação, a branch nasce do `headRefOid`, com os merges dos PRs do
+meio (passo 4 do `SKILL.md`):
 
 ```bash
 git branch -D fluxo-plano-conferir          # só se ficou de uma rodada anterior
 git switch -c fluxo-plano-conferir origin/<branch>
+git rev-parse HEAD                          # a <ponta>
 git rebase --onto origin/<nova base> <corte>
-git log --oneline origin/<nova base>..HEAD  # sem conflito: os commits do filho
-git rev-list --merges <corte>..origin/<branch>  # com algum, a comparação abaixo
 git rebase --abort                          # só se parou em conflito
+git log --oneline origin/<nova base>..HEAD  # sem conflito: os commits do filho
+git rev-list --merges origin/<nova base>..<ponta>            # com algum, também:
+git merge-tree --write-tree origin/<nova base> <ponta>       # a árvore esperada
+git diff --stat <árvore esperada> HEAD                       # vazio: nada se perdeu
 git switch <branch de partida>              # ou git switch --detach <commit>
 git branch -D fluxo-plano-conferir
 ```
 
-Se o que sobra está vazio ou sem um commit do filho, o corte está errado: nenhuma
-ação para ele, e o caso vai para "fica para depois". O mesmo vale se o filho tem
-commits de merge e a comparação com o `git merge-tree` (passo 4, item 2, do
-`SKILL.md`) acusa diferença: o rebase perderia o que foi ajustado neles.
+É a conferência "Conferir o rebase" do passo 4 do `SKILL.md`. Se ela falha (sobra
+vazia ou sem um commit do filho, diferença, conflito no `merge-tree`), nenhuma ação
+para ele, e o caso vai para "fica para depois".
 
 O resultado da conferência não vai para o plano: o modo executar refaz o rebase (o
 `entregador` refaz até o clone), e o commit novo tem outro hash. Vão para o plano a
@@ -314,9 +318,9 @@ A que depende de uma ação que falhou não roda e vai para o `resumo` com o mot
 1. A branch local: sem ela, `git switch -c <branch> origin/<branch>`. Se ela já
    existe e a ponta não é o `de`, ou está numa worktree, a ação falha.
 2. `git rebase --onto <sobre> <pai> <branch>`. Conflito, qualquer conflito:
-   `git rebase --abort`, sem push, e a ação falha. Se `git log --oneline
-   <sobre>..<branch>` sai vazio, a ação também falha, sem push: o rebase tirou tudo o
-   que o PR tinha.
+   `git rebase --abort`, sem push, e a ação falha. Depois "Conferir o rebase" (passo
+   4 do `SKILL.md`), com o `sobre` e o `de`: se ela falha, a ação também falha, sem
+   push.
 3. O push, sozinho, num comando só, no diretório do clone:
 
    ```bash
@@ -346,8 +350,9 @@ Com a base já em `para`, não há o que fazer, e a ação conta como feita.
    sem escolher outro nome.
 3. `git switch -c <branch_nova> <headRefOid>`, o merge de cada PR do item 4 que essa
    ponta não contém (passo 4 do `SKILL.md`) e, com `pai`,
-   `git rebase --onto origin/<estado.base> <pai> <branch_nova>`. Com `pai` nulo, sem
-   rebase. Conflito, no merge ou no rebase: `--abort`, volte para a branch de
+   `git rebase --onto origin/<estado.base> <pai> <branch_nova>` e "Conferir o rebase"
+   (passo 4 do `SKILL.md`). Com `pai` nulo, sem rebase. Conflito, no merge ou no
+   rebase, ou conferência que falha: `--abort`, volte para a branch de
    partida, apague a branch nova local, e a ação falha.
 4. `git push origin <branch_nova>:<branch_nova>` e
    `gh pr create --base <estado.base> --head <branch_nova>`, com o título do PR
