@@ -6,11 +6,12 @@ e horas reais. O desenho do processo inteiro está em `fluxo.json` (Excalidraw).
 Este repositório é também o marketplace local que instala o plugin.
 
 O processo é global e fica aqui. O que muda de um projeto para outro fica em
-`.claude/fluxo.yml`, dentro do próprio projeto. Os padrões (specs em grupos com
-visão geral, uma spec por PR, PRs empilhados) vêm do `brand_open/notas-fiscais`.
-Branch, commits e título do PR levam a chave do card: `feat/pes-123-trocar-senha`,
-`feat: … [PES-123]`; spec sem card usa o `id` no lugar. A diferença é que os metadados de cada spec (`id`,
-`tipo`, `depende_de`, `estimativa_h`, `status`, `jira`) ficam num frontmatter YAML.
+`.claude/fluxo.yml`, dentro do próprio projeto. Os padrões (specs em grupos com visão
+geral, uma spec por PR, PRs empilhados) vêm do `brand_open/notas-fiscais`. Branch,
+commits e título do PR levam a chave do card: `feat/pes-123-trocar-senha`,
+`feat: … [PES-123]`; spec sem card usa o `id` no lugar. A diferença é que os
+metadados de cada spec (`id`, `tipo`, `depende_de`, `estimativa_h`, `status`, `jira`)
+ficam num frontmatter YAML.
 
 Uma spec nasce com `status: rascunho`. Quem revisa troca para `status: aprovada`, e
 só as aprovadas vão para o Jira e viram código; o `/fluxo:implementar` também
@@ -209,14 +210,15 @@ escolhem o que cobre uma etapa, um diff ou uma área:
 A chave `ui:` do `fluxo.yml` (padrão `docs/ui`; vazio é projeto sem interface, e nada
 muda) aponta para a pasta onde o projeto guarda a sua UI: um `README.md` que serve de
 índice, com uma tabela por seção (o arquivo e quando ler), mais `guidelines/`,
-`patterns/` e `components/`, em português e sem supor a stack. Um doc leva `descricao`
-no frontmatter; a guideline leva `paths:` e o componente leva `codigo:`. O `iniciar`
-grava a chave e, num projeto com interface sem a pasta, sugere a `/fluxo:ui`, que a
-cria. Os modelos de cada tipo de doc estão em `plugins/fluxo/skills/ui/modelos/`. O
-plugin traz ainda um ponto de partida sem stack, em `plugins/fluxo/skills/ui/base/`,
-com as guidelines de conteúdo, acessibilidade e interação e os patterns de
-formulário, tela de lista e estado vazio, que a `/fluxo:ui` copia e adapta ao código
-do projeto: depois disso a pasta é do projeto.
+`patterns/` e `components/`, em português e sem supor a stack. Um doc leva
+`descricao` no frontmatter; a guideline leva `paths:` e o componente leva `codigo:`.
+O `iniciar` grava a chave e, num projeto com interface sem a pasta, sugere a
+`/fluxo:ui`, que a cria. Os modelos de cada tipo de doc estão em
+`plugins/fluxo/skills/ui/modelos/`. O plugin traz ainda um ponto de partida sem
+stack, em `plugins/fluxo/skills/ui/base/`, com as guidelines de conteúdo,
+acessibilidade e interação e os patterns de formulário, tela de lista e estado vazio,
+que a `/fluxo:ui` copia e adapta ao código do projeto: depois disso a pasta é do
+projeto.
 
 Com a chave `ui:`, o `/fluxo:implementar` e o `/fluxo:revisar` leem os docs de UI da
 etapa ou do diff: as guidelines cujos `paths:` cobrem os arquivos, os patterns e os
@@ -373,12 +375,15 @@ comando:
   do comando);
 - faz force push, ou usa `--all`, `--mirror`, `--prune` ou um refspec com `*`.
 
-Ele lê o comando como o shell lê: várias linhas, comentários, `if` e laços,
-subshell, `$(…)`, heredoc, `bash -c`, `timeout`, `xargs`; e acompanha o `cd`, as
-variáveis e o `git switch` do próprio comando. Alias do git, script e o que outro
-programa roda por conta própria ficam de fora: é uma grade de proteção, e quem
-barra de verdade é a proteção da branch no GitHub. Um `fluxo.yml` cuja seção `git:`
-ele não sabe ler faz todo push perguntar.
+Ele lê o comando como o shell lê: várias linhas, comentários, `if` e laços, subshell,
+`$(…)`, heredoc, `bash -c`, `timeout`, `xargs`; e acompanha o `cd`, as variáveis e o
+`git switch` do próprio comando. Um `cd` ou uma troca de branch que pode não ter
+acontecido (dentro de um `if`, ou seguida de `;` em vez de `&&`) deixa os dois casos
+em aberto, e o push é conferido em ambos: `git switch x && git push` passa onde
+`git switch x; git push` pergunta. Alias do git, script e o que outro programa roda
+por conta própria ficam de fora: é uma grade de proteção, e quem barra de verdade é a
+proteção da branch no GitHub. Um `fluxo.yml` cuja seção `git:` ele não sabe ler faz
+todo push perguntar.
 
 O merge numa branch que não é protegida (a de integração de um grupo) passa pelo
 hook sem pergunta e segue a permissão normal do Claude Code: no modo auto, o
@@ -504,14 +509,14 @@ terceiros ficam fixadas por SHA, com a versão num comentário):
 Python. O subcomando `stdlib` lê os imports de `plugins/fluxo/hooks/*.py`,
 `plugins/fluxo/skills/**/*.py` e `scripts/*.py` e erra no módulo que não é da
 biblioteca padrão; nos `.mjs` e `.js` de `plugins/fluxo/`, erra no import que não é
-`node:*` nem relativo. Cada erro sai como `erro: caminho:linha: …` e o código de saída
-é 1.
+`node:*` nem relativo. Cada erro sai como `erro: caminho:linha: …` e o código de
+saída é 1.
 
 `.github/workflows/convencoes.yml` roda nos pull requests (`opened`, `synchronize`,
 `reopened` e `edited`, para reagir ao título editado), contra a base do PR, seja a
 `main` ou uma branch de integração, e olha só os commits do PR (os de
-`git log --no-merges <base>..HEAD`), nunca o histórico antigo. É um job, `convencoes`, com
-três checagens do `checar.py`:
+`git log --no-merges <base>..HEAD`), nunca o histórico antigo. É um job,
+`convencoes`, com três checagens do `checar.py`:
 
 - `versao`: se o PR muda algo em `plugins/fluxo/`, o `version` do `plugin.json` tem
   que ser maior que o da base (comparado como números, `0.9.0 < 0.12.0`) e cada
@@ -669,6 +674,6 @@ JSON
 
 ## Próximos passos
 
-- Testar num projeto real o `entregar`, o paralelismo do `implementar` e o ciclo `intake` → `estimator`
-  → `specs` → `reporter`.
+- Testar num projeto real o `entregar`, o paralelismo do `implementar` e o ciclo
+  `intake` → `estimator` → `specs` → `reporter`.
 - Execução na cloud e o Hermes como canal com o cliente.

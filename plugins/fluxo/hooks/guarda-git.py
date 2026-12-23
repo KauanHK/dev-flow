@@ -38,7 +38,8 @@ grade de proteção, não uma barreira de segurança: a análise do comando é d
 melhor esforço e erra para o lado de perguntar. O `Leitor` entende o shell que um
 agente costuma escrever (várias linhas, `if`, laço, subshell, `$(…)`, heredoc,
 `timeout`, `xargs`, `bash -c`) e a `Analise` acompanha o `cd`, as variáveis e o
-`git switch` do próprio comando. Um alias do git, um script e o que outro programa
+`git switch` do próprio comando, com todos os casos possíveis quando um deles pode não
+ter acontecido (`if`, laço, `;` em vez de `&&`). Um alias do git, um script e o que outro programa
 roda por conta própria ficam de fora.
 
 Entrega sem terminal: com `FLUXO_PLANO_APROVADO` apontando para o `plano.json`
@@ -429,6 +430,8 @@ def protegida(branch, protegidas):
 SEPARA_PALAVRA = set(" \t\n;&|()<>")
 NOME_DE_VARIAVEL = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 OPERADOR = re.compile(r"<<<|<<-|<<|<>|<&|>>|>\||>&|[<>]")
+LIGADOR = re.compile(r"&&|\|\||;;&|;;|;&|\|&|[;&|]")
+CHAVES_LITERAIS = re.compile(r"\{[A-Za-z0-9_-]+\}")
 ATRIBUICAO = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)\+?=")
 
 
@@ -439,18 +442,25 @@ class Comando:
     o texto), `variavel` (o nome), `comando` (a sequência de um `$(…)`) ou `incerta`
     (glob, chaves, `${x:-y}`…, que só o shell sabe em que viram). `entradas` são os
     textos que chegam pela entrada (heredoc e here-string), `dentro` as sequências que
-    rodam por causa dele fora das palavras (num heredoc, num redirecionamento).
+    rodam por causa dele fora das palavras (num heredoc, num redirecionamento). `antes`
+    é o ligador com o comando anterior, `funcao` diz que ele abre o corpo de uma função,
+    `expande` que o shell troca os `$` do heredoc, e `trecho` é onde ele está no texto.
     """
 
-    def __init__(self):
+    def __init__(self, antes=";"):
+        self.antes = antes
         self.palavras = []
         self.entradas = []
         self.dentro = []
+        self.funcao = False
+        self.expande = False
+        self.trecho = None
 
 
 class Subshell:
-    def __init__(self, sequencia):
+    def __init__(self, sequencia, antes=";"):
         self.sequencia = sequencia
+        self.antes = antes
 
 
 class Leitor:
@@ -467,14 +477,22 @@ class Leitor:
         itens = []
         atual = Comando()
         casos = 0  # `case` abertos: neles, `padrão)` não fecha nada
+        comeco = self.i
 
-        def terminar():
-            nonlocal atual, casos
+        def terminar(ligador=None):
+            """Fecha o comando atual; `ligador` é o que vem antes do próximo."""
+            nonlocal atual, casos, comeco
             if atual.palavras or atual.entradas or atual.dentro:
                 itens.append(atual)
+                atual.trecho = (comeco, self.i)
                 primeira = texto_puro(atual.palavras[0]) if atual.palavras else ""
                 casos += (primeira == "case") - (primeira == "esac")
-            atual = Comando()
+                atual = Comando(ligador or ";")
+            else:  # uma quebra de linha depois de `&&` não o desfaz
+                funcao = atual.funcao
+                atual = Comando(ligador or atual.antes)
+                atual.funcao = funcao
+            comeco = self.i
 
         while self.i < len(self.texto):
             c = self.olhar()
@@ -493,8 +511,9 @@ class Leitor:
                 self.i += 1
                 self.redirecionar(atual)
             elif c in ";&|":
-                self.i += 1
-                terminar()
+                ligador = LIGADOR.match(self.texto, self.i).group(0)
+                terminar(ligador)
+                self.i += len(ligador)
             elif c == "(":
                 if self.olhar(2) == "((" and not atual.palavras:
                     self.i += 2
@@ -504,14 +523,16 @@ class Leitor:
                 vazio = re.compile(r"\s*\)").match(self.texto, self.i)
                 if atual.palavras and vazio:
                     self.i = vazio.end()  # `nome()`: função
-                    atual = Comando()
+                    atual = Comando(atual.antes)
+                    atual.funcao = True
                     continue
                 dentro = self.sequencia(fecha=True)
                 if atual.palavras and texto_puro(atual.palavras[-1]).endswith("="):
                     atual.palavras[-1].append(("incerta", "", "(…)", False))  # vetor
                 else:
                     terminar()
-                    itens.append(Subshell(dentro))
+                    itens.append(Subshell(dentro, atual.antes))
+                    atual = Comando()
             elif c == ")":
                 self.i += 1
                 primeira = texto_puro(atual.palavras[0]) if atual.palavras else ""
@@ -591,6 +612,7 @@ class Leitor:
             self.i += sum(len(linha) + 1 for linha in linhas[:n]) + resto
             comando.entradas.append([("texto", corpo, corpo, True)])
             if not citado:
+                comando.expande = True
                 try:
                     partes = Leitor(corpo).citado(fim=None)
                 except ValueError:
@@ -724,6 +746,11 @@ class Leitor:
                 partes += self.citado()
             elif c in "$`":
                 partes += self.expansao(False)
+            elif c == "{" and CHAVES_LITERAIS.match(self.texto, self.i):
+                # Sem `,` nem `..`, o shell não expande: `{owner}`, `@{u}`.
+                texto = CHAVES_LITERAIS.match(self.texto, self.i).group(0)
+                partes.append(("texto", texto, texto, False))
+                self.i += len(texto)
             elif c in "*?[{":
                 partes.append(("incerta", "", c, False))
                 self.i += 1
@@ -759,8 +786,8 @@ class Estado:
     """Onde o comando está: o diretório, as variáveis e a branch de cada repositório.
 
     `incerto` diz que o diretório não deu para descobrir (`cd "$X"`, uma pasta que o
-    próprio comando cria): `diretorio` é então o último conhecido. Um subshell usa uma
-    cópia; as branches e as bases mudadas são do repositório, e valem para todos.
+    próprio comando cria): `diretorio` é então o último conhecido. Um comando que pode ou
+    não rodar, ou que pode falhar, deixa mais de um estado possível (`Analise.percorrer`).
     """
 
     def __init__(self, diretorio):
@@ -776,11 +803,31 @@ class Estado:
         self.bases = []  # as de `gh pr edit --base` no comando
 
     def copia(self):
+        """Outro diretório e outras variáveis, com as mesmas branches e bases."""
         outro = Estado(self.diretorio)
         outro.__dict__.update(self.__dict__)
         outro.pilha = list(self.pilha)
         outro.variaveis = dict(self.variaveis)
         return outro
+
+    def separado(self, do_repositorio=None):
+        """Um estado à parte; as branches e as bases vêm de `do_repositorio`, se houver."""
+        outro = self.copia()
+        fonte = do_repositorio or self
+        outro.branches = dict(fonte.branches)
+        outro.upstreams = dict(fonte.upstreams)
+        outro.bases = list(fonte.bases)
+        return outro
+
+    def lugar(self):
+        return (self.diretorio, self.incerto, self.anterior, tuple(self.pilha))
+
+    def repositorio(self):
+        return (
+            tuple(sorted(self.branches.items())),
+            tuple(sorted(self.upstreams.items())),
+            tuple(self.bases),
+        )
 
     def atribuir(self, nome, valor):
         """Guarda a variável. Mudada para outro valor, ela passa a ser incerta: o hook
@@ -811,6 +858,26 @@ class Estado:
         if raiz(diretorio) in self.branches:
             return self.branches[raiz(diretorio)]
         return branch_atual(diretorio)
+
+
+def unir(*listas):
+    """Os estados possíveis, sem repetir. A variável que muda de um para outro fica
+    incerta."""
+    unicos = {}
+    for estado in (e for lista in listas for e in lista):
+        chave = (estado.lugar(), estado.repositorio())
+        igual = unicos.get(chave)
+        if igual is None:
+            unicos[chave] = estado
+        elif igual.variaveis != estado.variaveis:
+            junto = igual.separado()
+            for nome in {**igual.variaveis, **estado.variaveis}:
+                if igual.variaveis.get(nome) != estado.variaveis.get(nome):
+                    junto.variaveis[nome] = None
+            unicos[chave] = junto
+    if len(unicos) > MAXIMO_DE_ESTADOS:
+        raise ValueError("comando com caminhos possíveis demais")
+    return list(unicos.values())
 
 
 def resolver(partes, estado):
@@ -851,6 +918,13 @@ def resposta_conhecida(sequencia, estado):
     if len(sequencia) != 1 or not isinstance(sequencia[0], Comando) or estado.incerto:
         return None
     comando = tuple(texto_puro(palavra) for palavra in sequencia[0].palavras)
+    if comando == ("cat",) and len(sequencia[0].entradas) == 1:  # `$(cat <<'EOF' …)`
+        entrada = sequencia[0].entradas[0]
+        if len(entrada) == 1 and entrada[0][0] == "texto" and not (
+            sequencia[0].expande and re.search(r"[$`\\]", entrada[0][1])
+        ):
+            return entrada[0][1].rstrip("\n")
+        return None
     if comando in (
         ("git", "branch", "--show-current"),
         ("git", "rev-parse", "--abbrev-ref", "HEAD"),
@@ -865,6 +939,10 @@ def resposta_conhecida(sequencia, estado):
     return None
 
 
+MAXIMO_DE_ESTADOS = 32
+# Ligadores que rodam o comando num subshell, ou perdem o resultado dele.
+DE_CANO = {"|", "|&"}
+BUSCAS = {"grep", "egrep", "fgrep", "rg", "ag"}
 # Palavras do shell que vêm antes de um comando.
 RESERVADAS = {"if", "then", "elif", "else", "while", "until", "do", "!", "{", "}", "fi", "done"}
 # Programas que rodam outro: as opções que levam um valor à parte e quantos argumentos
@@ -1095,7 +1173,8 @@ def analisar_push(args, diretorio, protegidas, estado=None):
     return motivos, push
 
 
-def base_do_pr(seletor, repo, diretorio):
+@lru_cache(maxsize=None)  # o mesmo merge é conferido em cada estado possível
+def consultar_base(seletor, repo, diretorio):
     """Base do PR pelo `gh pr view`, ou "" se não deu para descobrir."""
     # Abaixo do timeout do hook (hooks.json) mesmo com vários merges no comando: um
     # hook que estoura o tempo não pergunta.
@@ -1115,6 +1194,10 @@ def base_do_pr(seletor, repo, diretorio):
     except (OSError, subprocess.SubprocessError):
         return ""
     return resultado.stdout.strip() if resultado.returncode == 0 else ""
+
+
+def base_do_pr(seletor, repo, diretorio):
+    return consultar_base(tuple(seletor), tuple(repo), diretorio)
 
 
 def analisar_merge(args, repo, estado, protegidas):
@@ -1396,45 +1479,243 @@ def texto_de_arquivo(args, opcoes, diretorio):
     return "\n".join(textos)
 
 
-class Analise:
-    """Percorre os comandos e junta os motivos para perguntar e para negar."""
+def sem_buscas(texto):
+    """O comando sem os `grep` dele: procurar uma coautoria não é escrever uma."""
+    if not COAUTORIA.search(texto):
+        return texto
+    trechos = []
 
-    def __init__(self, comando, negar, pushes, agente):
+    def juntar(sequencia):
+        for item in sequencia:
+            if isinstance(item, Subshell):
+                juntar(item.sequencia)
+                continue
+            nomes = [texto_puro(p) for p in item.palavras]
+            nomes = [nome for nome in nomes if nome not in RESERVADAS]
+            if nomes and nomes[0] in BUSCAS and not item.dentro and item.trecho:
+                if not any(parte[0] == "comando" for p in item.palavras for parte in p):
+                    trechos.append(item.trecho)
+
+    juntar(Leitor(texto).sequencia())
+    for inicio, fim in sorted(trechos, reverse=True):
+        texto = texto[:inicio] + "\n" + texto[fim:]
+    return texto
+
+
+class Bloco:
+    """Um `if`, um laço, um `case`, um `{ }` ou o corpo de uma função em aberto."""
+
+    def __init__(self, tipo, entrada, pulou_ok, pulou_falha, no_cano):
+        self.tipo = tipo
+        self.entrada = entrada
+        self.pulou_ok = pulou_ok
+        self.pulou_falha = pulou_falha
+        self.no_cano = no_cano
+        self.falha = []  # num `if`, os estados em que a condição não valeu
+        self.saidas = []  # os do fim de cada ramo
+        self.tem_else = False
+
+
+class Analise:
+    """Percorre os comandos e junta os motivos para perguntar e para negar.
+
+    Leva todos os estados possíveis, e não o caso feliz: depois de `git switch x; git
+    push`, o push pode sair de `x` ou, se a troca falhou, da branch de antes; o `cd`
+    dentro de um `if` pode não ter rodado. Cada comando é conferido em cada estado.
+    """
+
+    def __init__(self, comando, agente):
         self.comando = comando  # o texto inteiro, onde a coautoria é procurada
-        self.negar = negar
-        self.pushes = pushes
         self.agente = agente
         self.motivos = []
+        self.negar = []
+        self.pushes = []
 
-    def texto(self, texto, estado, nivel):
+    def texto(self, texto, estados, nivel):
         """Um comando em texto: a entrada do hook, o `bash -c`, o `eval`."""
         if nivel > 20:
             raise ValueError("comando com níveis demais")
-        self.percorrer(Leitor(texto).sequencia(), estado, nivel)
+        return self.percorrer(Leitor(texto).sequencia(), estados, nivel, topo=not nivel)
 
-    def percorrer(self, sequencia, estado, nivel):
-        for item in sequencia:
-            if isinstance(item, Subshell):
-                self.percorrer(item.sequencia, estado.copia(), nivel)
+    def percorrer(self, sequencia, estados, nivel, topo=False):
+        """Os estados com que a sequência acaba: `(ok, falha, sairam)`.
+
+        `ok` e `falha` são os do último comando ter dado certo ou não, e `sairam` os de
+        um `exit` no meio.
+        """
+        ok, falha, falha_pulada, sairam = list(estados), [], [], []
+        ultimos = list(estados)
+        blocos = []
+        estrito = False  # `set -e`: depois de `;`, o comando anterior deu certo
+
+        def fechar(tipos):
+            nonlocal ok, falha, falha_pulada
+            while blocos and blocos[-1].tipo not in tipos:
+                blocos.pop()  # o fim de um bloco que o hook não viu abrir
+            if not blocos:
+                return
+            bloco = blocos.pop()
+            if bloco.tipo == "if":
+                ok = falha = unir(
+                    bloco.saidas, ok, falha, [] if bloco.tem_else else bloco.falha
+                )
+            elif bloco.tipo == "case":
+                ok = falha = unir(bloco.saidas, ok, falha, bloco.entrada)
+            elif bloco.tipo != "grupo" or bloco.no_cano or no_cano:
+                ok = falha = unir(bloco.entrada, ok, falha)
+            falha_pulada = bloco.pulou_falha
+            ok = unir(ok, bloco.pulou_ok)
+            falha = unir(falha, bloco.pulou_falha)
+
+        for n, item in enumerate(sequencia):
+            depois = sequencia[n + 1].antes if n + 1 < len(sequencia) else ";"
+            no_cano = item.antes in DE_CANO or depois in DE_CANO or depois == "&"
+            pulou_ok, pulou_falha = [], []
+            if item.antes == "&&":
+                entrada, pulou_falha = ok, falha
+            elif item.antes == "||":
+                entrada, pulou_ok = falha, ok
+            elif item.antes in (";;", ";&", ";;&") and blocos and blocos[-1].tipo == "case":
+                blocos[-1].saidas = unir(blocos[-1].saidas, ok, falha)
+                entrada = unir(blocos[-1].entrada, *([ok, falha] if item.antes != ";;" else []))
+            elif estrito and not blocos and item.antes == ";":
+                entrada = unir(ok, falha_pulada)
             else:
-                self.executar(item, estado, nivel)
+                entrada = unir(ok, falha)
+            # Um ramo que parece nunca rodar é conferido assim mesmo.
+            entrada = entrada or unir(ok, falha) or ultimos
+            ultimos = entrada
+            inverter = False
+            palavras = item.palavras if isinstance(item, Comando) else []
+            k = 0
+            while k < len(palavras):
+                palavra = texto_puro(palavras[k])
+                if palavra in ("if", "while", "until", "for", "select", "case", "{"):
+                    tipo = {"if": "if", "case": "case", "{": "grupo"}.get(palavra, "laco")
+                    if palavra == "{" and item.funcao:
+                        tipo = "funcao"
+                    blocos.append(Bloco(tipo, entrada, pulou_ok, pulou_falha, no_cano))
+                    pulou_ok, pulou_falha = [], []
+                    if palavra in ("for", "select", "case"):
+                        break
+                elif palavra in ("then", "elif", "else") and blocos and blocos[-1].tipo == "if":
+                    if palavra == "then":
+                        blocos[-1].falha = falha or ok
+                        entrada = ok or falha
+                    else:
+                        blocos[-1].saidas = unir(blocos[-1].saidas, ok, falha)
+                        blocos[-1].tem_else = palavra == "else"
+                        entrada = blocos[-1].falha
+                    entrada = entrada or ultimos
+                elif palavra in ("fi", "done", "}", "esac"):
+                    fechar({"fi": ("if",), "done": ("laco",), "esac": ("case",),
+                            "}": ("grupo", "funcao")}[palavra])
+                    k = len(palavras)
+                    break
+                elif palavra == "!":
+                    inverter = not inverter
+                elif palavra not in RESERVADAS:
+                    break
+                k += 1
+            if palavras and k == len(palavras):  # só palavras do shell
+                if texto_puro(palavras[-1]) not in ("fi", "done", "}", "esac"):
+                    ok, falha, falha_pulada = entrada, [], []
+                continue
+
+            bons, ruins, foram = self.conferir(item, entrada, nivel)
+            if no_cano:
+                bons = ruins = unir(entrada, bons, ruins, foram)
+                foram = []
+            if inverter:
+                bons, ruins = ruins or bons, bons
+            sairam = unir(sairam, foram)
+            ok, falha_pulada = unir(bons, pulou_ok), pulou_falha
+            falha = unir(ruins, pulou_falha)
+            if topo and not blocos and item.antes == ";" and not no_cano:
+                nomes = [texto_puro(palavra) for palavra in palavras]
+                if nomes[:1] == ["set"]:
+                    for opcao in nomes[1:]:
+                        if re.fullmatch(r"[-+][a-z]*e[a-z]*", opcao) or opcao == "errexit":
+                            estrito = not any(o.startswith("+") for o in nomes[1:])
+        return ok, falha, sairam
+
+    def conferir(self, item, entrada, nivel):
+        """Confere um comando em cada estado e junta o que achou, sem repetir."""
+        listas = ("motivos", "negar", "pushes")
+        antes = {nome: getattr(self, nome) for nome in listas}
+        achados = {nome: [] for nome in listas}
+        saidas = ([], [], [])
+        try:
+            for estado in entrada:
+                for nome in listas:
+                    setattr(self, nome, [])
+                try:
+                    if isinstance(item, Subshell):
+                        partes = self.em_subshell(item.sequencia, estado, nivel)
+                    else:
+                        partes = self.executar(item, estado, nivel)
+                finally:
+                    for nome in listas:
+                        for achado in getattr(self, nome):
+                            # O mesmo achado noutro estado é um só; dois no mesmo, dois.
+                            if achados[nome].count(achado) < getattr(self, nome).count(achado):
+                                achados[nome].append(achado)
+                for lista, parte in zip(saidas, partes):
+                    lista += parte
+        finally:
+            for nome in listas:
+                setattr(self, nome, antes[nome] + achados[nome])
+        return tuple(unir(lista) for lista in saidas)
+
+    def em_subshell(self, sequencia, estado, nivel, texto=None):
+        """Roda à parte: o diretório e as variáveis não saem dali, as branches sim."""
+        dentro = [estado.separado()]
+        if texto is None:
+            ok, falha, sairam = self.percorrer(sequencia, dentro, nivel)
+        else:
+            ok, falha, sairam = self.texto(texto, dentro, nivel)
+        ok, falha = unir(ok, sairam), unir(falha, sairam)
+        return (
+            unir([estado.separado(e) for e in ok]),
+            unir([estado.separado(e) for e in falha]),
+            [],
+        )
 
     def executar(self, comando, estado, nivel):
-        for dentro in comando.dentro:
-            self.percorrer(dentro, estado.copia(), nivel)
-        for partes in comando.palavras + comando.entradas:
-            for parte in partes:
-                if parte[0] == "comando":
-                    self.percorrer(parte[1], estado.copia(), nivel)
-        palavras = [p for partes in comando.palavras for p in resolver(partes, estado)]
+        """Um comando simples num estado: `(ok, falha, sairam)`, como no `percorrer`."""
+        estados = [estado]
+        partes = [p for lista in comando.palavras + comando.entradas for p in lista]
+        for sequencia in comando.dentro + [p[1] for p in partes if p[0] == "comando"]:
+            estados = unir(*(
+                lista for e in estados for lista in self.em_subshell(sequencia, e, nivel)
+            ))
+        saidas = ([], [], [])
+        for e in estados:
+            for lista, parte in zip(saidas, self.simples(comando, e, nivel)):
+                lista += parte
+        return saidas
+
+    def simples(self, comando, estado, nivel):
+        novo = estado.separado()
+        palavras = [p for partes in comando.palavras for p in resolver(partes, novo)]
         palavras, atribuicoes = desembrulhar(palavras)
         if not palavras:
             for nome, valor in atribuicoes.items():
-                estado.atribuir(nome, valor)
-            return
-        self.programa(palavras, atribuicoes, comando, estado, nivel)
+                novo.atribuir(nome, valor)
+            return [novo], [novo], []
+        if palavras[0] == "exit":
+            return [], [], [estado]
+        saida = self.programa(palavras, atribuicoes, comando, novo, nivel)
+        if saida:
+            return saida
+        if novo.repositorio() != estado.repositorio() or (novo.incerto and not estado.incerto):
+            return [novo], [estado], []  # a troca de branch ou o `cd` podem falhar
+        if novo.lugar() != estado.lugar():
+            return [novo], [], []  # `cd` para uma pasta que existe
+        return [novo], [novo], []
 
     def programa(self, palavras, atribuicoes, comando, estado, nivel):
+        """Muda o `estado`, ou devolve as saídas de quem tem mais de uma (`eval`)."""
         programa = os.path.basename(palavras[0])
         args = palavras[1:]
         if programa in ("cd", "pushd", "popd"):
@@ -1442,7 +1723,7 @@ class Analise:
             if programa == "popd":
                 if estado.pilha:
                     estado.diretorio, estado.incerto = estado.pilha.pop()
-                return
+                return None
             if programa == "pushd":
                 estado.pilha.append((estado.diretorio, estado.incerto))
             estado.ir(soltos[0] if soltos else Palavra("~"))
@@ -1455,14 +1736,15 @@ class Analise:
             for nome in args[:1] if programa != "read" else args:
                 estado.variaveis[str(nome)] = None
         elif programa == "eval":
-            self.texto(" ".join(args), estado, nivel + 1)
+            return self.texto(" ".join(args), [estado], nivel + 1)
         elif programa in SHELLS:
             script = script_do_shell(args)
+            if script == "":
+                script = "\n".join(
+                    " ".join(resolver(entrada, estado)) for entrada in comando.entradas
+                )
             if script:
-                self.texto(script, estado.copia(), nivel + 1)
-            elif script == "":
-                for entrada in comando.entradas:
-                    self.texto(" ".join(resolver(entrada, estado)), estado.copia(), nivel + 1)
+                return self.em_subshell(None, estado, nivel + 1, texto=script)
         elif programa == "gh":
             self.gh(args, estado)
         elif programa == "git":
@@ -1479,8 +1761,8 @@ class Analise:
                 if nome in CONHECIDOS and (
                     seguinte.startswith("-") or seguinte in CONHECIDOS[nome]
                 ):
-                    self.programa(args[i:], atribuicoes, comando, estado, nivel)
-                    break
+                    return self.programa(args[i:], atribuicoes, comando, estado, nivel)
+        return None
 
     def outro(self, palavras, comando, estado, nivel):
         palavras, atribuicoes = desembrulhar(palavras)
@@ -1488,7 +1770,7 @@ class Analise:
             self.programa(palavras, atribuicoes, comando, estado.copia(), nivel)
 
     def coautoria(self, onde, linha, arquivos=""):
-        if COAUTORIA.search(self.comando) or COAUTORIA.search(arquivos):
+        if COAUTORIA.search(sem_buscas(self.comando)) or COAUTORIA.search(arquivos):
             self.negar.append(f"{onde} leva coautoria ({linha}). {SEM_COAUTORIA}")
 
     def gh(self, args, estado):
@@ -1513,6 +1795,8 @@ class Analise:
                     base = args[i + 1] if i + 1 < len(args) else Palavra("")
                 elif arg.startswith("--base="):
                     base = Palavra.nova(arg[7:], arg.incerta)
+                elif re.match(r"-B.", arg):
+                    base = Palavra.nova(arg[2:].removeprefix("="), arg.incerta)
                 else:
                     continue
                 estado.bases.append("" if base.incerta else str(base))
@@ -1587,6 +1871,11 @@ class Analise:
             nome, igual, valor = args[i].partition("=")
             if args[i] == "--":
                 return  # restaura arquivos
+            colada = re.match(r"-[qf]*[cCbB](.+)", args[i])  # `-bfeat/x`
+            if colada:
+                nova = Palavra.nova(colada.group(1), args[i].incerta)
+                i += 1
+                continue
             if nome in criar:
                 nova = Palavra.nova(valor, args[i].incerta) if igual else None
                 if not igual and i + 1 < len(args):
@@ -1608,7 +1897,12 @@ class Analise:
         if not soltos:
             return
         destino = soltos[0]
-        if destino == "-" or destino.incerta:
+        if tem_opcao(args, ("-t", "--track")) and destino.count("/"):
+            # `--track origin/dev` cria a `dev` local, que segue a de lá.
+            destino = Palavra.nova(destino.split("/", 1)[1], destino.incerta)
+            alvo.upstreams[(diretorio, str(destino))] = str(destino)
+            alvo.branches[diretorio] = None if destino.incerta else str(destino)
+        elif destino == "-" or destino.incerta:
             alvo.branches[diretorio] = None
         elif subcomando == "switch" or (
             len(soltos) == 1
@@ -1631,10 +1925,15 @@ def analisar(comando, cwd, negar=None, pushes=None, agente=None):
     Cada `git push` num repositório do fluxo vai para a lista `pushes`, como o
     `analisar_push` o descreve.
     """
-    analise = Analise(
-        comando, [] if negar is None else negar, [] if pushes is None else pushes, agente
-    )
-    analise.texto(comando, Estado(cwd), 0)
+    analise = Analise(comando, agente)
+    try:
+        analise.texto(comando, [Estado(cwd)], 0)
+    finally:
+        # O que já se achou vale mesmo que o resto do comando não dê para ler.
+        if negar is not None:
+            negar += analise.negar
+        if pushes is not None:
+            pushes += analise.pushes
     return analise.motivos
 
 
@@ -1695,7 +1994,8 @@ def nome_de_branch_seguro(nome):
         bool(NOME_BRANCH.fullmatch(nome))
         and ".." not in nome
         and "//" not in nome
-        and not nome.endswith(("/", ".", ".lock"))
+        and not nome.endswith(("/", "."))
+        and not any(p.startswith(".") or p.endswith(".lock") for p in nome.split("/"))
         and not nome.startswith("refs/")
         and nome != "HEAD"
     )

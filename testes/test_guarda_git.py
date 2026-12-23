@@ -560,6 +560,109 @@ class GuardaGit(unittest.TestCase):
         self.assertPergunta("git switch - && git push", "não dá para saber")
         self.assertPergunta("(git switch main); git push", "`main`")
 
+    def test_troca_de_branch_que_pode_nao_ter_acontecido_pergunta(self):
+        x = "feat/conta-01-x"
+        casos = {
+            "main": (
+                (
+                    f"git switch {x}; git push",
+                    f"git switch {x}\ngit push",
+                    f"git switch {x} | cat; git push",
+                    f"git switch {x} || git switch -c {x}; git push",
+                    f"if git switch {x}; then :; fi; git push",
+                    f"if git switch {x}; then :; else git push; fi",
+                    f"set -e; git switch {x} && true; git push",
+                    "git switch --track origin/dev && git push",
+                    "git checkout -bdev && git push",
+                ),
+                (
+                    f"git switch {x} && git push",
+                    f"git switch {x} &&\n  git push",
+                    f"set -e\ngit switch {x}\ngit push -u origin HEAD",
+                    f"git switch {x} || exit 1; git push",
+                    f"git switch {x} || {{ echo não; exit 1; }}; git push",
+                    f"if git switch {x}; then git push; fi",
+                    "git checkout -bfeat/z && git push",
+                ),
+            ),
+            x: (
+                (
+                    "git switch main; git push",
+                    "git switch main && false || git push",
+                    "if false; then git switch main; fi; git push",
+                    "for i in 1; do git switch main; done; git push",
+                    "case $x in a) git switch main;; esac; git push",
+                    "case $x in a) git switch main;; b) git push;; esac; git push",
+                    "(git switch main; exit 0); git push",
+                    "bash -c 'git switch main'; git push",
+                    "eval 'git switch main'; git push",
+                    "x=$(git switch main); git push",
+                ),
+                (
+                    "case $x in a) git status;; b) git push;; esac; git push",
+                    f"git switch main && git status; git switch {x} && git push",
+                    "if ! git diff --quiet; then git commit -am x; fi; git push",
+                ),
+            ),
+        }
+        for branch, (perguntam, passam) in casos.items():
+            sh(self.repo, "git", "switch", "-q", branch)
+            for comando in perguntam:
+                with self.subTest(branch=branch, comando=comando):
+                    self.assertPergunta(comando)
+            for comando in passam:
+                with self.subTest(branch=branch, comando=comando):
+                    self.assertPassa(comando)
+
+    def test_cd_que_pode_nao_ter_rodado_pergunta(self):
+        self.no_branch("main")
+        for comando in (
+            f"if [ -d x ]; then cd {self.fora}; fi; git push",
+            f"[ -d x ] && cd {self.fora}; git push",
+            f"for d in a b; do cd {self.fora}; done; git push",
+            f"f() {{ cd {self.fora}; }}; git push",
+            f"cd {self.fora} | cat; git push",
+            f"cd {self.fora} & git push",
+            f"{{ cd {self.fora}; }} | cat; git push",
+        ):
+            with self.subTest(comando=comando):
+                self.assertPergunta(comando)
+        self.assertPergunta(f"if true; then cd {self.repo}; fi; git push", cwd=self.fora)
+        self.assertPergunta(f"while read x; do cd {self.repo}; done; git push", cwd=self.fora)
+        for comando in (
+            f"cd {self.fora} && git push",
+            f"cd {self.fora}; git push",
+            f"cd {self.fora} || exit 1; git push",
+            f"(cd {self.fora} && git push)",
+            f"{{ cd {self.fora}; }} && git push",
+        ):
+            with self.subTest(comando=comando):
+                self.assertPassa(comando)
+
+    def test_comando_com_caminhos_demais_responde_logo(self):
+        # Cada `if` dobra os caminhos possíveis; o hook não pode estourar o tempo dele.
+        ifs = "\n".join(f"if x; then git switch b{i}; fi" for i in range(60))
+        inicio = time.monotonic()
+        self.assertPergunta(f"{ifs}\ngit push", "caminhos possíveis demais")
+        self.assertLess(time.monotonic() - inicio, 15)
+
+    def test_consulta_em_heredoc_e_chaves_do_gh_sao_lidas(self):
+        consulta = "gh api graphql -f query=\"$(cat <<'EOF'\n%s\nEOF\n)\""
+        self.assertPassa(consulta % "query { viewer { login } }")
+        self.assertPergunta(consulta % "mutation { mergePullRequest(input: {}) { x } }")
+        ref = "gh api repos/{owner}/{repo}/git/refs -f sha=a -f ref=refs/heads/"
+        self.assertPassa(ref + "feat/n")
+        self.assertPergunta(ref + "dev")
+
+    def test_procurar_coautoria_nao_e_escrever(self):
+        self.assertPassa("grep -rn 'Co-Authored-By: C <c@c>' . ; git commit -m 'fix: x'")
+        for comando in (
+            "grep x y; git commit -m 'fix: x' -m 'Co-Authored-By: C <c@c>'",
+            "printf 'Co-Authored-By: C <c@c>' > m; git commit -F m",
+        ):
+            with self.subTest(comando=comando):
+                self.assertEqual(rodar_hook(comando, self.repo)["permissionDecision"], "deny")
+
     def test_variavel_com_mais_de_um_valor_pergunta(self):
         self.assertPergunta("B=main; if x; then B=feat/a; fi; git push origin $B")
 
