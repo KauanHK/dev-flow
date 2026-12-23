@@ -245,6 +245,15 @@ test("avisa quando a tabela de ondas da visão geral diverge", () => {
   assert.ok(r.avisos.some((a) => /põe conta-02 na onda 1; .* é a 2/.test(a)));
 });
 
+test("a tabela de ondas com link, horas, nota e intervalo não gera aviso falso", () => {
+  const specs = { "01-a.md": { toca: "[a]" }, "02-b.md": { toca: "[b]" }, "03-c.md": { toca: "[c]" } };
+  for (const celula of ["01 (24 h), 02, 03", "[01](01-fase-20.md), 02 e 03", "01 a 03", "01–03", "conta-01, conta-02, conta-03, 24h"]) {
+    const visao = `\n### Ondas\n\n| Onda | Specs | Nota |\n|---|---|---|\n| 1 | ${celula} | |\n`;
+    const avisos = checar(grupo("conta", "conta", specs, visao)).avisos.filter((a) => a.includes("ondas"));
+    assert.deepEqual(avisos, [], celula);
+  }
+});
+
 test("avisa quando a tabela de ondas não tem uma spec ou cita uma cancelada", () => {
   const visao = "\n### Ondas\n\n| Onda | Em paralelo | Condição |\n|---|---|---|\n| 1 | 01 | — |\n| 2 | 03 | — |\n";
   const pasta = grupo(
