@@ -45,15 +45,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
-      # Os comandos da `verificacao` do .claude/fluxo.yml.
-      - name: Testes do hook, do horas.py e do checar.py
-        run: python3 -m unittest discover testes
-      - name: Testes do specs.mjs
-        run: node --test testes/*.test.mjs
-      - name: Casos embutidos do specs.mjs
-        run: node plugins/fluxo/skills/specs/specs.mjs --self-check
-      - name: Só biblioteca padrão
-        run: python3 scripts/checar.py stdlib
+      # A `verificacao` do .claude/fluxo.yml, a mesma do hook de parada.
+      - name: Check
+        run: bash scripts/check.sh
 
   plugin:
     name: plugin

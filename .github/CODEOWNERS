@@ -1,0 +1,8 @@
+# Os arquivos que decidem o que passa sem uma pessoa olhar: uma mudança neles afrouxa
+# as outras conferências, então pede a revisão do dono.
+/.claude/hooks/          @KauanHK
+/.claude/settings.json   @KauanHK
+/.github/                @KauanHK
+/REVIEW.md               @KauanHK
+/plugins/fluxo/hooks/    @KauanHK
+/scripts/                @KauanHK

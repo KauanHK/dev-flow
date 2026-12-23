@@ -24,13 +24,7 @@ specs:
   dir: docs
 
 verificacao:
-  - python3 -m unittest discover testes
-  - node --test testes/*.test.mjs
-  - node plugins/fluxo/skills/specs/specs.mjs --self-check
-  - python3 scripts/checar.py stdlib
-  - python3 scripts/checar.py skills
-  - python3 scripts/checar.py referencias
-  - python3 scripts/checar.py operacoes
+  - bash scripts/check.sh        # o mesmo do CI e do hook de parada
 
 changelog:                     # vazio: o projeto não versiona por changelog
 
