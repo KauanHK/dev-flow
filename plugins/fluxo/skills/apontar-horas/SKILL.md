@@ -51,7 +51,9 @@ leia o JSON:
     o medido de agora é menor) ou `nada`. Um destino que o usuário descartou volta
     com `lancar` se cresceu depois, e o proposto é só a diferença.
   - `sem_destino[]`: sessões sem card nem grupo, com `branch`, `resumo` (a primeira
-    mensagem do usuário) e `medido`.
+    mensagem do usuário), `medido` e a mesma `acao`. Nela, `reduzir` é a sessão
+    atribuída a um card (`registro.destino`) que perdeu parte do tempo para outro
+    destino.
 - `pendentes[]`: itens pendentes de outros dias, com `epico` preenchido quando o
   grupo já ganhou um.
 - `sumiram[]`: o que já foi registrado neste dia (lançado, pendente, atribuído ou
@@ -95,7 +97,8 @@ Depois:
 - **`reduzir` e `sumiram`**: os minutos registrados, os de agora e o destino novo do
   tempo, se der para ver na tabela. Sem corrigir, o mesmo tempo fica lançado duas
   vezes; mas, se o transcript foi apagado, o registro está certo. O usuário decide
-  cada um. Num `atribuido`, o que sobra está no worklog do card do `destino`. Apagar
+  cada um. Num `atribuido`, o que sobra está no worklog do card do `destino`: diga
+  também quanto tirar dele. Apagar
   worklog é com ele, no Jira, também quando o `reduzir` propõe 0.
 - Os `avisos`, e o `ignorado` se passar de 15 min: pode haver trabalho nele.
 - O total do dia e a pergunta: se quer ajustar algum número, acrescentar trabalho
@@ -115,7 +118,9 @@ Só depois do "pode lançar", e só as linhas confirmadas. Para cada uma:
   o dia ("intake, specs — apontado pelo /fluxo:apontar-horas"). Guarde o id que
   volta.
 - `editar` e `reduzir`: a mesma operação com o `worklogId` do registro e o
-  `timeSpent` novo. `reduzir` só com o sim do usuário para aquela linha.
+  `timeSpent` novo. `reduzir` só com o sim do usuário para aquela linha. Numa sessão
+  atribuída, o worklog é o do card do `destino`, menos o que saiu; regrave as duas
+  linhas, a do card com os `minutos` novos e a da sessão com o `medido_s` de agora.
 - Grupo sem épico: nada vai para o Jira; a linha é registrada como pendente.
 
 Logo depois de cada worklog, grave a linha no registro com o `registrar`, para a
