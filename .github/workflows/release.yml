@@ -76,12 +76,10 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           release="$RUNNER_TEMP/release"
-          ultima="$(tail -n 1 "$release/versoes.txt" | cut -d ' ' -f 1)"
-          # Da mais antiga à mais nova, a release logo depois da tag. O `gh` que falha
-          # para a rodada, e a próxima segue daqui. A tag de uma versão do meio que não
-          # sai (um `marketplace.json` que já foi consertado) só avisa: o commit não
-          # muda, e pararia todas as rodadas. O `< /dev/null` impede que os comandos
-          # leiam as linhas do laço.
+          # Da mais antiga à mais nova, a release logo depois da tag. Uma falha para a
+          # rodada em vermelho, e a próxima segue daqui: seguir em frente deixaria a
+          # versão sem release para sempre. O `< /dev/null` impede que os comandos leiam
+          # as linhas do laço.
           while read -r commit versao; do
             tag="fluxo--v$versao"
             if marcado="$(git rev-parse --verify --quiet "refs/tags/$tag^{commit}")"; then
@@ -91,15 +89,7 @@ jobs:
               fi
             else
               git checkout --quiet --detach "$commit"
-              if ! claude plugin tag plugins/fluxo --push -m "fluxo %s" < /dev/null; then
-                # Uma tag que só ficou aqui faria o `--verify-tag` falhar.
-                git tag -d "$tag" > /dev/null 2>&1 || true
-                if [ "$commit" = "$ultima" ]; then
-                  exit 1
-                fi
-                echo "::warning::não consegui criar a tag $tag em $commit; pulei"
-                continue
-              fi
+              claude plugin tag plugins/fluxo --push -m "fluxo %s" < /dev/null
             fi
             gh release create "$tag" --verify-tag --title "fluxo v$versao" \
               --notes-file "$release/notas-$versao.md" < /dev/null

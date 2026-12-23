@@ -715,6 +715,27 @@ class Release(RepoGit):
         self.assertEqual([v for _, v in self.versoes()], ["0.13.1"])
         self.assertIn("pulei", self.release().stdout)
 
+    def test_marketplace_divergente_no_meio_e_pulado_e_no_head_falha(self):
+        def marketplace(versao):
+            entrada = {"name": "fluxo", **({"version": versao} if versao else {})}
+            self.escrever(".claude-plugin/marketplace.json", json.dumps({"plugins": [entrada]}))
+
+        self.git("tag", "-a", "fluxo--v0.12.2", "-m", "x")
+        marketplace("0.12.2")
+        self.git("add", "-A")
+        self.subir_versao("0.13.0", "feat: a pulada")
+        r = self.release()
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("marketplace.json", r.stdout + r.stderr)
+        marketplace(None)
+        self.git("add", "-A")
+        self.subir_versao("0.13.1", "fix: a seguinte")
+        self.assertEqual([v for _, v in self.versoes()], ["0.13.1"])
+        with open(os.path.join(self.destino, "notas-0.13.1.md"), encoding="utf-8") as f:
+            texto = f.read()
+        self.assertIn("Commits desde `fluxo--v0.12.2`", texto)
+        self.assertIn("### feat: a pulada", texto)
+
     def test_version_invalido_falha(self):
         self.git("tag", "-a", "fluxo--v0.12.2", "-m", "x")
         self.subir_versao("0.13", "feat: x")
