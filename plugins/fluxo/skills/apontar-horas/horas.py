@@ -744,6 +744,10 @@ def proposta(medido, anterior):
             "acao": acao,
             "registro": anterior,
         }
+    if status == "atribuido" and delta <= -MINIMO:
+        # Parte do tempo mudou de destino, onde volta como novo; o worklog do card que a
+        # recebeu ainda tem tudo.
+        return {"proposto_min": arredondar(medido), "acao": "reduzir", "registro": anterior}
     if status in ("descartado", "atribuido"):
         # Só o que veio depois da decisão da pessoa volta a ser proposto.
         cresceu = delta >= MINIMO
@@ -868,7 +872,9 @@ def registrar(registro_dir, entrada):
                     pendente = {**item, "chave": "", "pendente": True, "manual": True}
                     if identidade(pendente) in atual:
                         item["manual"] = True
-                if _repo_por_raiz(item["repo"]).do_epico(item):
+                # Um `sumiram` resolvido (zerado) não diz nada do pendente do tema.
+                resolvido = item["status"] == "descartado" and not item.get("medido_s")
+                if not resolvido and _repo_por_raiz(item["repo"]).do_epico(item):
                     # o pendente do tema, lançado no épico, deixa de ser pendente
                     atual.pop(identidade({**item, "chave": "", "pendente": True}), None)
                 atual[identidade(item)] = item

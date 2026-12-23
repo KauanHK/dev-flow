@@ -80,8 +80,9 @@ o `[<REF>]` no fim do título. A referência é a chave do card ou, em spec sem 
 `id`: a spec é o arquivo com
 `git grep -liE '^jira: *<REF>( |$)' origin/<git.base> -- <specs.dir>` ou, sem
 resultado, `git grep -lE '^id: *<referência>( |$)' origin/<git.base> --
-<specs.dir>`, e o card é o `jira:` dela. Leia as specs e as visões gerais sempre de `origin/<git.base>` (`git
-show origin/<git.base>:<arquivo>`): a cópia local pode estar atrás ou noutra branch.
+<specs.dir>`, e o card é o `jira:` dela. Leia as specs e as visões gerais sempre de
+`origin/<git.base>` (`git show origin/<git.base>:<arquivo>`): a cópia local pode
+estar atrás ou noutra branch.
 PR sem spec (dependência atualizada, correção avulsa) leva o card da linha
 `Jira: <CHAVE>` do corpo ou do `[<CHAVE>]` no título, se a chave for do
 `jira.projeto`.
@@ -93,8 +94,11 @@ release** é o PR com merge mais recente de `git.base` para `git.producao`. Se o
 squash no release, e o teste falha para tudo o que subiu: nesse caso, chegou à
 produção o que é ancestral desse `headRefOid`.
 
-Um PR também chegou por meio de outro: o `mergeCommit` dele está no `headRefOid` de
-um PR que chegou. Suba a cadeia, um PR de cada vez.
+Um PR também chegou por meio de outro que chegou. Suba a cadeia, um PR de cada vez:
+
+- o `mergeCommit` dele está no `headRefOid` do outro;
+- o outro o recuperou: tem `Recupera: #N` no corpo;
+- o conteúdo dele foi junto pela conferência com `git cherry` de "Conteúdo perdido".
 
 ### 2.1 PRs empilhados
 
@@ -135,7 +139,9 @@ aberto):
 2. Um `+` antes do último `-` pode ser um commit do filho, que o corte apagaria (ele
    trouxe uma correção do pai por cherry-pick), ou um commit do pai que mudou ao ser
    refeito. Não dá para saber daqui: liste os commits e pergunte; sem resposta, não
-   mexa no filho.
+   mexa no filho. Não há dúvida no `+` que é de um PR que já chegou à nova base (é
+   ancestral do `headRefOid` dele): são os commits do avô, que o squash juntou num
+   só.
 3. Sem nenhum `-`, o corte é `git merge-base <pai> origin/<filho>`. Não é sempre o
    `headRefOid`: o pai pode ter ganhado commits depois que o filho nasceu.
 
@@ -237,10 +243,14 @@ base:
 git log -1 --first-parent -m --format=%H -G'^## ' "origin/<git.base>" -- <changelog>
 ```
 
-Se esse commit é o merge de um PR `docs/changelog-*`, o intervalo começa antes, onde
-a branch dele nasceu: `git merge-base <commit>^1 <headRefOid do PR>`. Um PR de spec
-que entrou enquanto o do changelog esperava não está na entrada, e sumiria da
-próxima.
+Se esse commit é o merge de um PR `docs/changelog-*`, o intervalo começa antes, no
+que a base tinha quando a entrada foi escrita: um PR de spec que entrou enquanto o do
+changelog esperava não está na entrada, e sumiria da próxima.
+
+```bash
+git log -1 --no-merges --format=%H <commit>^1..<headRefOid do PR> -- <changelog>
+git merge-base <commit>^1 <o commit que saiu>
+```
 
 - O intervalo, com as duas diferentes, é
   `origin/<git.producao>..origin/<git.base>`. Se o repositório faz squash no release
@@ -324,6 +334,18 @@ Da pilha mais perto da base para a mais longe, para cada filho:
    `git log --oneline origin/<nova base>..<branch>` tem de ter os commits do filho.
    Vazio, ou sem um deles: `git reset --keep <ponta do item 1>`, sem push, e mostre
    ao usuário.
+
+   O rebase também descarta os commits de merge do filho e, sem conflito nem aviso, o
+   que alguém ajustou neles. Se `git rev-list --merges <corte>..<ponta do item 1>`
+   não é vazio, compare o conteúdo com o de um merge das duas pontas:
+
+   ```bash
+   git merge-tree --write-tree origin/<nova base> <ponta do item 1>  # a árvore esperada
+   git diff --stat <árvore esperada> <branch>
+   ```
+
+   Com diferença, ou com conflito no `merge-tree`, desfaça como acima e mostre ao
+   usuário o que se perderia.
 3. `gh pr edit <n> --base <nova base>`, se a base mudou.
 4. Se houve rebase, `git push --force-with-lease=<branch>:<ponta do item 1> origin
    <branch>`: com o valor, um commit que um colega empurrou no meio não se perde.

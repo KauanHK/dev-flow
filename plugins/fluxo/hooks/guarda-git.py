@@ -444,7 +444,7 @@ class Comando:
     textos que chegam pela entrada (heredoc e here-string), `dentro` as sequências que
     rodam por causa dele fora das palavras (num heredoc, num redirecionamento). `antes`
     é o ligador com o comando anterior, `funcao` diz que ele abre o corpo de uma função,
-    `expande` que o shell troca os `$` do heredoc, e `trecho` é onde ele está no texto.
+    `expande` que o shell troca os `$` do heredoc, e `grava` que a saída vai para um arquivo, e `trecho` é onde ele está no texto.
     """
 
     def __init__(self, antes=";"):
@@ -454,6 +454,7 @@ class Comando:
         self.dentro = []
         self.funcao = False
         self.expande = False
+        self.grava = False
         self.trecho = None
 
 
@@ -586,6 +587,8 @@ class Leitor:
         if operador == "<<<":
             comando.entradas.append(alvo)
             return
+        if ">" in operador and texto_puro(alvo) not in ("/dev/null", "1", "2", "-"):
+            comando.grava = True
         comando.dentro += [parte[1] for parte in alvo if parte[0] == "comando"]
 
     def ler_heredocs(self):
@@ -799,7 +802,9 @@ class Estado:
             nome: os.environ[nome] for nome in ("HOME", "CLAUDE_PROJECT_DIR") if nome in os.environ
         }
         self.branches = {}  # raiz do repositório -> branch depois de um `git switch` no comando
-        self.upstreams = {}  # (raiz, branch criada no comando) -> branch que ela segue
+        # (raiz, branch criada no comando) -> as branches que ela pode seguir; None é a
+        # que o git disser.
+        self.upstreams = {}
         self.bases = []  # as de `gh pr edit --base` no comando
 
     def copia(self):
@@ -823,11 +828,30 @@ class Estado:
         return (self.diretorio, self.incerto, self.anterior, tuple(self.pilha))
 
     def repositorio(self):
-        return (
-            tuple(sorted(self.branches.items())),
-            tuple(sorted(self.upstreams.items())),
-            tuple(self.bases),
-        )
+        return (dict(self.branches), dict(self.upstreams), list(self.bases))
+
+    def junto(self, outro):
+        """Um estado que vale pelos dois: o que difere fica incerto, e o que só pode dar
+        mais motivo para perguntar (bases, upstreams) soma."""
+        novo = self.separado()
+        novo.incerto = self.incerto or outro.incerto
+        if self.anterior != outro.anterior:
+            novo.anterior = None
+        if self.pilha != outro.pilha:
+            fundo = max(len(self.pilha), len(outro.pilha))
+            novo.pilha = [(self.diretorio, True)] * fundo
+        for nome in {**self.variaveis, **outro.variaveis}:
+            if self.variaveis.get(nome) != outro.variaveis.get(nome):
+                novo.variaveis[nome] = None
+        for onde in {**self.branches, **outro.branches}:
+            tem = [e.branches.get(onde, branch_atual(onde)) for e in (self, outro)]
+            novo.branches[onde] = tem[0] if tem[0] == tem[1] else None
+        for chave in {**self.upstreams, **outro.upstreams}:
+            novo.upstreams[chave] = tuple(dict.fromkeys(
+                self.upstreams.get(chave, (None,)) + outro.upstreams.get(chave, (None,))
+            ))
+        novo.bases = list(dict.fromkeys(self.bases + outro.bases))
+        return novo
 
     def atribuir(self, nome, valor):
         """Guarda a variável. Mudada para outro valor, ela passa a ser incerta: o hook
@@ -861,23 +885,34 @@ class Estado:
 
 
 def unir(*listas):
-    """Os estados possíveis, sem repetir. A variável que muda de um para outro fica
-    incerta."""
-    unicos = {}
-    for estado in (e for lista in listas for e in lista):
-        chave = (estado.lugar(), estado.repositorio())
-        igual = unicos.get(chave)
-        if igual is None:
-            unicos[chave] = estado
-        elif igual.variaveis != estado.variaveis:
-            junto = igual.separado()
-            for nome in {**igual.variaveis, **estado.variaveis}:
-                if igual.variaveis.get(nome) != estado.variaveis.get(nome):
-                    junto.variaveis[nome] = None
-            unicos[chave] = junto
-    if len(unicos) > MAXIMO_DE_ESTADOS:
+    """Os estados possíveis, sem repetir: um para cada lugar e branch.
+
+    Passando do `MAXIMO_DE_ESTADOS`, fica um por diretório, com a branch incerta: o push
+    com destino escrito segue conferido como antes, e o da branch atual pergunta.
+    """
+    estados = [estado for lista in listas for estado in lista]
+
+    def agrupar(chave_de):
+        unicos = {}
+        for estado in estados:
+            chave = chave_de(estado)
+            igual = unicos.get(chave)
+            if igual is None or igual is estado:
+                unicos[chave] = estado
+            elif (igual.variaveis, igual.repositorio()) != (
+                estado.variaveis, estado.repositorio()
+            ):
+                unicos[chave] = igual.junto(estado)
+        return list(unicos.values())
+
+    estados = agrupar(lambda e: (e.lugar(), tuple(sorted(
+        e.branches.items(), key=lambda par: (par[0], par[1] or "")
+    ))))
+    if len(estados) > MAXIMO_DE_ESTADOS:
+        estados = agrupar(lambda e: (e.diretorio, e.incerto))
+    if len(estados) > MAXIMO_DE_ESTADOS:
         raise ValueError("comando com caminhos possíveis demais")
-    return list(unicos.values())
+    return estados
 
 
 def resolver(partes, estado):
@@ -939,7 +974,10 @@ def resposta_conhecida(sequencia, estado):
     return None
 
 
-MAXIMO_DE_ESTADOS = 32
+MAXIMO_DE_ESTADOS = 16
+SE_NAO_RODAR = (
+    ", se o `cd` ou o `git switch` de antes não rodar ou falhar (encadeie com `&&`)"
+)
 # Ligadores que rodam o comando num subshell, ou perdem o resultado dele.
 DE_CANO = {"|", "|&"}
 BUSCAS = {"grep", "egrep", "fgrep", "rg", "ag"}
@@ -1128,10 +1166,11 @@ def analisar_push(args, diretorio, protegidas, estado=None):
         if atual is None:
             perguntar("push da branch atual, que não dá para saber antes de o comando rodar")
         else:
-            seguida = estado.upstreams.get((raiz(diretorio), atual))
-            if seguida is None:
-                seguida = destino_upstream(diretorio, atual)
-            for destino in (atual, seguida):
+            seguidas = [
+                destino_upstream(diretorio, atual) if seguida is None else seguida
+                for seguida in estado.upstreams.get((raiz(diretorio), atual), (None,))
+            ]
+            for destino in (atual, *seguidas):
                 if destino:
                     destinos[destino] = False
         if git(diretorio, "config", "push.default") == "matching":
@@ -1493,7 +1532,9 @@ def sem_buscas(texto):
             nomes = [texto_puro(p) for p in item.palavras]
             nomes = [nome for nome in nomes if nome not in RESERVADAS]
             if nomes and nomes[0] in BUSCAS and not item.dentro and item.trecho:
-                if not any(parte[0] == "comando" for p in item.palavras for parte in p):
+                if not item.grava and not any(
+                    parte[0] == "comando" for p in item.palavras for parte in p
+                ):
                     trechos.append(item.trecho)
 
     juntar(Leitor(texto).sequencia())
@@ -1546,6 +1587,7 @@ class Analise:
         ok, falha, falha_pulada, sairam = list(estados), [], [], []
         ultimos = list(estados)
         blocos = []
+        negado = None  # o `!` antes de um `( … )`, que é outro item
         estrito = False  # `set -e`: depois de `;`, o comando anterior deu certo
 
         def fechar(tipos):
@@ -1562,7 +1604,7 @@ class Analise:
             elif bloco.tipo == "case":
                 ok = falha = unir(bloco.saidas, ok, falha, bloco.entrada)
             elif bloco.tipo != "grupo" or bloco.no_cano or no_cano:
-                ok = falha = unir(bloco.entrada, ok, falha)
+                ok = falha = unir(bloco.entrada, bloco.saidas, ok, falha)
             falha_pulada = bloco.pulou_falha
             ok = unir(ok, bloco.pulou_ok)
             falha = unir(falha, bloco.pulou_falha)
@@ -1586,6 +1628,9 @@ class Analise:
             entrada = entrada or unir(ok, falha) or ultimos
             ultimos = entrada
             inverter = False
+            if negado:
+                inverter, (pulou_ok, pulou_falha) = True, negado
+                negado = None
             palavras = item.palavras if isinstance(item, Comando) else []
             k = 0
             while k < len(palavras):
@@ -1618,11 +1663,27 @@ class Analise:
                     break
                 k += 1
             if palavras and k == len(palavras):  # só palavras do shell
-                if texto_puro(palavras[-1]) not in ("fi", "done", "}", "esac"):
+                fechou = texto_puro(palavras[-1]) in ("fi", "done", "}", "esac")
+                if item.dentro or item.entradas:  # `done < <(git push)`
+                    bons, ruins, _ = self.conferir(item, unir(entrada, ok, falha), nivel)
+                    if fechou:
+                        ok, falha = unir(ok, bons, ruins), unir(falha, bons, ruins)
+                    else:
+                        entrada = unir(entrada, bons, ruins)
+                if not fechou:
                     ok, falha, falha_pulada = entrada, [], []
+                if inverter:
+                    negado = (pulou_ok, pulou_falha)
                 continue
 
             bons, ruins, foram = self.conferir(item, entrada, nivel)
+            if k < len(palavras) and texto_puro(palavras[k]) == "return":
+                funcoes = [bloco for bloco in blocos if bloco.tipo == "funcao"]
+                if funcoes:  # sai da função, e não do comando
+                    funcoes[-1].saidas = unir(funcoes[-1].saidas, foram)
+                else:
+                    bons = ruins = foram
+                foram = []
             if no_cano:
                 bons = ruins = unir(entrada, bons, ruins, foram)
                 foram = []
@@ -1645,6 +1706,7 @@ class Analise:
         antes = {nome: getattr(self, nome) for nome in listas}
         achados = {nome: [] for nome in listas}
         saidas = ([], [], [])
+        em_quantos = {}
         try:
             for estado in entrada:
                 for nome in listas:
@@ -1655,6 +1717,8 @@ class Analise:
                     else:
                         partes = self.executar(item, estado, nivel)
                 finally:
+                    for motivo in set(self.motivos):
+                        em_quantos[motivo] = em_quantos.get(motivo, 0) + 1
                     for nome in listas:
                         for achado in getattr(self, nome):
                             # O mesmo achado noutro estado é um só; dois no mesmo, dois.
@@ -1663,6 +1727,11 @@ class Analise:
                 for lista, parte in zip(saidas, partes):
                     lista += parte
         finally:
+            achados["motivos"] = [
+                motivo if em_quantos[motivo] == len(entrada) or motivo.endswith(SE_NAO_RODAR)
+                else motivo + SE_NAO_RODAR
+                for motivo in achados["motivos"]
+            ]
             for nome in listas:
                 setattr(self, nome, antes[nome] + achados[nome])
         return tuple(unir(lista) for lista in saidas)
@@ -1703,7 +1772,7 @@ class Analise:
             for nome, valor in atribuicoes.items():
                 novo.atribuir(nome, valor)
             return [novo], [novo], []
-        if palavras[0] == "exit":
+        if palavras[0] in ("exit", "return"):
             return [], [], [estado]
         saida = self.programa(palavras, atribuicoes, comando, novo, nivel)
         if saida:
@@ -1889,7 +1958,7 @@ class Analise:
             alvo.branches[diretorio] = None if nova.incerta else str(nova)
             origem = soltos[0] if soltos else ""
             segue = origem.startswith("origin/") and "--no-track" not in args
-            alvo.upstreams[(diretorio, str(nova))] = origem.split("/", 1)[1] if segue else ""
+            alvo.upstreams[(diretorio, str(nova))] = (origem.split("/", 1)[1] if segue else "",)
             return
         if tem_opcao(args, ("-d", "--detach")):
             alvo.branches[diretorio] = ""
@@ -1900,7 +1969,7 @@ class Analise:
         if tem_opcao(args, ("-t", "--track")) and destino.count("/"):
             # `--track origin/dev` cria a `dev` local, que segue a de lá.
             destino = Palavra.nova(destino.split("/", 1)[1], destino.incerta)
-            alvo.upstreams[(diretorio, str(destino))] = str(destino)
+            alvo.upstreams[(diretorio, str(destino))] = (str(destino),)
             alvo.branches[diretorio] = None if destino.incerta else str(destino)
         elif destino == "-" or destino.incerta:
             alvo.branches[diretorio] = None
