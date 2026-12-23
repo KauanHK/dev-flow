@@ -7,6 +7,7 @@ import importlib.util
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from datetime import date, datetime
@@ -282,6 +283,173 @@ class Horas(unittest.TestCase):
         self.assertEqual(
             (resultado["pendente_min"], resultado["hoje_nao_registrado_min"],
              resultado["total_min"]), (10, 5, 15))
+
+    def registrar(self, dia="2026-11-29", **item):
+        horas.registrar(self.registro, {"dia": dia, "itens": [
+            {"repo": os.path.realpath(self.repo), "status": "lancado", **item}]})
+
+    def test_medido_que_caiu_propoe_reduzir(self):
+        self.sessao("feat/des-11-um").eu("10:00", "a").claude("10:04").gravar(self.projetos, "a")
+        self.registrar(chave="DES-11", medido_s=1200, minutos=25, worklog="1")
+        destino = self.destinos(self.medir())["DES-11"]
+        # 20 → 4 min medidos, mantido o ajuste de 5 min que a pessoa fez
+        self.assertEqual((destino["acao"], destino["proposto_min"]), ("reduzir", 10))
+
+    def test_lancado_que_a_medicao_nao_acha_mais_aparece(self):
+        self.sessao("feat/des-12-dois").eu("10:00", "a").claude("10:04").gravar(
+            self.projetos, "a")
+        self.registrar(chave="DES-11", medido_s=240, minutos=5, worklog="1")
+        self.registrar(chave="DES-11", manual=True, minutos=30, started="x", worklog="2")
+        resultado = self.medir()
+        self.assertEqual([i["worklog"] for i in resultado["sumiram"]], ["1"])
+
+    def test_trabalho_fora_do_claude_nao_troca_o_medido(self):
+        self.sessao("feat/des-11-um").eu("10:00", "a").claude("10:04").gravar(self.projetos, "a")
+        self.registrar(chave="DES-11", medido_s=240, minutos=5, worklog="1")
+        for inicio, worklog in (("14:00", "2"), ("16:00", "3")):
+            self.registrar(chave="DES-11", manual=True, medido_s=0, minutos=60,
+                           started=inicio, worklog=worklog)
+        destino = self.destinos(self.medir())["DES-11"]
+        self.assertEqual((destino["acao"], destino["registro"]["worklog"]), ("nada", "1"))
+        itens = horas.ler_registro(self.registro, DIA)
+        self.assertEqual(len(itens), 3)
+
+    def test_trabalho_fora_do_claude_pendente_aparece_no_mesmo_dia(self):
+        self.registrar(tema="novo", pendente=True, manual=True, minutos=60, started="x",
+                       status="pendente")
+        self.assertEqual([p["tema"] for p in self.medir()["pendentes"]], ["novo"])
+        self.registrar(tema="novo", chave="DES-20", manual=True, minutos=60, started="x",
+                       worklog="1")
+        self.assertEqual(self.medir()["pendentes"], [])
+
+    def test_card_do_grupo_nao_herda_o_pendente_do_tema(self):
+        escrever(os.path.join(self.repo, "docs", "novo", "01-um.md"),
+                 "---\nid: no-01\njira: DES-21\nstatus: aprovada\n---\n# Um\n")
+        self.sessao("feat/des-21-um").eu("10:00", "a").claude("10:10").gravar(self.projetos, "a")
+        self.registrar(tema="novo", pendente=True, medido_s=600, minutos=40, status="pendente")
+        destino = self.destinos(self.medir())["DES-21"]
+        self.assertEqual((destino["proposto_min"], destino["registro"]), (5, None))
+        self.registrar(tema="novo", chave="DES-21", medido_s=600, minutos=10, worklog="1")
+        self.assertIn("pendente", {i["status"] for i in
+                                   horas.ler_registro(self.registro, DIA).values()})
+
+    def test_arredondamento_nao_acumula_a_cada_edicao(self):
+        sessao = self.sessao("feat/des-11-um").eu("10:00", "a").claude("10:01")
+        sessao.gravar(self.projetos, "a")
+        self.registrar(chave="DES-11", medido_s=60, minutos=5, worklog="1")
+        for hora in ("10:02", "10:03", "10:04"):
+            sessao.claude(hora).gravar(self.projetos, "a")
+            destino = self.destinos(self.medir())["DES-11"]
+            self.assertEqual((destino["acao"], destino["proposto_min"]), ("nada", 5))
+            self.registrar(chave="DES-11", medido_s=destino["medido_s"], minutos=5, worklog="1")
+
+    def test_descartado_que_cresceu_propoe_so_a_diferenca(self):
+        sessao = self.sessao("feat/des-11-um").eu("10:00", "a").claude("10:04")
+        sessao.gravar(self.projetos, "a")
+        self.registrar(chave="DES-11", medido_s=240, minutos=0, status="descartado")
+        self.assertEqual(self.destinos(self.medir())["DES-11"]["acao"], "nada")
+        sessao.eu("15:00", "b").claude("15:05").gravar(self.projetos, "a")
+        destino = self.destinos(self.medir())["DES-11"]
+        self.assertEqual((destino["acao"], destino["proposto_min"]), ("lancar", 20))
+        self.registrar(chave="DES-11", medido_s=destino["medido_s"], minutos=20, worklog="1")
+        self.assertEqual(self.destinos(self.medir())["DES-11"]["acao"], "nada")
+
+    def test_trabalho_depois_do_apontar_horas_conta(self):
+        sessao = (self.sessao("feat/des-11-um").comando("10:00", "apontar-horas")
+                  .claude("10:02").eu("10:03", "pode lançar"))
+        sessao.claude("10:04").gravar(self.projetos, "a")
+        resultado = self.medir()
+        self.assertEqual((resultado["total_s"], resultado["ignorado"]), (0, "4 min"))
+        sessao.claude("10:05", [("Bash", {
+            "command": 'python3 "/x/skills/apontar-horas/horas.py" registrar <<EOF'})])
+        sessao.eu("10:06", "agora arrume o teste").claude("10:10").gravar(self.projetos, "a")
+        resultado = self.medir()
+        self.assertEqual(self.destinos(resultado)["DES-11"]["medido_s"], 5 * 60)
+
+    def test_started_nao_cai_no_dia_anterior(self):
+        amanha = date(2026, 11, 30)
+        s = Sessao(self.repo, "feat/des-11-um")
+        s.eu("23:50", "a")
+        s.eu("00:05", "b", timestamp=ts("00:05", amanha))
+        s.gravar(self.projetos, "a")
+        destino = self.destinos(self.medir(amanha))["DES-11"]
+        self.assertEqual(destino["medido_s"], 15 * 60)
+        self.assertTrue(destino["started"].startswith("2026-11-30T00:00:00"))
+
+    def test_worktree_apagada_conta_no_repositorio_ao_lado(self):
+        apagada = self.repo + "-gr-01"
+        Sessao(apagada, "feat/des-11-um").eu("10:00", "a").claude("10:04").gravar(
+            self.projetos, "a")
+        resultado = self.medir()
+        self.assertEqual(self.destinos(resultado)["DES-11"]["medido_s"], 240)
+        self.assertIn("não existe mais", resultado["avisos"][0])
+        Sessao("C:\\x\\y").eu("10:00", "a").claude("10:04").gravar(self.projetos, "a")
+        self.assertEqual(self.medir()["total_s"], 240)
+
+    def test_registro_corrompido_para_sem_gravar(self):
+        caminho = os.path.join(self.registro, "2026-11-29.json")
+        for texto in ('{"itens": [', "[]", '{"itens": [{"chave": "DES-11"}]}', '{"itens": null}'):
+            with self.subTest(texto=texto):
+                escrever(caminho, texto)
+                with self.assertRaisesRegex(SystemExit, "não consegui ler o registro"):
+                    self.medir()
+                with self.assertRaises(SystemExit):
+                    self.registrar(chave="DES-12", medido_s=60, minutos=5)
+                with open(caminho, encoding="utf-8") as arquivo:
+                    self.assertEqual(arquivo.read(), texto)
+
+    def test_item_invalido_nao_grava_nenhum(self):
+        bom = {"repo": self.repo, "chave": "DES-11", "minutos": 5, "status": "lancado"}
+        for ruim in ({**bom, "repo": ""}, {**bom, "minutos": "5"}, {**bom, "chave": ""},
+                     {**bom, "dia": "29/11"}, {**bom, "status": "x"}, "x"):
+            with self.subTest(ruim=ruim), self.assertRaises(SystemExit):
+                horas.registrar(self.registro, {"dia": "2026-11-29", "itens": [bom, ruim]})
+        self.assertEqual([n for n in os.listdir(self.registro) if n.endswith(".json")], [])
+
+    def test_registrar_ao_mesmo_tempo_nao_perde_item(self):
+        processos = []
+        for n in range(8):
+            item = {"dia": "2026-11-29", "repo": self.repo, "chave": f"DES-{n}",
+                    "minutos": 5, "status": "lancado"}
+            processo = subprocess.Popen(
+                [sys.executable, CAMINHO, "registrar", "--registro", self.registro],
+                stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, text=True)
+            processo.stdin.write(json.dumps({"itens": [item]}))
+            processos.append(processo)
+        for processo in processos:
+            processo.stdin.close()
+        self.assertEqual([p.wait() for p in processos], [0] * 8)
+        self.assertEqual(len(horas.ler_registro(self.registro, DIA)), 8)
+
+    def test_linha_inesperada_e_pulada_com_aviso(self):
+        s = self.sessao("feat/des-11-um").eu("10:00", "a").claude("10:04")
+        s.linhas += [None, [1], {"type": "user", "timestamp": 3}, {"type": "user"},
+                     {**s._base("user", "10:05"), "message": None},
+                     {**s._base("assistant", "10:05"), "message": {"content": [None, {
+                         "type": "tool_use", "name": "Bash", "input": "x"}]}},
+                     {**s._base("user", "10:05"), "message": {"content": [{
+                         "type": "text", "text": None}]}, "isMeta": True}]
+        s.gravar(self.projetos, "a")
+        caminho = os.path.join(self.projetos, "proj", "a.jsonl")
+        with open(caminho, "a", encoding="utf-8") as arquivo:
+            arquivo.write("[" * 100000 + "\n" + '{"type": "us')
+        resultado = self.medir()
+        self.assertEqual(self.destinos(resultado)["DES-11"]["medido_s"], 5 * 60)
+        self.assertRegex(resultado["avisos"][0], "^5 linha")
+
+    def test_o_que_nao_e_a_pessoa_nao_abre_janela(self):
+        s = self.sessao("feat/des-11-um").eu("10:00", "a").claude("10:01")
+        recusa = "The user doesn't want to proceed with this tool use."
+        s.resultado("11:00", "42: RECUSA = \"" + recusa + "\"").claude("11:01")
+        s.eu("12:00", [{"type": "text", "text": "<task-notification>x"}]).claude("12:01")
+        s.eu("13:00", "resumo", isCompactSummary=True).claude("13:01")
+        s.eu("14:00", "de outra sessão", origin={"kind": "peer"}).claude("14:01")
+        s.gravar(self.projetos, "a")
+        self.assertEqual(self.medir()["total_s"], 60 + 4 * 60)
+        s.linhas.append({**s._base("user", "15:00"), "message": {"content": [
+            {"type": "tool_result", "is_error": True, "content": recusa}]}})
+        s.gravar(self.projetos, "a")
+        self.assertEqual(self.medir()["total_s"], 60 + 4 * 60 + 15 * 60)
 
     def test_cli_medir_imprime_json(self):
         self.sessao("feat/des-11-um").eu("10:00", "a").claude("10:02").gravar(self.projetos, "a")

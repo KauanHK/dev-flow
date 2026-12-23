@@ -68,7 +68,7 @@ período no épico.
   a soma da coluna Aditivo das CRs (`—` conta zero), e o planejamento estimado é o
   `planejamento_h`. Com outro status não há orçamento; diga qual é.
 - As horas de planejamento que ainda não chegaram ao Jira: `python3
-  ${CLAUDE_PLUGIN_ROOT}/skills/apontar-horas/horas.py planejamento <tema>`. O
+  "${CLAUDE_PLUGIN_ROOT}/skills/apontar-horas/horas.py" planejamento <tema>`. O
   `pendente_min` e o `hoje_nao_registrado_min` são pendência.
 
 Sem épico e sem card, pare e sugira o `/fluxo:jira`.
@@ -161,7 +161,9 @@ a hoje ou, numa atualização, à data que já estava. Com horas não lançadas,
 planejamento pendentes no registro, pergunte antes: um fechamento sem elas calibra
 errado.
 
-O `planejamento_real_h` é o `timespent` do épico; `planejamento_previo_h` e
+O `estimado_h` e o `real_h` são só das specs da tabela; o `estimado_total_h` soma
+todas as não canceladas, porque o planejamento do épico é do grupo inteiro. O
+`planejamento_real_h` é o `timespent` do épico; `planejamento_previo_h` e
 `planejamento_estimado_h` vêm da `estimativa.md` aprovada (`planejamento_previo_h`
 e `planejamento_h`) e ficam vazios sem ela. O `estimator` calibra com eles a parte
 do planejamento que vem depois da estimativa.

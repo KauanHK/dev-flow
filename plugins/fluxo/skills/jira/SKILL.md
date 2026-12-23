@@ -93,7 +93,7 @@ siga sem perguntar.
   `jira:` no frontmatter da visão geral **logo depois de criar**.
 - Épico novo: o planejamento do grupo (intake, estimativa, specs) pode estar
   pendente no registro de horas, esperando o épico. Rode `python3
-  ${CLAUDE_PLUGIN_ROOT}/skills/apontar-horas/horas.py planejamento <tema>` e, com
+  "${CLAUDE_PLUGIN_ROOT}/skills/apontar-horas/horas.py" planejamento <tema>` e, com
   `pendente_min` ou `hoje_nao_registrado_min` acima de zero, diga no relatório
   quantas horas são e que o `/fluxo:apontar-horas` as lança no épico, com a data
   original. Não lance daqui.
