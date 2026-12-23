@@ -74,8 +74,10 @@ leia o frontmatter dele também em:
 - cada branch `docs/<sigla>-jira*` de `origin` (`git branch -r --list
   'origin/docs/<sigla>-jira*'`), mesmo sem PR.
 
-Chave achada ali vale como a do arquivo: grave-a no `jira:` daqui e siga como "com
-chave". Diga no plano de onde ela veio e qual PR espera merge.
+Chave achada ali vale como a do arquivo: siga como "com chave" e diga no plano de
+onde ela veio e qual PR espera merge. Só anote por enquanto; ela entra no arquivo
+depois da confirmação, já na branch certa (passo 2). Gravada agora, impediria a troca
+de branch.
 
 Pare e liste os problemas, sem escrever nada, se: um `depende_de` de spec não
 cancelada citar um `id` que não existe ou uma spec cancelada, houver ciclo, ou
@@ -100,11 +102,12 @@ siga sem perguntar.
 existe: `searchJiraIssuesUsingJql` com `project = <jira.projeto> AND description ~
 "\"<nome do arquivo sem .md>\""`. Só vale o item cuja descrição tem o link **deste**
 arquivo, com a pasta do grupo (a busca do Jira é por palavras). Achou: não crie;
-grave a chave dele e trate como "com chave". Achou mais de um: pare nesse item e
+anote a chave dele e trate como "com chave". Achou mais de um: pare nesse item e
 liste as chaves.
 
-**Branch, com `--confirmado`.** Antes de criar o primeiro item, vá para a branch em
-que as chaves vão sair (passo 7), para nenhuma ficar só no checkout de outra branch.
+**Branch, com `--confirmado`.** Antes de gravar ou criar a primeira chave, vá para a
+branch em que elas vão sair (passo 7), para nenhuma ficar só no checkout de outra
+branch. Depois grave as que o passo 1 anotou.
 
 ## 3. Épico
 
@@ -194,7 +197,10 @@ Com `--confirmado`, se alguma chave foi gravada, faça isso você mesmo:
 1. A branch, criada antes do passo 3: se há um PR aberto deste repositório (não de um
    fork) com branch `docs/<sigla>-jira*`, a dele (`git switch <branch>`); senão,
    `docs/<sigla>-jira` a partir de `origin/<git.base>`, com sufixo `-2`, `-3`… se já
-   existir em `origin`. Nunca commite as chaves na branch em que a sessão começou:
+   existir em `origin`. Na de um PR aberto, traga antes o que a base ganhou
+   (`git merge --ff-only origin/<branch>` e `git merge --no-edit origin/<git.base>`):
+   uma spec aprovada depois dela não existe lá. Conflito no `jira:` de uma spec: pare
+   e liste as duas chaves. Nunca commite as chaves na branch em que a sessão começou:
    ela pode ser a base, uma protegida ou a de outro trabalho. Se as specs aprovadas
    não estão em `origin/<git.base>`, pare: elas chegam à base antes dos cards.
 2. Commit só dos arquivos de spec alterados, com `docs(<sigla>): chaves do Jira`,
