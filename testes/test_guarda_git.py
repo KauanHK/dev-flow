@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 HOOK = os.path.join(
@@ -458,6 +459,303 @@ class GuardaGit(unittest.TestCase):
 
     def test_comando_sem_push_nem_merge_passa(self):
         self.assertPassa("git status && git log -3")
+
+    # Formas de rodar um push na `main` que perguntam como ele sozinho.
+    ENVOLTOS = (
+        "# envia\ngit push origin main",
+        "npm test # ok\ngit push origin main",
+        "echo feat#1 && git push origin main",
+        "git push \\\n  origin main",
+        "if npm test; then git push origin main; fi",
+        "for b in dev main; do git push origin $b; done",
+        "while true; do git push origin main; done",
+        "case x in\n  a) ls ;;\n  x) git push origin main ;;\nesac",
+        "{ git push origin main; }",
+        "! git push origin main",
+        "f() { git push origin main; }; f",
+        "timeout 60 git push origin main",
+        "timeout -k 5 60 git push origin main",
+        "nice -n 5 git push origin main",
+        "env -u X git push origin main",
+        "sudo -u x git push origin main",
+        "X=1 Y=2 git push origin main",
+        "echo main | xargs git push origin",
+        "echo main | xargs -I {} git push origin {}",
+        "find . -maxdepth 0 -exec git push origin main \\;",
+        "doppler run -- git push origin main",
+        "eval 'git push origin main'",
+        "bash -lc 'git push origin main'",
+        "bash -o pipefail -c 'git push origin main'",
+        "bash <<'EOF'\ngit push origin main\nEOF",
+        "bash <<< 'git push origin main'",
+        "cat <<EOF\n$(git push origin main)\nEOF",
+        'out="$(git push origin main 2>&1)"',
+        'echo "$(git push origin main)"',
+        "echo `git push origin main`",
+        "diff <(git push origin main) x",
+        "grep x <<< foo\ngit push origin main",
+        "echo $((1<<N))\ngit push origin main",
+        "(cd ../fora && ls) && git push origin main",
+        "pushd ../fora && ls && popd && git push origin main",
+        "cd ../fora && ls && cd - && git push origin main",
+        "cd ../fora; git --git-dir=../repo/.git push origin main",
+        'cd "$(git rev-parse --show-toplevel)" && git push origin main',
+        'cd "$REPO" && git push origin main',
+        'git -C "$REPO" push origin main',
+        "cd ../nao-existe && git push origin main",
+        "BASE=main; git push origin HEAD:$BASE",
+        "export BASE=main && git push origin HEAD:${BASE}",
+        'args="origin main"; git push $args',
+        'git push origin "HEAD:${BASE:-main}"',
+        "git push origin $BRANCH",
+        "git push origin 'refs/heads/*:refs/heads/*'",
+        "git push origin 'refs/heads/*'",
+        "git push origin :",
+        "git push origin HEAD:heads/main",
+        "git push --mirr origin",
+        "git checkout main && git merge feat/x && git push",
+        "git switch dev && git push",
+        "cd . && git switch dev && git push origin HEAD",
+        "git switch -c nova origin/dev && git push",
+        "gh pr checkout 12 && git push",
+    )
+
+    def test_push_envolto_pergunta(self):
+        for comando in self.ENVOLTOS:
+            with self.subTest(comando=comando):
+                self.assertPergunta(comando)
+
+    def test_leitura_do_comando_nao_pergunta_sem_motivo(self):
+        for comando in (
+            "# git push origin main\nls",
+            "ls # git push origin main",
+            "echo 'git push origin main'",
+            "echo git push origin main",
+            "grep -rn 'git push' . | head",
+            "cat > x.md <<'FIM-DOC'\nit's push\ngit push origin main\nFIM-DOC",
+            "cat > x.md <<-EOF\n\tgit push origin main\n\tEOF\nls",
+            "git commit -m \"$(cat <<'EOF'\nfix: merge (a) e o `b`\n\nit's ok\nEOF\n)\"",
+            'git push -u origin "$(git branch --show-current)"',
+            "B=feat/conta-01-x; git push -u origin $B",
+            "B=feat/conta-01-x && git push -u origin \"$B\" 2>&1 | tail -3",
+            "git push origin feat/conta-01-x &>/dev/null",
+            "git push origin feat/conta-01-x > /tmp/x 2>&1 || echo falhou",
+            "git push --tags",
+            "git push -ofoo origin feat/conta-01-x",
+            "git push -o ci.skip origin feat/conta-01-x",
+            "case $x in a) echo push;; esac",
+            "if [[ $x =~ ^(a|b)$ ]]; then echo merge; fi",
+            "for f in *.md; do echo \"$f\"; done; git push",
+            "command -v git push",
+        ):
+            with self.subTest(comando=comando):
+                self.assertPassa(comando)
+
+    def test_push_depois_de_trocar_de_branch_no_mesmo_comando(self):
+        self.no_branch("dev")
+        self.assertPassa("git switch -c feat/n && git push -u origin HEAD")
+        self.assertPassa("git switch feat/conta-01-x && git push")
+        self.assertPassa("git checkout -b feat/n && cd . && git push -u origin HEAD")
+        self.assertPergunta("git checkout -- a.py && git push", "`dev`")
+        self.assertPergunta("git switch - && git push", "não dá para saber")
+        self.assertPergunta("(git switch main); git push", "`main`")
+
+    def test_variavel_com_mais_de_um_valor_pergunta(self):
+        self.assertPergunta("B=main; if x; then B=feat/a; fi; git push origin $B")
+
+    def test_merge_envolto_ou_com_o_repositorio_antes(self):
+        self.com_gh_falso({"12": "dev", "21": "feat/grupo", "": "feat/grupo"})
+        for comando in (
+            "gh pr comment 3 -b 'x' # nota\ngh pr merge 12",
+            "gh pr merge \\\n 12 --squash",
+            "gh pr merge 21 \\\n  --squash \\\n  --admin",
+            'gh pr merge 21 --body "" --admin',
+            'gh pr merge --body "" 12',
+            "for n in 12 13; do gh pr merge $n --squash; done",
+            "timeout 60 gh pr merge 12",
+            "gh -R o/r pr merge 12",
+            "gh pr -R o/r merge 12",
+            "gh pr merge 12 -Ro/r",
+            "gh pr edit 21 --base dev && gh pr merge 21 --squash",
+            'gh pr edit 21 -B "$X" && gh pr merge 21 --squash',
+            "git switch dev && gh pr merge",
+        ):
+            with self.subTest(comando=comando):
+                self.assertPergunta(comando)
+        self.assertPassa("gh -R o/r pr merge 21 --squash")
+        self.assertPassa("gh pr edit 21 --base feat/outro && gh pr merge 21 --squash")
+
+    def test_merge_e_mudanca_de_branch_pela_api(self):
+        for comando in (
+            "gh api graphql -f query='mutation{mergePullRequest(input:{pullRequestId:\"x\"}){clientMutationId}}'",
+            'gh api graphql -f query="$CONSULTA"',
+            "gh api repos/o/r/merges -f base=main -f head=dev",
+            "gh api -X PATCH repos/o/r/git/refs/heads/main -f sha=abc",
+            "gh api -X PATCH repos/o/r/git/refs/heads/feat/x -f sha=abc -F force=true",
+            "gh api -X DELETE repos/o/r/git/refs/heads/main",
+            "gh api -X POST repos/o/r/git/refs -f ref=refs/heads/dev -f sha=abc",
+            "gh api -X PUT 'repos/o/r/pulls/12/merge?x=1'",
+            "gh api --method=put /repos/o/r/pulls/12/merge",
+            "gh api -X PUT repos/o/r/contents/a.py -f message=x -f content=eA==",
+            "gh api -X PUT repos/o/r/contents/a.py -f branch=main -f content=eA==",
+        ):
+            with self.subTest(comando=comando):
+                self.assertPergunta(comando, "API" if "graphql" not in comando else "")
+        for comando in (
+            "gh api repos/o/r/pulls/12/merge",
+            "gh api graphql -f query='query{viewer{login}}'",
+            "gh api graphql -f owner=\"$DONO\" -f query='query($owner:String!){viewer{login}}'",
+            "gh api -X POST repos/o/r/git/refs -f ref=refs/heads/feat/x -f sha=abc",
+            "gh api -X POST repos/o/r/git/refs -f ref=refs/tags/v1 -f sha=abc",
+            "gh api -X PUT repos/o/r/contents/a.py -f branch=feat/x -f content=eA==",
+            "gh api -X POST repos/o/r/pulls -f title=x -f head=feat/x -f base=main",
+            "gh api repos/o/r/git/refs/heads/main",
+        ):
+            with self.subTest(comando=comando):
+                self.assertPassa(comando)
+
+    def test_coautoria_em_outras_formas(self):
+        linha = "Co-Authored-By: C <a@b.c>"
+        mensagem = os.path.join(self.repo, "msg.txt")
+        with open(mensagem, "w") as arquivo:
+            arquivo.write("fix: x\n\n" + linha + "\n")
+        self.addCleanup(os.remove, mensagem)
+        for comando in (
+            "gh pr new --body 'Generated with Claude Code'",
+            f"gh pr merge 21 --squash --body 'x\n\n{linha}'",
+            f"git merge dev -m 'x\n\n{linha}'",
+            "git commit -m x --trailer 'Co-Authored-By=C <a@b.c>'",
+            "git commit -m 'x\n\nCo-Authored-By: Claude'",
+            "git commit -m 'x\n\nClaude-Session: https://claude.ai/code/x'",
+            "git commit -m 'x\n\nAssisted-by: Claude'",
+            "gh pr create --title x --body 'Generated by **Claude Code**'",
+            "git commit -F msg.txt",
+            "git commit --file=msg.txt",
+            "gh pr create --title x --body-file msg.txt",
+            f"gh api -X POST repos/o/r/pulls -f title=x -f body='{linha}'",
+            f"if true; then git commit -m 'x\n\n{linha}'; fi",
+        ):
+            with self.subTest(comando=comando):
+                self.assertNega(comando, "coautoria")
+        self.assertPassa("git commit -m 'docs: explica o Co-Authored-By: do git'")
+        self.assertPassa("git log --grep 'Co-Authored-By: Claude'")
+        self.assertPassa(f"gh api -X POST repos/o/r/issues/3/comments -f body='{linha}'")
+
+    def test_regex_de_coautoria_e_a_do_checar(self):
+        def carregar(caminho):
+            spec = importlib.util.spec_from_file_location("modulo", caminho)
+            modulo = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(modulo)
+            return modulo
+
+        checar = os.path.join(os.path.dirname(__file__), "..", "scripts", "checar.py")
+        self.assertEqual(carregar(HOOK).COAUTORIA.pattern, carregar(checar).RE_COAUTORIA.pattern)
+
+    def test_config_em_outras_formas_de_yaml(self):
+        for texto, protegidas, livre in (
+            ("git:\n  protegidas: [\n    staging,   # hml\n    release/*\n  ]\n", ("staging", "release/1", "main"), "x"),
+            ("git:\n  base: null\n  producao: ~\n", ("main", "master"), "null"),
+            ('git:\n  "base": develop\n  producao : prod\n', ("develop", "prod"), "main"),
+            ("\ufeffgit:\n  base: develop\n", ("develop",), "main"),
+            ("git:\r\n  base: develop\r\n", ("develop",), "main"),
+            ("git:\n  base: develop\n  outra:\n    base: x\n", ("develop",), "x"),
+        ):
+            with self.subTest(texto=texto):
+                self.usar_config(texto)
+                for branch in protegidas:
+                    self.assertPergunta(f"git push origin {branch}", f"`{branch}`")
+                self.assertPassa(f"git push origin {livre}")
+
+    def test_config_que_nao_da_para_ler_pergunta(self):
+        for texto in (
+            "git: {base: develop, producao: prod}\n",
+            "git:\n  protegidas: [staging\n",
+            "git:\n  base: [a]\n",
+        ):
+            with self.subTest(texto=texto):
+                self.usar_config(texto)
+                self.assertPergunta("git push origin feat/conta-01-x", "fluxo.yml")
+
+    def test_subagente_por_outros_caminhos(self):
+        todos = (
+            "# limpa\ngit reset --hard",
+            "if true; then git reset --hard; fi",
+            "timeout 9 git push origin feat/x",
+            "git branch -D dev",
+            "git branch -f dev HEAD~1",
+            "git branch nova",
+            "git update-ref refs/heads/dev HEAD~1",
+            "git symbolic-ref HEAD refs/heads/dev",
+            "git pull --rebase",
+            "git fetch origin main:dev",
+            "gh secret set X -b y",
+            "gh -R o/r issue close 3",
+            "gh gist create a",
+            "gh cache delete --all",
+            "gh api graphql -f query='mutation{x}'",
+        )
+        for agente in ("implementador", "corretor", "revisor", "auditor"):
+            self.assertAgente(f"fluxo:{agente}", "deny", todos)
+            self.assertAgente(
+                f"fluxo:{agente}",
+                None,
+                (
+                    "git fetch origin",
+                    "git fetch -q origin main",
+                    "git branch -r --contains HEAD",
+                    "git branch -a",
+                    "git branch --list 'feat/*'",
+                    "git symbolic-ref --short HEAD",
+                    "gh api graphql -f query='query{viewer{login}}'",
+                    "gh search issues x",
+                    "gh pr -R o/r view 12",
+                    "tmp=$(mktemp -d); cd \"$tmp\" && git init -q && git switch -c x",
+                ),
+            )
+        for agente in ("revisor", "auditor"):
+            self.assertAgente(
+                f"fluxo:{agente}",
+                "deny",
+                (
+                    "git config user.name x",
+                    "git tag v1",
+                    "git remote add x y",
+                    "git diff --output=/tmp/x",
+                    "git fetch --upload-pack=/tmp/x origin",
+                    "git -c core.pager='sh x' log",
+                    "git gc",
+                    "git comando-novo",
+                ),
+            )
+            self.assertAgente(
+                f"fluxo:{agente}",
+                None,
+                (
+                    "git config --get remote.origin.url",
+                    "git config user.name",
+                    "git remote -v",
+                    "git remote get-url origin",
+                    "git tag --list",
+                    "git -c color.ui=never log -3 -p",
+                    "git blame -L 3,9 a.py",
+                    "git grep -n x",
+                ),
+            )
+
+    def test_resposta_com_a_saida_do_python_em_ascii(self):
+        self.env = {**os.environ, "PYTHONIOENCODING": "ascii"}
+        self.assertPergunta("git push origin main # ação", "só recebe PR revisado")
+
+    def test_gh_que_nao_responde_nao_estoura_o_tempo_do_hook(self):
+        pasta = os.path.join(self.tmp.name, "bin-lento")
+        os.makedirs(pasta)
+        with open(os.path.join(pasta, "gh"), "w") as arquivo:
+            arquivo.write("#!/bin/sh\nexec sleep 60\n")
+        os.chmod(os.path.join(pasta, "gh"), 0o755)
+        self.env = {**os.environ, "PATH": pasta + os.pathsep + os.environ["PATH"]}
+        inicio = time.monotonic()
+        self.assertPergunta("gh pr merge 20 && gh pr merge 21 && gh pr merge 22", "não consegui")
+        self.assertLess(time.monotonic() - inicio, 26)
 
 
 

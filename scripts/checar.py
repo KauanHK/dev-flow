@@ -55,9 +55,14 @@ TIPOS = "feat|fix|docs|chore|refactor|test|ci|perf"
 RE_TITULO = re.compile(
     rf"^(?P<tipo>{TIPOS}|wip)(\([^()\s]+\))?: (?P<descricao>\S.*?)( \[[\w.-]+\])?$"
 )
-# A mesma regex de coautoria do hook plugins/fluxo/hooks/guarda-git.py.
+# A mesma regex de coautoria do hook plugins/fluxo/hooks/guarda-git.py (um teste
+# confere).
 RE_COAUTORIA = re.compile(
-    r"co-authored-by:[^\n<]*<[^>\n]*@[^>\n]*>|generated with \[?claude code",
+    r"co-authored-by[ \t]*[:=][^\n<]*<[^>\n]*@[^>\n]*>"
+    r"|co-authored-by[ \t]*[:=][ \t]*(?:claude|anthropic)\b"
+    r"|assisted-by[ \t]*[:=][ \t]*claude\b"
+    r"|claude-session:[ \t]*https?://"
+    r"|generated (?:with|by) \W{0,3}claude code",
     re.IGNORECASE,
 )
 RE_BUMP = re.compile(r"^Bump (\d+(?:\.\d+)*) -> (\d+(?:\.\d+)*)\.[ \t]*$", re.MULTILINE)

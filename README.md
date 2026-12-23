@@ -365,18 +365,29 @@ comando:
 
 - faz merge de PR (`gh pr merge`) na `git.base`, na `git.producao` ou numa das
   `git.protegidas` (que aceita padrões como `release/*`), com `--admin` ou num PR
-  cuja base ele não conseguiu descobrir (pelo `gh pr view`); o merge pela API
-  (`gh api …/merge`) sempre pergunta;
-- faz push para essas branches, inclusive apagando a branch;
-- faz force push, ou usa `--all`, `--mirror` ou `--prune`.
+  cuja base ele não conseguiu descobrir (pelo `gh pr view`);
+- faz pela API (`gh api`, REST ou graphql) um merge, que sempre pergunta, ou uma
+  mudança numa dessas branches;
+- faz push para essas branches, inclusive apagando a branch, ou para um destino que
+  só dá para saber ao rodar (`git push origin $BRANCH`, com a variável definida fora
+  do comando);
+- faz force push, ou usa `--all`, `--mirror`, `--prune` ou um refspec com `*`.
+
+Ele lê o comando como o shell lê: várias linhas, comentários, `if` e laços,
+subshell, `$(…)`, heredoc, `bash -c`, `timeout`, `xargs`; e acompanha o `cd`, as
+variáveis e o `git switch` do próprio comando. Alias do git, script e o que outro
+programa roda por conta própria ficam de fora: é uma grade de proteção, e quem
+barra de verdade é a proteção da branch no GitHub. Um `fluxo.yml` cuja seção `git:`
+ele não sabe ler faz todo push perguntar.
 
 O merge numa branch que não é protegida (a de integração de um grupo) passa pelo
 hook sem pergunta e segue a permissão normal do Claude Code: no modo auto, o
 classificador decide; fora dele, há o prompt, a menos que `Bash(gh pr merge:*)`
 esteja liberado no settings.
 
-E nega o `git commit` e o `gh pr create`/`edit` com coautoria (`Co-Authored-By:
-Nome <e-mail>` ou "Generated with Claude Code").
+E nega o `git commit`, o `git merge` e o `gh pr create`/`edit`/`merge` com coautoria,
+no comando ou no arquivo do `-F`/`--body-file`: `Co-Authored-By: Nome <e-mail>`,
+"Generated with Claude Code", `Claude-Session:` e parecidas.
 
 Nos subagentes do fluxo (o hook os reconhece pelo `agent_type`), nega o que a
 definição de cada um proíbe, em vez de depender só do prompt. Na sessão principal e
@@ -384,8 +395,8 @@ em outros agentes, nada disso vale:
 
 | Subagente | O que o hook nega |
 |---|---|
-| `implementador`, `corretor` | `git push`, `switch`, `checkout` (menos com `--`, para um arquivo), `rebase`, `reset`, `merge`, `clean`, `stash` e `worktree`, e a escrita no GitHub pelo `gh`. O `corretor` pode `git merge origin/<alvo>`, para o conflito do PR |
-| `revisor`, `auditor` | o mesmo e o que mais muda o repositório (`add`, `commit`, `restore`, `pull`…). O `revisor` pode `gh pr comment`, do `--comentar` |
+| `implementador`, `corretor` | `git push`, `pull`, `switch`, `branch` (menos para listar), `checkout` (menos com `--`, para um arquivo), `rebase`, `reset`, `merge`, `clean`, `stash` e `worktree`, e a escrita no GitHub pelo `gh`. O `corretor` pode `git merge origin/<alvo>`, para o conflito do PR |
+| `revisor`, `auditor` | todo comando do git que não é de leitura (`add`, `commit`, `tag v1`, `config x y`…) e a escrita no GitHub. O `revisor` pode `gh pr comment`, do `--comentar` |
 
 Na entrega sem terminal, `FLUXO_PLANO_APROVADO` aponta para o `plano.json` que você
 aprovou e `FLUXO_PLANO_SHA256` traz o SHA-256 dele. Com as duas, o hook deixa
@@ -513,7 +524,8 @@ três checagens do `checar.py`:
 - `commits`: cada título é `<tipo>(<escopo>)?: <descrição>` com `[<CHAVE>]` opcional
   no fim, e `tipo` em `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `ci` ou
   `perf` (`wip` passa com aviso, por causa da parada do `/fluxo:implementar`). Nenhum
-  commit leva `Co-Authored-By: Nome <e-mail>` nem "Generated with Claude Code".
+  commit leva `Co-Authored-By: Nome <e-mail>`, "Generated with Claude Code" nem as
+  outras formas que o hook nega.
 - `titulo`: o mesmo formato no título do PR e a mesma proibição no corpo. O título e
   o corpo chegam ao script por `env:` e por arquivo, nunca interpolados no `run:`.
 
