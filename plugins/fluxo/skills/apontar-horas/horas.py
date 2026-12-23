@@ -190,16 +190,14 @@ class Repo:
     def do_epico(self, item):
         """Se a `chave` do item é o épico do `tema` dele, e não o card de uma spec.
 
-        Sem o épico na visão geral (o PR com as chaves ainda não teve merge), vale o
-        que não é card de spec.
+        Sem o épico na visão geral (o PR com as chaves ainda não teve merge), as
+        chaves dos cards também não estão nela, e nada aqui distingue um do outro: só
+        vale o `epico` que quem registra põe no item.
         """
         chave, tema = (item.get("chave") or "").upper(), item.get("tema")
         if not chave or not tema:
             return False
-        epico = self.epico(tema).upper()
-        if epico:
-            return chave == epico
-        return chave not in {card.upper() for _, card in self.indice()[1].values()}
+        return bool(item.get("epico")) or chave == self.epico(tema).upper()
 
 
 _repos = {}
@@ -381,32 +379,41 @@ def janelas_da_sessao(eventos):
 def segmentos(eventos):
     """Índice do evento → segmento: a sessão é cortada a cada comando do fluxo.
 
-    O segmento do `apontar-horas` acaba na primeira mensagem depois do último
-    `registrar`: dali em diante a sessão segue com outro trabalho.
+    O segmento do `apontar-horas` acaba na primeira mensagem depois do turno que rodou
+    o `registrar`: dali em diante a sessão segue com outro trabalho. Se a pessoa pede
+    outro lançamento sem repetir o comando, só o turno com o `registrar` novo fica de
+    fora; o trabalho entre os dois já pode ter sido lançado e continua contando.
     """
-    atual = {"comando": None, "args": "", "eventos": []}
-    lista = [atual]
+    humanos = [i for i, e in enumerate(eventos) if e["humano"]]
+    fim_do_turno = dict(zip(humanos, [*humanos[1:], len(eventos)]))
+
+    def registra(i):
+        turno = eventos[i : fim_do_turno[i]]
+        return any(REGISTRAR.search(c) for e in turno for c in e["comandos"])
+
+    def novo(comando=None, args=""):
+        return {"comando": comando, "args": args, "eventos": []}
+
+    atual = novo()
+    retomar = None  # o segmento que segue depois de um turno só de `registrar`
+    registrou = False
     por_evento = []
-    registros = [
-        i for i, e in enumerate(eventos) if any(map(REGISTRAR.search, e["comandos"]))
-    ]
-    comandos = [
-        i for i, e in enumerate(eventos) if e["humano"] and COMANDO.search(e["texto"])
-    ]
-    fim_do_ignorado = None
     for i, evento in enumerate(eventos):
-        achado = COMANDO.search(evento["texto"]) if evento["humano"] else None
-        if achado:
-            atual = {"comando": achado.group(1), "args": achado.group(2), "eventos": []}
-            lista.append(atual)
-            fim_do_ignorado = None
-            if atual["comando"] in IGNORAR:
-                seguinte = next((c for c in comandos if c > i), len(eventos))
-                fim_do_ignorado = max((r for r in registros if i < r < seguinte), default=None)
-        elif fim_do_ignorado is not None and i > fim_do_ignorado and evento["humano"]:
-            atual = {"comando": None, "args": "", "eventos": []}
-            lista.append(atual)
-            fim_do_ignorado = None
+        if evento["humano"]:
+            achado = COMANDO.search(evento["texto"])
+            if achado:
+                atual, retomar = novo(achado.group(1), achado.group(2)), None
+                registrou = atual["comando"] in IGNORAR and registra(i)
+            else:
+                if retomar:
+                    atual, retomar = retomar, None
+                elif atual["comando"] in IGNORAR and registrou:
+                    atual, registrou = novo(), False
+                if registra(i):
+                    if atual["comando"] in IGNORAR:
+                        registrou = True
+                    else:
+                        atual, retomar = novo("apontar-horas"), atual
         atual["eventos"].append(evento)
         por_evento.append(atual)
     return por_evento
@@ -693,19 +700,24 @@ def medir(dia, projetos, registro_dir):
 
 
 def sumiram(registro, itens):
-    """O que foi lançado neste dia e a medição de agora não acha mais.
+    """O que foi registrado neste dia e a medição de agora não acha mais.
 
-    O tempo passou para outro destino (a spec ganhou card, a branch mudou) ou o
-    transcript foi apagado: só a pessoa sabe se o worklog sobra.
+    O tempo passou para outro destino (a sessão editou outro grupo, a branch mudou),
+    onde volta como novo, ou o transcript foi apagado: só a pessoa sabe o que sobra.
+    Vale para o lançado e também para o pendente, o atribuído a um card e o
+    descartado, cujo tempo seria oferecido de novo sem ninguém notar.
     """
-    return [
-        item
-        for chave, item in registro.items()
-        if item.get("status") == "lancado"
-        and item.get("medido_s", 0) >= MINIMO
-        and not item.get("manual")
-        and chave not in itens
-    ]
+    saida = []
+    for chave, item in registro.items():
+        if item.get("manual") or item.get("medido_s", 0) < MINIMO or chave in itens:
+            continue
+        if item.get("pendente"):
+            # O grupo ganhou épico: o pendente é o mesmo destino, com outra chave.
+            epico = _repo_por_raiz(item["repo"]).epico(item.get("tema", ""))
+            if epico and identidade({"repo": item["repo"], "chave": epico}) in itens:
+                continue
+        saida.append(item)
+    return saida
 
 
 def proposta(medido, anterior):
@@ -850,6 +862,12 @@ def registrar(registro_dir, entrada):
             for item in itens:
                 item = {c: v for c, v in item.items() if c != "dia"}
                 item["atualizado_em"] = datetime.now(FUSO).isoformat(timespec="seconds")
+                if not item.get("manual") and not item.get("medido_s"):
+                    # Um pendente de fora do Claude, lançado sem o `manual`, ficaria
+                    # pendente e tomaria o lugar do medido do épico.
+                    pendente = {**item, "chave": "", "pendente": True, "manual": True}
+                    if identidade(pendente) in atual:
+                        item["manual"] = True
                 if _repo_por_raiz(item["repo"]).do_epico(item):
                     # o pendente do tema, lançado no épico, deixa de ser pendente
                     atual.pop(identidade({**item, "chave": "", "pendente": True}), None)

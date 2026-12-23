@@ -18,24 +18,28 @@ de preservar:
   `claude --worktree` e as worktrees do `implementar`).
 - `permissionDecision: ask` para `gh pr merge` cuja base (pelo `gh pr view`, com
   timeout abaixo do do hook) é protegida, não deu para descobrir ou com `--admin`;
-  para o merge e a mudança de branch protegida pela API; para push em `git.base`/`git.producao` (padrão
-  `main`/`master`) ou numa das `git.protegidas` (lista inline, em bloco ou valor
-  único; um item pode ser padrão `fnmatch`, como `release/*`) ou num destino que só o
-  shell sabe; para force push e `--all`/`--mirror`/`--prune`/`*`. O merge numa branch
-  não protegida passa em silêncio.
+  para o merge e a mudança de branch protegida pela API; para push em
+  `git.base`/`git.producao` (padrão `main`/`master`) ou numa das `git.protegidas`
+  (lista inline, em bloco ou valor único; um item pode ser padrão `fnmatch`, como
+  `release/*`) ou num destino que só o shell sabe; para force push e
+  `--all`/`--mirror`/`--prune`/`*`. O merge numa branch não protegida passa em
+  silêncio.
 - YAML da seção `git:` que ele não sabe ler pergunta: nunca siga como se a chave não
   existisse.
 - `permissionDecision: deny` para `git commit`, `git merge` e `gh pr
   create`/`edit`/`merge` com coautoria, no comando ou no arquivo do `-F`. A regex é a
   mesma do `scripts/checar.py`, e um teste confere: mude as duas juntas.
 - `deny` nos subagentes do fluxo (`agent_type` igual a `fluxo:<nome>`) para o que a
-  definição deles proíbe: `GIT_DO_ORQUESTRADOR` para todos e, para os de só leitura, o
-  que não está em `GIT_QUE_LE`; no `gh`, o que não está em `LEITURA_GH`. Mudou o que um agente pode fazer em `agents/`, mude aqui também. Nada
-  disso vale na sessão principal nem em outro agente, e comando que não dá para
-  analisar só pergunta quando tem push ou merge, para não parar um agente que só lê.
+  definição deles proíbe: `GIT_DO_ORQUESTRADOR` para todos e, para os de só leitura,
+  o que não está em `GIT_QUE_LE`; no `gh`, o que não está em `LEITURA_GH`. Mudou o
+  que um agente pode fazer em `agents/`, mude aqui também. Nada disso vale na sessão
+  principal nem em outro agente, e comando que não dá para analisar só pergunta
+  quando tem push ou merge, para não parar um agente que só lê.
 - O `Leitor` separa o comando em comandos simples, com as substituições e os
-  heredocs dentro deles; a `Analise` percorre a árvore com um `Estado` (diretório,
-  variáveis, branch trocada no comando), tira o que vem antes do programa
+  heredocs dentro deles; a `Analise` percorre a árvore com os `Estado`s possíveis
+  (diretório, variáveis, branch trocada no comando) e confere cada comando em todos:
+  o que pode não rodar, ou pode falhar, soma um estado em vez de trocar o que havia.
+  Ela tira o que vem antes do programa
   (`LANCADORES`) e entra no `bash -c` e no `eval`. O que só o shell sabe é uma
   `Palavra` `incerta`: num destino, pergunta; num `cd`, vale o diretório anterior.
   Erro de análise pergunta quando há push ou merge.
