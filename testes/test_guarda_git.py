@@ -650,6 +650,18 @@ class GuardaGit(unittest.TestCase):
         self.assertPassa(pilha)
         self.assertPassa("\n".join(f"git switch -c b{i}\ngit push" for i in range(6)))
 
+    def test_muitos_repositorios_no_mesmo_comando_nao_estouram_o_tempo(self):
+        repos = []
+        for i in range(12):
+            repo = os.path.join(self.tmp.name, f"r{i}")
+            shutil.copytree(self.repo, repo)
+            self.addCleanup(shutil.rmtree, repo)
+            repos.append(f"(cd {repo} && git switch dev && git pull)")
+        inicio = time.monotonic()
+        self.assertPergunta("\n".join(repos) + "\ngit push origin main", "`main`")
+        self.assertPassa("\n".join(repos) + "\ngit push origin feat/x")
+        self.assertLess(time.monotonic() - inicio, 5)
+
     def test_substituicao_no_fim_do_laco_e_conferida(self):
         laco = 'while read -r l; do echo "$l"; done '
         for comando in (
