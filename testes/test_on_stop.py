@@ -86,6 +86,29 @@ class OnStop(unittest.TestCase):
         self.mudar("a")
         self.assertEqual(self.parar().returncode, 2)
 
+    def test_volta_a_arvore_verde_zera_as_tentativas(self):
+        self.mudar("verde")
+        self.assertEqual(self.parar().returncode, 0)
+        self.check(1)
+        for _ in range(3):
+            self.assertEqual(self.parar().returncode, 2)
+        self.check(0)
+        self.assertEqual(self.parar().returncode, 0)
+        self.check(1)
+        self.mudar("outra falha")
+        self.assertEqual(self.parar().returncode, 2)
+
+    def test_trecho_movido_entre_arquivos_novos_roda_de_novo(self):
+        for nome, texto in (("n1.txt", "a\nb\n"), ("n2.txt", "c\n")):
+            with open(os.path.join(self.repo, nome), "w", encoding="utf-8") as arquivo:
+                arquivo.write(texto)
+        self.assertEqual(self.parar().returncode, 0)
+        for nome, texto in (("n1.txt", "a\n"), ("n2.txt", "b\nc\n")):
+            with open(os.path.join(self.repo, nome), "w", encoding="utf-8") as arquivo:
+                arquivo.write(texto)
+        self.assertEqual(self.parar().returncode, 0)
+        self.assertEqual(self.vezes(), 2)
+
     def test_arquivo_novo_renomeado_roda_de_novo(self):
         self.mudar("a")
         self.assertEqual(self.parar().returncode, 0)
