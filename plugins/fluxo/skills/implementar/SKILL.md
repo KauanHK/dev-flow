@@ -328,7 +328,8 @@ na base com outro hash (squash ou rebase). Refaça a base antes de continuar:
    hook do fluxo pede confirmação do force push:
    diga ao usuário que é a troca de base.
 5. As filhas locais, na ordem da pilha:
-   `git rebase --onto <branch> <ponta de <branch> antes do rebase> <filha>`.
+   `git rebase --onto <branch> <ponta de <branch> antes do rebase> <filha>`, com a
+   conferência do item 3.
 
 Card do Jira, se a spec tiver `jira`: mova para `jira.status.em_andamento` (liste as
 transições do card e use a que leva a esse status). Sem transição disponível, avise
