@@ -42,7 +42,8 @@ GLOBS_JS = ("plugins/fluxo/**/*.mjs", "plugins/fluxo/**/*.cjs", "plugins/fluxo/*
 # de nomes ocupar várias linhas sem atravessar outra instrução), `import('…')` e
 # `require('…')`. O espaço é opcional (`import{a}from"x"`), e o `import()` aceita crase.
 RE_JS = re.compile(
-    r"""(?:\b(?:import|export)\b\s*(?:[^'";]*?\bfrom\s*)?|\b(?:import|require)\s*\(\s*)
+    r"""(?:\b(?:import|export)\b\s*(?:[^'"`;]*?\bfrom\s*)?(?=['"])
+        |\b(?:import|require)\s*\(\s*)
         (['"`])(?P<spec>[^'"`\n]+)\1""",
     re.VERBOSE,
 )

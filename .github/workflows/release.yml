@@ -34,25 +34,19 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      # Todas as versões da linha principal depois da última tag, e não só a do HEAD:
-      # dois merges num push, ou uma rodada cancelada por outra na fila do
-      # `concurrency`, deixariam a do meio sem tag.
-      - name: Lista as versões sem tag e escreve as notas
+      # Todas as versões da linha principal depois da última release, e não só a do
+      # HEAD: dois merges num push, uma rodada cancelada por outra na fila do
+      # `concurrency` ou uma que falhou no meio deixariam versões para trás.
+      - name: Lista as versões sem release e escreve as notas
         id: versoes
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          python3 scripts/release.py "$RUNNER_TEMP/release"
-          # Uma tag que existe em `origin` e não no histórico da `main` (criada à mão,
-          # ou de uma branch) não se cria de novo.
-          : > "$RUNNER_TEMP/release/novas.txt"
-          while read -r commit versao; do
-            tag="fluxo--v$versao"
-            if [ -n "$(git ls-remote --tags origin "refs/tags/$tag")" ]; then
-              echo "::warning::a tag $tag já existe e não aponta para $commit; pulei"
-            else
-              echo "$commit $versao" >> "$RUNNER_TEMP/release/novas.txt"
-            fi
-          done < "$RUNNER_TEMP/release/versoes.txt"
-          if [ -s "$RUNNER_TEMP/release/novas.txt" ]; then
+          gh release list --limit 1000 --json tagName --jq '.[].tagName' \
+            > "$RUNNER_TEMP/publicadas.txt"
+          python3 scripts/release.py "$RUNNER_TEMP/release" \
+            --publicadas "$RUNNER_TEMP/publicadas.txt"
+          if [ -s "$RUNNER_TEMP/release/versoes.txt" ]; then
             echo "nova=true" >> "$GITHUB_OUTPUT"
           else
             echo "nova=false" >> "$GITHUB_OUTPUT"
@@ -69,7 +63,7 @@ jobs:
       # A credencial vale só neste passo e neste processo (`GIT_CONFIG_*` é lido pelo
       # git, e pelo `claude`, que o chama), no mesmo cabeçalho que o checkout usaria;
       # nada fica gravado no repositório para os passos seguintes.
-      - name: Cria as tags e as envia
+      - name: Cria a tag e a release de cada versão
         if: steps.versoes.outputs.nova == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -81,18 +75,32 @@ jobs:
           export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $credencial"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          # O `claude plugin tag` marca o HEAD com a versão do plugin.json dele. O
-          # `< /dev/null` impede que ele leia as linhas do laço.
-          while read -r commit _; do
-            git checkout --quiet --detach "$commit"
-            claude plugin tag plugins/fluxo --push -m "fluxo %s" < /dev/null
-          done < "$RUNNER_TEMP/release/novas.txt"
-      - name: Cria as releases
-        if: steps.versoes.outputs.nova == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          while read -r _ versao; do
-            gh release create "fluxo--v$versao" --verify-tag --title "fluxo v$versao" \
-              --notes-file "$RUNNER_TEMP/release/notas-$versao.md" < /dev/null
-          done < "$RUNNER_TEMP/release/novas.txt"
+          release="$RUNNER_TEMP/release"
+          ultima="$(tail -n 1 "$release/versoes.txt" | cut -d ' ' -f 1)"
+          # Da mais antiga à mais nova, a release logo depois da tag. O `gh` que falha
+          # para a rodada, e a próxima segue daqui. A tag de uma versão do meio que não
+          # sai (um `marketplace.json` que já foi consertado) só avisa: o commit não
+          # muda, e pararia todas as rodadas. O `< /dev/null` impede que os comandos
+          # leiam as linhas do laço.
+          while read -r commit versao; do
+            tag="fluxo--v$versao"
+            if marcado="$(git rev-parse --verify --quiet "refs/tags/$tag^{commit}")"; then
+              if [ "$marcado" != "$commit" ]; then
+                echo "::warning::a tag $tag já existe e não aponta para $commit; pulei"
+                continue
+              fi
+            else
+              git checkout --quiet --detach "$commit"
+              if ! claude plugin tag plugins/fluxo --push -m "fluxo %s" < /dev/null; then
+                # Uma tag que só ficou aqui faria o `--verify-tag` falhar.
+                git tag -d "$tag" > /dev/null 2>&1 || true
+                if [ "$commit" = "$ultima" ]; then
+                  exit 1
+                fi
+                echo "::warning::não consegui criar a tag $tag em $commit; pulei"
+                continue
+              fi
+            fi
+            gh release create "$tag" --verify-tag --title "fluxo v$versao" \
+              --notes-file "$release/notas-$versao.md" < /dev/null
+          done < "$release/versoes.txt"

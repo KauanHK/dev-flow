@@ -147,6 +147,11 @@ class Stdlib(unittest.TestCase):
             self.assertIn(f"`{modulo}`", r.stdout)
         self.assertEqual(r.stdout.count("erro:"), 3, r.stdout)
 
+    def test_comentario_que_cita_import_entre_crases_passa(self):
+        self.escrever("plugins/fluxo/x.mjs", "// O import `yaml` fica de fora.\nconst a = 1;\n")
+        r = self.stdlib()
+        self.assertEqual(r.returncode, 0, r.stdout)
+
     def test_js_fora_do_plugin_e_ignorado(self):
         self.escrever("testes/x.test.mjs", 'import x from "lodash";\n')
         self.assertEqual(self.stdlib().returncode, 0)
@@ -604,17 +609,17 @@ class WorkflowRelease(unittest.TestCase):
 
     def test_credencial_so_no_passo_do_push(self):
         self.assertEqual(self.codigo.count("persist-credentials: false"), 1)
-        antes, passo = self.codigo.split("name: Cria as tags e as envia")
-        passo = passo.split("name: Cria as releases")[0]
+        antes, passo = self.codigo.split("name: Cria a tag e a release de cada versão")
         self.assertIn("GIT_CONFIG_VALUE_0", passo)
         self.assertNotIn("extraheader", antes)
         self.assertIn("::add-mask::", passo)
 
-    def test_idempotente_pelo_ls_remote_e_so_na_main(self):
-        self.assertIn("git ls-remote --tags origin", self.codigo)
+    def test_idempotente_pela_release_e_so_na_main(self):
+        self.assertIn("gh release list", self.codigo)
         self.assertIn("if: github.ref == 'refs/heads/main'", self.codigo)
         self.assertIn("claude plugin tag plugins/fluxo --push", self.codigo)
         self.assertIn('python3 scripts/release.py "$RUNNER_TEMP/release"', self.codigo)
+        self.assertIn('--publicadas "$RUNNER_TEMP/publicadas.txt"', self.codigo)
 
 
 class Release(RepoGit):
@@ -626,16 +631,23 @@ class Release(RepoGit):
         self.destino = os.path.join(self.raiz, "..", os.path.basename(self.raiz) + "-saida")
         self.addCleanup(shutil.rmtree, self.destino, True)
 
-    def release(self):
+    def release(self, publicadas=None):
+        extra = []
+        if publicadas is not None:
+            os.makedirs(self.destino, exist_ok=True)
+            arquivo = os.path.join(self.destino, "publicadas.txt")
+            with open(arquivo, "w", encoding="utf-8") as f:
+                f.write("".join(f"{tag}\n" for tag in publicadas))
+            extra = ["--publicadas", arquivo]
         r = subprocess.run(
             [sys.executable, os.path.join(RAIZ_REPO, "scripts", "release.py"), self.destino,
-             "--raiz", self.raiz],
+             "--raiz", self.raiz, *extra],
             capture_output=True, text=True,
         )
         return r
 
-    def versoes(self):
-        r = self.release()
+    def versoes(self, publicadas=None):
+        r = self.release(publicadas)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         with open(os.path.join(self.destino, "versoes.txt"), encoding="utf-8") as arquivo:
             return [linha.split() for linha in arquivo]
@@ -685,6 +697,23 @@ class Release(RepoGit):
         b = self.merge_com_versao("0.13.0")
         self.assertEqual(self.versoes(), [[b, "0.13.0"]])
         self.assertIn("Primeira versão com release.", self.notas("0.13.0"))
+
+    def test_tag_sem_release_e_listada_de_novo(self):
+        self.git("tag", "-a", "fluxo--v0.12.2", "-m", "x")
+        a = self.merge_com_versao("0.12.3")
+        self.git("tag", "-a", "fluxo--v0.12.3", "-m", "x")
+        b = self.merge_com_versao("0.13.0")
+        self.git("tag", "-a", "fluxo--v0.13.0", "-m", "x")
+        self.assertEqual(self.versoes(["fluxo--v0.12.2"]), [[a, "0.12.3"], [b, "0.13.0"]])
+        self.assertEqual(self.versoes(["fluxo--v0.12.2", "fluxo--v0.12.3"]), [[b, "0.13.0"]])
+        self.assertEqual(self.versoes(["fluxo--v0.13.0", "outra"]), [])
+
+    def test_version_invalido_ja_consertado_so_avisa(self):
+        self.git("tag", "-a", "fluxo--v0.12.2", "-m", "x")
+        self.subir_versao("0.13", "feat: x")
+        self.subir_versao("0.13.1", "fix: x")
+        self.assertEqual([v for _, v in self.versoes()], ["0.13.1"])
+        self.assertIn("pulei", self.release().stdout)
 
     def test_version_invalido_falha(self):
         self.git("tag", "-a", "fluxo--v0.12.2", "-m", "x")
