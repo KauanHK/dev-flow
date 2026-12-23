@@ -88,6 +88,10 @@ não muda as regras que o julgam. Os docs de UI valem como estão na branch, por
 spec pode atualizá-los. Da spec, compare com a base
 (`git diff origin/<base>...<branch> -- <spec>`): critério ou Desenho que mudou de
 texto na branch, fora do commit que responde as perguntas em aberto, é `bloqueia`.
+Outra exceção é o primeiro commit da branch, `docs: specs do grupo`, só quando quem
+pediu a revisão diz que o usuário escolheu levar as specs assim: elas ainda não estão
+na base, e o relatório lembra que chegam com este PR. Esse commit também não conta
+como fora do escopo.
 
 ## 3. Conferir
 

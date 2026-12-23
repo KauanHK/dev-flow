@@ -318,8 +318,8 @@ class Horas(unittest.TestCase):
         self.registrar(tema="novo", pendente=True, manual=True, minutos=60, started="x",
                        status="pendente")
         self.assertEqual([p["tema"] for p in self.medir()["pendentes"]], ["novo"])
-        self.registrar(tema="novo", chave="DES-20", manual=True, minutos=60, started="x",
-                       worklog="1")
+        self.registrar(tema="novo", chave="DES-20", epico=True, manual=True, minutos=60,
+                       started="x", worklog="1")
         self.assertEqual(self.medir()["pendentes"], [])
 
     def test_card_do_grupo_nao_herda_o_pendente_do_tema(self):
@@ -365,6 +365,72 @@ class Horas(unittest.TestCase):
         sessao.eu("10:06", "agora arrume o teste").claude("10:10").gravar(self.projetos, "a")
         resultado = self.medir()
         self.assertEqual(self.destinos(resultado)["DES-11"]["medido_s"], 5 * 60)
+
+    def test_segundo_registrar_nao_ignora_o_trabalho_do_meio(self):
+        registrar = [("Bash", {"command": 'python3 "/x/horas.py" registrar <<EOF'})]
+        sessao = self.sessao("feat/des-11-um").comando("18:00", "apontar-horas")
+        sessao.claude("18:02", registrar)
+        for hora in ("18:10", "18:20", "18:30"):
+            sessao.eu(hora, "trabalho").claude(hora[:-1] + "5")
+        sessao.gravar(self.projetos, "a")
+        antes = self.destinos(self.medir())["DES-11"]["medido_s"]
+        self.assertGreater(antes, 25 * 60)
+        sessao.eu("18:40", "aponta o resto").claude("18:42", registrar)
+        sessao.gravar(self.projetos, "a")
+        self.assertEqual(self.destinos(self.medir())["DES-11"]["medido_s"], antes)
+        sessao.eu("18:50", "mais").claude("18:55").gravar(self.projetos, "a")
+        self.assertGreater(self.destinos(self.medir())["DES-11"]["medido_s"], antes)
+
+    def test_registrado_que_muda_de_destino_aparece_em_sumiram(self):
+        edita = [("Write", {"file_path": f"{self.repo}/docs/grupo/a.md"})]
+        for campos in (
+            dict(sessao="a", status="atribuido", destino="DES-11"),
+            dict(sessao="a", status="descartado"),
+            dict(tema="novo", pendente=True, status="pendente"),
+        ):
+            with self.subTest(status=campos["status"]):
+                self.registrar(medido_s=600, minutos=10, **campos)
+                self.sessao().eu("10:00", "a").claude("10:04", edita).gravar(
+                    self.projetos, "a")
+                sumiu = self.medir()["sumiram"]
+                self.assertEqual([i["status"] for i in sumiu], [campos["status"]])
+                # Resolvido com o usuário, como a SKILL.md manda, não volta mais.
+                self.registrar(medido_s=0, minutos=0, **{**campos, "status": "descartado"})
+                resultado = self.medir()
+                self.assertEqual((resultado["sumiram"], resultado["pendentes"]), ([], []))
+        self.assertEqual(self.medir(date(2026, 11, 30))["pendentes"], [])
+
+    def test_pendente_que_virou_o_epico_nao_sumiu(self):
+        self.sessao().comando("10:00", "intake", "novo").claude("10:05").gravar(
+            self.projetos, "a")
+        self.registrar(tema="novo", pendente=True, status="pendente", medido_s=300, minutos=5)
+        escrever(os.path.join(self.repo, "docs", "novo", "00-VISAO-GERAL.md"),
+                 "---\njira: DES-20\n---\n")
+        resultado = self.medir()
+        self.assertEqual(resultado["sumiram"], [])
+        self.assertEqual(self.destinos(resultado)["DES-20"]["registro"]["status"], "pendente")
+
+    def test_pendente_manual_lancado_sem_o_manual_sai_dos_pendentes(self):
+        escrever(os.path.join(self.repo, "docs", "novo", "00-VISAO-GERAL.md"),
+                 "---\njira: DES-20\n---\n")
+        self.registrar(tema="novo", chave="DES-20", medido_s=1200, minutos=20, worklog="1")
+        self.registrar(tema="novo", pendente=True, manual=True, status="pendente",
+                       medido_s=0, minutos=60, started="x")
+        self.registrar(tema="novo", chave="DES-20", medido_s=0, minutos=60, started="x",
+                       worklog="2")
+        itens = horas.ler_registro(self.registro, DIA)
+        self.assertEqual(sorted(i["worklog"] for i in itens.values()), ["1", "2"])
+        self.assertEqual(self.medir()["pendentes"], [])
+
+    def test_card_com_as_chaves_fora_da_pasta_nao_apaga_o_pendente(self):
+        self.registrar(tema="novo", pendente=True, medido_s=1200, minutos=40, status="pendente")
+        cria = [("Bash", {"command": "git worktree add ../x -b feat/des-21-um"})]
+        self.sessao().comando("15:00", "implementar", "novo").claude("15:05", cria).gravar(
+            self.projetos, "a")
+        destino = self.destinos(self.medir())["DES-21"]
+        self.assertEqual((destino["proposto_min"], destino["registro"]), (5, None))
+        self.registrar(tema="novo", chave="DES-21", medido_s=300, minutos=5, worklog="1")
+        self.assertEqual(len(self.medir(date(2026, 11, 30))["pendentes"]), 1)
 
     def test_started_nao_cai_no_dia_anterior(self):
         amanha = date(2026, 11, 30)

@@ -50,6 +50,8 @@ destrava:
 - **Jira que não dá para ler** (passo 1 e 2.2): sem a ferramenta do Jira ou com
   erro na leitura, nenhuma ação `jira`; os cards ficam para depois, com o motivo.
 - **Filho órfão** (2.1): o pai fechou sem merge. Fica para depois.
+- **`+` antes do último `-`** ao achar o corte (2.1): o filho fica para depois, com
+  os commits em dúvida no motivo.
 - **Conflito no rebase** (2.1 e passo 4): o filho que precisa de rebase passa pela
   conferência abaixo. Com conflito, qualquer conflito, nenhuma ação para ele.
 - **Branch local divergente** (passo 4, item 1): a branch local do filho tem commits
@@ -93,10 +95,14 @@ conflito, numa branch descartável, e volte:
 git branch -D fluxo-plano-conferir          # só se ficou de uma rodada anterior
 git switch -c fluxo-plano-conferir origin/<branch>
 git rebase --onto origin/<nova base> <corte>
+git log --oneline origin/<nova base>..HEAD  # sem conflito: os commits do filho
 git rebase --abort                          # só se parou em conflito
 git switch <branch de partida>              # ou git switch --detach <commit>
 git branch -D fluxo-plano-conferir
 ```
+
+Se o que sobra está vazio ou sem um commit do filho, o corte está errado: nenhuma
+ação para ele, e o caso vai para "fica para depois".
 
 O resultado da conferência não vai para o plano: o modo executar refaz o rebase (o
 `entregador` refaz até o clone), e o commit novo tem outro hash. Vão para o plano a
@@ -305,7 +311,9 @@ A que depende de uma ação que falhou não roda e vai para o `resumo` com o mot
 1. A branch local: sem ela, `git switch -c <branch> origin/<branch>`. Se ela já
    existe e a ponta não é o `de`, ou está numa worktree, a ação falha.
 2. `git rebase --onto <sobre> <pai> <branch>`. Conflito, qualquer conflito:
-   `git rebase --abort`, sem push, e a ação falha.
+   `git rebase --abort`, sem push, e a ação falha. Se `git log --oneline
+   <sobre>..<branch>` sai vazio, a ação também falha, sem push: o rebase tirou tudo o
+   que o PR tinha.
 3. O push, sozinho, num comando só, no diretório do clone:
 
    ```bash
@@ -333,16 +341,19 @@ Com a base já em `para`, não há o que fazer, e a ação conta como feita.
 2. `branch_nova` não pode existir em `origin`
    (`git ls-remote --heads origin <branch_nova>` vazio); se existir, a ação falha,
    sem escolher outro nome.
-3. `git switch -c <branch_nova> <headRefOid>` e, com `pai`,
-   `git rebase --onto origin/<estado.base> <pai> <branch_nova>`. Com `pai` nulo,
-   sem rebase. Conflito: `git rebase --abort`, volte para a branch de partida,
-   apague a branch nova local, e a ação falha.
-4. `git push origin <branch_nova>:<branch_nova>` e `gh pr create --base
-   <estado.base> --head <branch_nova>`, com o título do PR original e o corpo do
-   passo 4, mais a linha `Jira: <CHAVE>` se o PR original tem card ("Spec de um
-   PR", no passo 2). O corpo tem uma linha `Recupera: #N` para cada PR que ele traz:
-   o `numero` e, descendo pela base de cada um, os PRs com merge cuja branch é essa
-   base, até o que tem o `pai` da ação na história, que já chegou e não entra.
+3. `git switch -c <branch_nova> <headRefOid>`, o merge de cada PR do item 4 que essa
+   ponta não contém (passo 4 do `SKILL.md`) e, com `pai`,
+   `git rebase --onto origin/<estado.base> <pai> <branch_nova>`. Com `pai` nulo, sem
+   rebase. Conflito, no merge ou no rebase: `--abort`, volte para a branch de
+   partida, apague a branch nova local, e a ação falha.
+4. `git push origin <branch_nova>:<branch_nova>` e
+   `gh pr create --base <estado.base> --head <branch_nova>`, com o título do PR
+   original e o corpo do passo 4, mais a linha `Jira: <CHAVE>` se o PR original tem
+   card ("Spec de um PR", no passo 2). O corpo tem uma linha `Recupera: #N` para cada
+   PR que ele traz: o `numero` e, descendo pela base de cada um, os PRs com merge
+   cuja branch é essa base. Pare no primeiro que já chegou a `origin/<estado.base>`
+   ("Chegou a uma branch", no passo 2), que não entra, ou quando nenhum PR tem essa
+   branch. Ache essa lista antes do item 3.
 
 **`jira`** (passo 5): pelo mesmo meio do passo 5, com os dados da ação. Confira
 que a `transicao` está entre as do card (`listJiraIssueTransitions`, pelo

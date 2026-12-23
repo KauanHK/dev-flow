@@ -69,17 +69,20 @@ gh pr list --state merged --limit 1000 --json number,title,headRefName,baseRefNa
   O que teve merge só conta em "O que sobe" (2.3).
 - Nome de branch vai entre aspas em todo comando. Um que não casa com
   `^[A-Za-z0-9_][A-Za-z0-9._/-]*$` não entra em comando nenhum: liste no relatório.
-- Commit de um PR com merge que não está no clone (branch apagada, squash): traga com
-  `git fetch origin pull/<n>/head`.
+- Commit de um PR com merge que não está no clone (branch apagada, squash): o
+  `headRefOid` vem com `git fetch origin pull/<n>/head`, e o `mergeCommit`, com
+  `git fetch origin <mergeCommit>`. Traga antes de comparar: `git merge-base
+  --is-ancestor` sai com 128 quando não acha o commit, o que não é um "não".
 
 **Spec de um PR.** A branch `<tipo>/<referência>-<slug>` dá a referência: os dois
 primeiros pedaços depois da barra (`feat/pes-123-trocar-senha` dá `pes-123`); senão,
 o `[<REF>]` no fim do título. A referência é a chave do card ou, em spec sem card, o
-`id`: a spec é o arquivo com `git grep -liE '^jira: *<REF>( |$)' origin/<git.base> --
-<specs.dir>` ou, sem resultado, `git grep -lE '^id: *<referência>( |$)'
-origin/<git.base> -- <specs.dir>`, e o card é o `jira:` dela. Leia as specs e as
-visões gerais sempre de `origin/<git.base>` (`git show origin/<git.base>:<arquivo>`):
-a cópia local pode estar atrás ou noutra branch. PR sem spec (dependência atualizada, correção avulsa) leva o card da linha
+`id`: a spec é o arquivo com
+`git grep -liE '^jira: *<REF>( |$)' origin/<git.base> -- <specs.dir>` ou, sem
+resultado, `git grep -lE '^id: *<referência>( |$)' origin/<git.base> --
+<specs.dir>`, e o card é o `jira:` dela. Leia as specs e as visões gerais sempre de `origin/<git.base>` (`git
+show origin/<git.base>:<arquivo>`): a cópia local pode estar atrás ou noutra branch.
+PR sem spec (dependência atualizada, correção avulsa) leva o card da linha
 `Jira: <CHAVE>` do corpo ou do `[<CHAVE>]` no título, se a chave for do
 `jira.projeto`.
 
@@ -89,6 +92,9 @@ release** é o PR com merge mais recente de `git.base` para `git.producao`. Se o
 `headRefOid` dele não é ancestral de `origin/<git.producao>`, o repositório faz
 squash no release, e o teste falha para tudo o que subiu: nesse caso, chegou à
 produção o que é ancestral desse `headRefOid`.
+
+Um PR também chegou por meio de outro: o `mergeCommit` dele está no `headRefOid` de
+um PR que chegou. Suba a cadeia, um PR de cada vez.
 
 ### 2.1 PRs empilhados
 
@@ -115,25 +121,42 @@ declara vai para o relatório com a sugestão de ajustar o `fluxo.yml`: se é pa
 que os PRs de spec vão, ela é a `git.base`; se fica entre a base e a produção,
 entra em `git.protegidas`, e a promoção para ela segue à mão (2.3).
 
-**Refazer a base.** O **corte** é o último commit do pai que o filho carrega:
-`git merge-base <headRefOid do pai> origin/<filho>`. Não é sempre o `headRefOid`: o
-pai pode ter ganhado commits depois que o filho nasceu. Se o corte está na nova base
-(`git merge-base --is-ancestor <corte> origin/<nova base>`), basta trocar a base do
-PR. Senão (o pai entrou com squash ou rebase), o filho carrega commits do pai que a
-base tem com outro hash, e precisa de `rebase --onto` a partir do corte (passo 4).
+**Refazer a base.** O `rebase --onto` joga fora tudo o que vem antes do **corte**, o
+último commit do pai que o filho carrega. Só vale jogar fora o que a nova base já
+tem: o corte sai de um pai que chegou a ela ("Chegou a uma branch") ou que é ela
+mesma. Sem isso, a base não se refaz, mesmo que as contas abaixo deem um corte.
 
-**Pai aberto e refeito.** Um rebase do pai deixa no filho os commits antigos dele. Em
-`git cherry origin/<pai> origin/<filho>`, cada linha com `-` é um commit que o pai já
-tem com outro hash. Havendo alguma, o corte é o último commit com `-`, e a base se
-refaz sobre `origin/<pai>`, sem trocar a base do PR. Sem nenhuma, o filho só está
-atrás do pai: nada a fazer.
+Para achar o corte, com o `headRefOid` do pai (ou `origin/<pai>`, se ele está
+aberto):
+
+1. `git cherry <pai> origin/<filho>` lista, do mais antigo ao mais novo, os commits
+   do filho que o pai não tem. Os com `-` o pai tem com outro hash: ele foi refeito
+   depois que o filho nasceu. Havendo algum, o corte é o último com `-`.
+2. Um `+` antes do último `-` pode ser um commit do filho, que o corte apagaria (ele
+   trouxe uma correção do pai por cherry-pick), ou um commit do pai que mudou ao ser
+   refeito. Não dá para saber daqui: liste os commits e pergunte; sem resposta, não
+   mexa no filho.
+3. Sem nenhum `-`, o corte é `git merge-base <pai> origin/<filho>`. Não é sempre o
+   `headRefOid`: o pai pode ter ganhado commits depois que o filho nasceu.
+
+Se o corte está na nova base
+(`git merge-base --is-ancestor <corte> origin/<nova base>`), basta trocar a base do
+PR. Senão, o filho precisa de `rebase --onto` a partir do corte (passo 4).
+
+**Pai aberto e refeito.** Só o caso 1 conta: a base se refaz sobre `origin/<pai>`,
+sem trocar a base do PR. Sem nenhum `-`, o filho só está atrás do pai: nada a fazer.
 
 **Redirecionado sem refazer a base.** O GitHub redireciona o filho sozinho quando
 apaga a branch do pai no merge, mas não refaz a base. Para um PR aberto para a
-`git.base`, calcule o corte com cada PR com merge que não preservou os commits
-(`headRefOid` fora de `origin/<git.base>`): um corte que não está em
+`git.base`, calcule o corte com cada PR que chegou a ela sem preservar os commits (o
+`headRefOid` fica fora de `origin/<git.base>`): um corte que não está em
 `origin/<git.base>` quer dizer que o filho carrega commits daquele PR. Refaça a base,
 sem trocar a base do PR.
+
+Ficam de fora os PRs que **este** PR traz: os que tiveram merge na branch dele, como
+as specs numa branch de integração, e os que ele cita em `Recupera: #N`. Eles não
+chegaram à base; os commits deles são o conteúdo do PR, e refazer a base a partir
+deles o esvaziaria.
 
 **Conteúdo perdido.** Um PR com merge numa branch que não é `git.base`,
 `git.producao` nem protegida está em trânsito enquanto o PR dessa branch (o pai)
@@ -214,6 +237,11 @@ base:
 git log -1 --first-parent -m --format=%H -G'^## ' "origin/<git.base>" -- <changelog>
 ```
 
+Se esse commit é o merge de um PR `docs/changelog-*`, o intervalo começa antes, onde
+a branch dele nasceu: `git merge-base <commit>^1 <headRefOid do PR>`. Um PR de spec
+que entrou enquanto o do changelog esperava não está na entrada, e sumiria da
+próxima.
+
 - O intervalo, com as duas diferentes, é
   `origin/<git.producao>..origin/<git.base>`. Se o repositório faz squash no release
   ("Chegou a uma branch"), é `<headRefOid do último release>..origin/<git.base>`: o
@@ -292,7 +320,10 @@ Da pilha mais perto da base para a mais longe, para cada filho:
 2. Se precisa refazer a base:
    `git rebase --onto origin/<nova base> <corte> <branch>`. Conflito
    que não for mecânico: `git rebase --abort`, pare nesse filho e mostre ao
-   usuário.
+   usuário. Antes do push, confira o que sobrou:
+   `git log --oneline origin/<nova base>..<branch>` tem de ter os commits do filho.
+   Vazio, ou sem um deles: `git reset --keep <ponta do item 1>`, sem push, e mostre
+   ao usuário.
 3. `gh pr edit <n> --base <nova base>`, se a base mudou.
 4. Se houve rebase, `git push --force-with-lease=<branch>:<ponta do item 1> origin
    <branch>`: com o valor, um commit que um colega empurrou no meio não se perde.
@@ -317,9 +348,13 @@ Da pilha mais perto da base para a mais longe, para cada filho:
    `Recupera: #N`, que a próxima rodada procura, e `Jira: <CHAVE>`, se houver card.
 
 Vários PRs perdidos na mesma pilha viram um PR só: a ponta é a do mais alto, e o
-corte é com o pai do mais **baixo**, porque os do meio também não chegaram. O corpo
-tem uma linha `Recupera: #N` para cada um. O card de um PR recuperado segue em
-revisão.
+corte é com o pai do mais **baixo**, porque os do meio também não chegaram. A ponta
+pode não ter tudo: um do meio que ganhou commits depois que o de cima nasceu. Para
+cada um que falta (`git merge-base --is-ancestor <headRefOid dele> <headRefOid do
+mais alto>` com saída 1), rode `git merge --no-edit <headRefOid
+dele>` na branch nova, antes do rebase; com conflito que não for mecânico, `git merge
+--abort` e ele ganha um PR só dele. O corpo tem uma linha `Recupera: #N` para cada um
+que entrou. O card de um PR recuperado segue em revisão.
 
 ## 5. Concluir cards e épicos
 

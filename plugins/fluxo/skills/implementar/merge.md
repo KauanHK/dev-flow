@@ -44,9 +44,10 @@ primeira spec: `git push origin origin/<git.base>:refs/heads/<integração>`.
 
 Abra o PR para o alvo, como no `pr.md`. Uma spec feita em sequência, no checkout
 principal, ganha uma worktree quando algo depois do PR pede mudança nela (conflito,
-CI): `git worktree add ../<repo>-<id> <branch>`, com o preparo do `worktrees.md`. O
-checkout principal já pode estar na spec seguinte. Os PRs de uma onda são
-acompanhados em paralelo, e cada um passa por:
+CI) e o checkout principal já está na spec seguinte:
+`git worktree add ../<repo>-<id> <branch>`, com o preparo do `worktrees.md`. Se ele
+ainda está nela, trabalhe ali: o git não abre a mesma branch em dois lugares. Os PRs
+de uma onda são acompanhados em paralelo, e cada um passa por:
 
 1. **Conflito.** `gh pr view <n> --json mergeable` (com `UNKNOWN`, espere alguns
    segundos e repita). Com `CONFLICTING`, que acontece quando outra spec entrou
@@ -80,8 +81,10 @@ acompanhados em paralelo, e cada um passa por:
 5. **Limpeza**, só depois de `gh pr view <n> --json state --jq .state` responder
    `MERGED`; com outro estado, a worktree e a branch ficam, porque o trabalho ainda
    depende delas.
-   - Tire a worktree da spec (`worktrees.md`) ou, no checkout principal, saia da
-     branch (`git switch --detach`).
+   - Tire a worktree da spec, se houver (`worktrees.md`). Se o checkout principal
+     está nesta branch (`git branch --show-current`), saia dela com
+     `git switch --detach`; se já está na spec seguinte, não mexa: soltar o `HEAD`
+     tiraria os commits dela da branch.
    - Apague a branch: `git push origin --delete <branch>`, que falha sem problema se
      o GitHub já a apagou, e `git branch -D <branch>`. Não use o `--delete-branch` do
      `gh pr merge`: com o `HEAD` solto ele falha depois de já ter feito o merge.
