@@ -475,7 +475,7 @@ esforço e, na dúvida, pergunta. Os testes ficam em `testes/`, com os do
 `specs.mjs`:
 
 ```
-bash scripts/check.sh                                    # tudo o que o CI exige
+bash scripts/check.sh                                    # o que o job de testes do CI roda
 python3 -m unittest discover testes
 node --test testes/*.test.mjs
 node plugins/fluxo/skills/specs/specs.mjs --self-check   # sem a suíte, onde o plugin está instalado
@@ -517,7 +517,7 @@ falhou.
 - `.claude/hooks/on-stop.sh` (`Stop`, no `.claude/settings.json`): numa sessão na
   web, o Claude não termina o turno com o `check.sh` vermelho. O hook devolve a falha
   a ele até três vezes seguidas e depois deixa parar. Não roda no terminal, sem
-  mudança sobre a `main`, nem de novo numa árvore que já passou.
+  mudança sobre a `main`, nem de novo numa árvore que já conferiu.
 - As regras `deny` do mesmo arquivo barram os comandos do git que perdem trabalho sem
   volta (`--hard`, `clean`, `checkout --`, `stash drop` e `clear`) e a edição, pelo
   Claude, do próprio hook, do `settings.json` e do `check.sh`. Para mudar um deles,

@@ -12,7 +12,7 @@ etapas ainda não feitas, está desenhado em `fluxo.json` (Excalidraw).
 ## Comandos
 
 ```bash
-bash scripts/check.sh                                    # tudo o que o CI exige, ~30 s
+bash scripts/check.sh                                    # o job de testes do CI, ~30 s
 python3 -m unittest discover testes                      # testes em Python
 python3 -m unittest testes.test_guarda_git.GuardaGit.test_push_para_base_ou_producao_pergunta  # um teste
 node --test testes/*.test.mjs                            # specs.mjs (sem o glob, o Node 22 não acha)
