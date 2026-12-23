@@ -601,16 +601,17 @@ só no job `release`). Roda no push na `main` que muda o
 à mão:
 
 - **Tags.** `scripts/release.py` lista os commits da linha principal que sobem o
-  `version` depois da última tag `fluxo--v*`: dois merges num push, ou uma rodada que
-  a fila do `concurrency` descartou, dão uma release para cada versão. Sem versão
+  `version` depois da última release `fluxo--v*`: dois merges num push, ou uma rodada
+  que a fila do `concurrency` descartou, dão uma release para cada versão. Sem versão
   nova, termina verde sem fazer nada. Para cada uma, o
   `claude plugin tag plugins/fluxo --push` confere que o `plugin.json` e a entrada do
   `.claude-plugin/marketplace.json` concordam, cria a tag anotada `fluxo--v<version>`
   e a envia (a identidade git é a do `github-actions[bot]`), e o `gh release create`
   abre a release "fluxo v<version>". As notas são os corpos dos commits sem merge
-  desde a versão anterior, cada um sob o título dele. Uma tag que já existe em
-  `origin` fora da `main` é pulada com aviso. Sem tag anterior, só a versão do `HEAD`
-  sai, com "Primeira versão com release" e o link do histórico.
+  desde a versão anterior, cada um sob o título dele. Se o `gh` falha no meio, a
+  rodada para em vermelho, e a próxima segue dali. Uma versão do meio cuja tag não
+  sai, ou já existe noutro commit, é pulada com aviso. Sem release anterior, só a
+  versão do `HEAD` sai, com "Primeira versão com release" e o link do histórico.
 - **Versão fixa.** Adicione o marketplace na tag e instale dele, e o plugin fica
   naquela versão:
 
@@ -622,11 +623,9 @@ só no job `release`). Roda no push na `main` que muda o
   Sem o `#<tag>`, vale a `main`. As versões e as notas estão na página de releases
   do repositório.
 - **À mão.** Em "Actions" → "Release" → "Run workflow" na `main` (ou
-  `gh workflow run release.yml --ref main`). Na versão que já tem tag, não cria nada.
-  O workflow só roda na `main`; em outra branch, o job é pulado. Se a tag subir e a
-  release falhar, a nova rodada não repara (a tag já existe): crie a release à mão
-  com `gh release create` ou apague a tag remota (`git push origin :refs/tags/<tag>`)
-  e rode de novo.
+  `gh workflow run release.yml --ref main`). É também o conserto de uma rodada que
+  falhou: cria só o que falta, inclusive a release de uma tag que já subiu. O
+  workflow só roda na `main`; em outra branch, o job é pulado.
 
 Os workflows e as actions também são conferidos e mantidos, sem LLM e sem secret
 além do `GITHUB_TOKEN` (`contents: read`, actions fixadas por SHA):
