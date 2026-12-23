@@ -436,7 +436,16 @@ function ondasDaVisao(texto) {
   for (const linha of secao.split(/^#{2,3}\s/m)[0].split("\n")) {
     const celulas = linha.split("|").map((c) => c.trim());
     if (celulas.length < 4 || !/^\d+$/.test(celulas[1])) continue;
-    for (const nn of celulas[2].match(/\b\d{2}\b/g) || []) mapa.set(nn, Number(celulas[1]));
+    // Só os números das specs: o destino de um link e o que vai entre parênteses (horas,
+    // nota) ficam de fora, e `01 a 03` são três.
+    const texto = celulas[2]
+      .replace(/\([^)]*\)/g, " ")
+      .replace(/\b(\d{2}) ?(?:a|até|–) ?(\d{2})\b/g, (tudo, de, ate) => {
+        const nns = [];
+        for (let n = Number(de); n <= Number(ate); n++) nns.push(String(n).padStart(2, "0"));
+        return nns.length ? nns.join(" ") : tudo;
+      });
+    for (const nn of texto.match(/\b\d{2}\b(?! ?h\b)/g) || []) mapa.set(nn, Number(celulas[1]));
   }
   return mapa.size ? mapa : null;
 }

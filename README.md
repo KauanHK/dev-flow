@@ -378,12 +378,15 @@ comando:
   do comando);
 - faz force push, ou usa `--all`, `--mirror`, `--prune` ou um refspec com `*`.
 
-Ele lê o comando como o shell lê: várias linhas, comentários, `if` e laços,
-subshell, `$(…)`, heredoc, `bash -c`, `timeout`, `xargs`; e acompanha o `cd`, as
-variáveis e o `git switch` do próprio comando. Alias do git, script e o que outro
-programa roda por conta própria ficam de fora: é uma grade de proteção, e quem
-barra de verdade é a proteção da branch no GitHub. Um `fluxo.yml` cuja seção `git:`
-ele não sabe ler faz todo push perguntar.
+Ele lê o comando como o shell lê: várias linhas, comentários, `if` e laços, subshell,
+`$(…)`, heredoc, `bash -c`, `timeout`, `xargs`; e acompanha o `cd`, as variáveis e o
+`git switch` do próprio comando. Um `cd` ou uma troca de branch que pode não ter
+acontecido (dentro de um `if`, ou seguida de `;` em vez de `&&`) deixa os dois casos
+em aberto, e o push é conferido em ambos: `git switch x && git push` passa onde
+`git switch x; git push` pergunta. Alias do git, script e o que outro programa roda
+por conta própria ficam de fora: é uma grade de proteção, e quem barra de verdade é a
+proteção da branch no GitHub. Um `fluxo.yml` cuja seção `git:` ele não sabe ler faz
+todo push perguntar.
 
 O merge numa branch que não é protegida (a de integração de um grupo) passa pelo
 hook sem pergunta e segue a permissão normal do Claude Code: no modo auto, o

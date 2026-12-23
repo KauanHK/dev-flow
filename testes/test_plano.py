@@ -145,7 +145,7 @@ class ValidarPlano(Base):
                 self.assertTrue(erros[0].startswith("acoes[0].branch:"))
 
     def test_recusa_branch_que_o_hook_nao_aceita(self):
-        for nome in ("-x", "a;b", "$(x)", "a`b", "a//b", "a/", "a.lock", "refs/heads/a",
+        for nome in ("-x", "a;b", "$(x)", "a`b", "a//b", "a/", "a.lock", "a.lock/b", "feat/.x", "refs/heads/a",
                      "HEAD", "ação", "a'b", "/a"):
             with self.subTest(nome=nome):
                 dados = copy.deepcopy(EXEMPLO)
