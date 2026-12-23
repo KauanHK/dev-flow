@@ -19,13 +19,15 @@ retrato="$({
   git rev-parse HEAD
   git diff HEAD
   git ls-files --others --exclude-standard
-  git ls-files --others --exclude-standard -z | xargs -0 cat --
+  git ls-files --others --exclude-standard -z | xargs -0 cksum --
 } 2>/dev/null < /dev/null | git hash-object --stdin)"
 if [ "$(cat "$estado/conferido" 2>/dev/null)" = "$retrato" ]; then
+  rm -f "$estado/tentativas"
   exit 0
 fi
 # Nada além do que já está na base: a sessão não mudou código.
 if [ -z "$(git status --porcelain)" ] && git merge-base --is-ancestor HEAD "origin/<git.base>" 2>/dev/null; then
+  rm -f "$estado/tentativas"
   exit 0
 fi
 
