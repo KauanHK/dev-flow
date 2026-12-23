@@ -526,7 +526,8 @@ três checagens do `checar.py`:
   `perf` (`wip` passa com aviso, por causa da parada do `/fluxo:implementar`). Nenhum
   commit leva `Co-Authored-By: Nome <e-mail>`, "Generated with Claude Code" nem as
   outras formas que o hook nega.
-- `titulo`: o mesmo formato no título do PR e a mesma proibição no corpo. O título e
+- `titulo`: o mesmo formato no título do PR e a mesma proibição no corpo, menos o
+  rodapé que a sessão do Claude Code na web põe sozinha no fim dele. O título e
   o corpo chegam ao script por `env:` e por arquivo, nunca interpolados no `run:`.
 
 Localmente, `python3 scripts/checar.py versao|commits [--base <ref>]` (padrão
