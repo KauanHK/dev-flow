@@ -247,7 +247,7 @@ test("avisa quando a tabela de ondas da visão geral diverge", () => {
 
 test("a tabela de ondas com link, horas, nota e intervalo não gera aviso falso", () => {
   const specs = { "01-a.md": { toca: "[a]" }, "02-b.md": { toca: "[b]" }, "03-c.md": { toca: "[c]" } };
-  for (const celula of ["01 (24 h), 02, 03", "[01](01-fase-20.md), 02 e 03", "01 a 03", "01–03", "conta-01, conta-02, conta-03, 24h"]) {
+  for (const celula of ["01 (24 h), 02, 03", "[01](01-fase-20.md), 02 e 03", "01 a 03", "01–03", "conta-01, conta-02, conta-03, 24h", "(01, 02) e 03", "01 (com 02), 03", "conta-01 a conta-03", "[01](01-a.md) a [03](03-c.md)", "01-03 (24 h)", "01 — 16 h, 02, 03"]) {
     const visao = `\n### Ondas\n\n| Onda | Specs | Nota |\n|---|---|---|\n| 1 | ${celula} | |\n`;
     const avisos = checar(grupo("conta", "conta", specs, visao)).avisos.filter((a) => a.includes("ondas"));
     assert.deepEqual(avisos, [], celula);

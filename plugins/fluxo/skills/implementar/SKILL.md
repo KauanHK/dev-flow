@@ -91,8 +91,12 @@ grupo>` acha diferença, veja de que lado está o que falta:
   PR das specs (recomendado) ou levar os arquivos do grupo no primeiro commit de cada
   branch, `docs: specs do grupo [<REF>]`. Nesse caso, diga ao revisor, no prompt, que
   o usuário escolheu isso.
-- **Os dois**: pare e mostre. Levar os arquivos daqui desfaria o que a base ganhou,
-  como uma aprovação ou uma chave do Jira.
+- **Os dois**: num repositório com squash, os commits daqui já podem estar na base
+  num só. Com a árvore limpa, se `git diff --quiet HEAD <commit> -- <pasta do grupo>`
+  dá 0 para algum `<commit>` de
+  `git log --format=%H origin/<git.base> -- <pasta do grupo>`, a base só está na
+  frente: siga o primeiro caso. Senão, pare e mostre: levar os arquivos daqui
+  desfaria o que a base ganhou, como uma aprovação ou uma chave do Jira.
 
 **Referência da spec.** Branch, commits e título do PR levam a chave do card
 (`jira:`), como `PES-123`. Spec sem `jira` usa o `id` no lugar, como `conta-01`. Na
@@ -315,8 +319,10 @@ na base com outro hash (squash ou rebase). Refaça a base antes de continuar:
    pode ter andado depois que a branch nasceu. Se `git cherry <headRefOid> <branch>`
    traz alguma linha com `-`, a dependência foi refeita: use o corte de "Refazer a
    base", no `/fluxo:entregar`.
-3. `git rebase --onto origin/<git.base> <esse commit> <branch>`. Conflito que não
-   for mecânico: pare e mostre ao usuário.
+3. `git rebase --onto origin/<git.base> <esse commit> <branch>`. Conflito que não for
+   mecânico: pare e mostre ao usuário. Se a branch tinha commits de merge, confira
+   com o `git merge-tree`, como no passo 4 do `/fluxo:entregar`: o rebase descarta em
+   silêncio o que foi ajustado neles.
 4. Se a branch já tem PR, `gh pr edit <n> --base <git.base>` e
    `git push --force-with-lease=<branch>:<commit de origin/<branch> antes do rebase>
    origin <branch>`: com o valor, o que um colega empurrou no meio não se perde. O

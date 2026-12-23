@@ -400,6 +400,31 @@ class Horas(unittest.TestCase):
                 self.assertEqual((resultado["sumiram"], resultado["pendentes"]), ([], []))
         self.assertEqual(self.medir(date(2026, 11, 30))["pendentes"], [])
 
+    def test_sessao_atribuida_que_muda_so_em_parte_pede_para_reduzir(self):
+        edita = [("Write", {"file_path": f"{self.repo}/docs/grupo/a.md"})]
+        sessao = self.sessao().comando("10:00", "iniciar").claude("10:05")
+        sessao.eu("10:10", "x").claude("10:15").comando("10:20", "specs").claude("10:25")
+        sessao.eu("10:35", "y").claude("10:40").gravar(self.projetos, "a")
+        antes = self.medir()["repos"][0]["sem_destino"][0]["medido_s"]
+        self.registrar(sessao="a", status="atribuido", destino="DES-11", medido_s=antes,
+                       minutos=antes // 60)
+        sessao.eu("14:00", "z").claude("14:01", edita).gravar(self.projetos, "a")
+        sem = self.medir()["repos"][0]["sem_destino"][0]
+        self.assertLess(sem["medido_s"], antes)
+        self.assertEqual((sem["acao"], sem["registro"]["destino"]), ("reduzir", "DES-11"))
+        self.registrar(sessao="a", status="atribuido", destino="DES-11",
+                       medido_s=sem["medido_s"], minutos=sem["proposto_min"])
+        self.assertEqual(self.medir()["repos"][0]["sem_destino"][0]["acao"], "nada")
+
+    def test_sumiram_do_epico_resolvido_nao_tira_o_pendente(self):
+        self.registrar(tema="novo", chave="DES-20", epico=True, medido_s=1200, minutos=20,
+                       worklog="1")
+        self.registrar(tema="novo", pendente=True, status="pendente", medido_s=1200, minutos=20)
+        self.registrar(tema="novo", chave="DES-20", epico=True, status="descartado",
+                       medido_s=0, minutos=0)
+        status = sorted(i["status"] for i in horas.ler_registro(self.registro, DIA).values())
+        self.assertEqual(status, ["descartado", "pendente"])
+
     def test_pendente_que_virou_o_epico_nao_sumiu(self):
         self.sessao().comando("10:00", "intake", "novo").claude("10:05").gravar(
             self.projetos, "a")
