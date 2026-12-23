@@ -123,10 +123,40 @@ aparece.
 | Proteção | Falta quando | O que propor |
 |---|---|---|
 | CI em PR | nenhum workflow de `.github/workflows/` roda em `pull_request` | um workflow que roda os comandos da `verificacao` em todo PR, sem `if:` no job (job pulado conta como aprovado) e sem secret de deploy. Sem ele, o `/fluxo:implementar` nunca faz merge |
+| Check único | os comandos do CI e os da `verificacao` são listas separadas, ou não há um script que rode os dois | criar o `scripts/check.sh` pelo `modelos/check.sh`, com os comandos rápidos que o projeto já tem, e fazer o CI e a `verificacao` o chamarem. Rode antes de propor: check que já nasce vermelho não entra |
 | Checks exigidos na `git.base` | `gh api repos/{owner}/{repo}/rules/branches/<base>` e `…/branches/<base>/protection` não exigem nenhum | exigir PR e o job do CI pelo nome, no GitHub. É o usuário quem aplica: dê o comando. Se a API responder que o plano do repositório não tem a proteção, não proponha |
 | Regras `deny` | o `.claude/settings.json` não cobre os itens de `modelos/settings.json` | juntar os que faltam ao arquivo, sem tirar nada dele, mais os arquivos ignorados com segredo (pelo nome, sem ler: `git ls-files --others --ignored --exclude-standard --directory`) e os comandos sem volta dos scripts do projeto (`npm publish`, deploy) |
+| Hook de parada | há o check único, o projeto é aberto na web ou em rotinas, e o `.claude/settings.json` não tem hook `Stop` | gravar o `.claude/hooks/on-stop.sh` pelo `modelos/on-stop.sh` e o hook `Stop` no `settings.json`, abaixo. Na web, o Claude não termina o turno com o check vermelho; desiste depois de três tentativas |
+| Donos dos arquivos que decidem o que passa | há mais de uma pessoa no projeto e nenhum `CODEOWNERS` (na raiz, em `.github/` ou em `docs/`) | criar o `.github/CODEOWNERS` com `.claude/settings.json`, `.claude/hooks/`, `.github/` e o check, e o login que o usuário disser. Só trava o merge se a proteção da branch exigir a revisão dos donos |
 | Roteiro `verify` | há aplicação para subir e não há `.claude/skills/verify/SKILL.md` | rodar `/verify` uma vez, que é comando do usuário: ele sobe a aplicação e grava o roteiro. Depois, a `verificacao` pode apontar para ele |
 | `REVIEW.md` | não existe na raiz | criar pelo `modelos/REVIEW.md`, perguntando ao usuário qual é a falha grave do projeto. O `/fluxo:revisar` e o `/code-review` o leem |
+
+O hook de parada entra assim no `.claude/settings.json`, com o `<git.base>` e o nome
+do repositório preenchidos no script e o caminho do check, se não for
+`scripts/check.sh`:
+
+```json
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/on-stop.sh\"",
+            "timeout": 300
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+Prove antes de dar por pronto, com `CLAUDE_CODE_REMOTE=true` no ambiente: o script
+sai com 0 na árvore verde e com 2 com um teste quebrado de propósito; desfaça a
+quebra. Com o hook no lugar, ofereça também o `deny` de `Edit` para ele, o
+`settings.json` e o check, que passam a ser do usuário.
 
 As regras `deny` valem para todos e nem o usuário as libera na conversa. Por isso
 ficam de fora o `gh pr merge` e o push, em que o hook do fluxo pergunta, e o
