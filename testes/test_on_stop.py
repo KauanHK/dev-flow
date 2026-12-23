@@ -80,8 +80,18 @@ class OnStop(unittest.TestCase):
             self.assertEqual(r.returncode, 2)
             self.assertIn("FALHOU: tal", r.stderr)
         self.assertEqual(self.parar().returncode, 0)
-        # A contagem recomeça no próximo turno.
+        # A mesma árvore não é cobrada de novo no próximo turno; a que mudou, sim.
+        self.assertEqual(self.parar().returncode, 0)
+        self.assertEqual(self.vezes(), 4)
+        self.mudar("a")
         self.assertEqual(self.parar().returncode, 2)
+
+    def test_arquivo_novo_renomeado_roda_de_novo(self):
+        self.mudar("a")
+        self.assertEqual(self.parar().returncode, 0)
+        os.rename(os.path.join(self.repo, "novo.txt"), os.path.join(self.repo, "outro.txt"))
+        self.assertEqual(self.parar().returncode, 0)
+        self.assertEqual(self.vezes(), 2)
 
     def test_vermelho_ja_commitado_tambem_segura(self):
         self.check(1)
