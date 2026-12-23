@@ -248,8 +248,8 @@ que a base tinha quando a entrada foi escrita: um PR de spec que entrou enquanto
 changelog esperava não está na entrada, e sumiria da próxima.
 
 ```bash
-git log -1 --no-merges --format=%H <commit>^1..<headRefOid do PR> -- <changelog>
-git merge-base <commit>^1 <o commit que saiu>
+git log --reverse --no-merges --format=%H <commit>^1..<headRefOid do PR> -- <changelog>
+git merge-base <commit>^1 <o primeiro que saiu>
 ```
 
 - O intervalo, com as duas diferentes, é
@@ -330,30 +330,32 @@ Da pilha mais perto da base para a mais longe, para cada filho:
 2. Se precisa refazer a base:
    `git rebase --onto origin/<nova base> <corte> <branch>`. Conflito
    que não for mecânico: `git rebase --abort`, pare nesse filho e mostre ao
-   usuário. Antes do push, confira o que sobrou:
-   `git log --oneline origin/<nova base>..<branch>` tem de ter os commits do filho.
-   Vazio, ou sem um deles: `git reset --keep <ponta do item 1>`, sem push, e mostre
-   ao usuário.
-
-   O rebase também descarta os commits de merge do filho e, sem conflito nem aviso, o
-   que alguém ajustou neles. Se `git rev-list --merges <corte>..<ponta do item 1>`
-   não é vazio, compare o conteúdo com o de um merge das duas pontas:
-
-   ```bash
-   git merge-tree --write-tree origin/<nova base> <ponta do item 1>  # a árvore esperada
-   git diff --stat <árvore esperada> <branch>
-   ```
-
-   Com diferença, ou com conflito no `merge-tree`, desfaça como acima e mostre ao
-   usuário o que se perderia.
+   usuário. Antes do push, confira o rebase (abaixo).
 3. `gh pr edit <n> --base <nova base>`, se a base mudou.
 4. Se houve rebase, `git push --force-with-lease=<branch>:<ponta do item 1> origin
    <branch>`: com o valor, um commit que um colega empurrou no meio não se perde.
    Diga ao usuário que o force push que o hook vai perguntar é a troca de base.
 5. Os netos empilhados sobre este filho carregam a ponta antiga dele: refaça a
    base deles com `git rebase --onto origin/<branch> <ponta antiga> <neto>` e
-   force push, subindo a pilha, com a mesma conferência do item 1. A base do PR
+   force push, subindo a pilha, com as conferências dos itens 1 e 2. A base do PR
    deles não muda.
+
+**Conferir o rebase.** Vale para todo `rebase --onto` desta skill, antes do push. Com
+`<ponta>`, o commit da branch antes do rebase, e `<nova base>`, a ref do `--onto`:
+
+1. `git log --oneline <nova base>..<branch>` tem de ter os commits da branch, e só
+   eles.
+2. O rebase descarta os commits de merge e, sem conflito nem aviso, o que alguém
+   ajustou neles. Se `git rev-list --merges <nova base>..<ponta>` não é vazio,
+   compare o conteúdo com o de um merge das duas pontas (git 2.38 ou mais novo):
+
+   ```bash
+   git merge-tree --write-tree <nova base> <ponta>  # a primeira linha é a árvore esperada
+   git diff --stat <árvore esperada> <branch>       # vazio: nada se perdeu
+   ```
+
+Falta um commit, há diferença, ou o `merge-tree` acusa conflito: `git reset --keep
+<ponta>`, sem push, e mostre ao usuário o que se perderia.
 
 **Recuperar conteúdo perdido.** Para cada PR perdido que o usuário confirmou:
 
@@ -362,7 +364,8 @@ Da pilha mais perto da base para a mais longe, para cada filho:
 2. Branch nova `<branch>-2` (ou `-3`…), para não reescrever a do PR antigo:
    `git switch -c <nova> <headRefOid>` e
    `git rebase --onto origin/<git.base> <corte> <nova>`, se o corte com o pai não
-   está na base (2.1). Pai sem PR: sem rebase; o PR novo leva também os commits da
+   está na base (2.1). Confira o rebase, com a ponta de antes dele. Pai sem PR: sem
+   rebase; o PR novo leva também os commits da
    branch do pai que não estão na base, e o corpo diz isso.
 3. Push da nova e `gh pr create --base <git.base>`, com o título do PR original e
    no corpo: "Traz para a `<git.base>` o conteúdo de #N, que teve merge em

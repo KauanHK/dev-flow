@@ -71,7 +71,8 @@ import time
 import types
 from functools import lru_cache
 
-# O hook tem 30 s (hooks.json); as consultas ao GitHub param antes, para ele responder.
+# O hook tem 30 s (hooks.json); a análise e as consultas ao GitHub param antes, para ele
+# responder: um hook que estoura o tempo não pergunta.
 FIM_DO_PRAZO = time.monotonic() + 20
 OPCOES_GIT_COM_VALOR = {
     "-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--super-prefix",
@@ -1072,10 +1073,12 @@ def script_do_shell(args):
     return None if i < len(args) and args[i] != "-" and "-s" not in args else ""
 
 
+@lru_cache(maxsize=None)
 def branch_atual(diretorio):
     return git(diretorio, "symbolic-ref", "--quiet", "--short", "HEAD")
 
 
+@lru_cache(maxsize=None)
 def destino_upstream(diretorio, branch=""):
     upstream = git(
         diretorio, "rev-parse", "--abbrev-ref", "--symbolic-full-name", branch + "@{u}"
@@ -1709,6 +1712,8 @@ class Analise:
         em_quantos = {}
         try:
             for estado in entrada:
+                if time.monotonic() > FIM_DO_PRAZO:
+                    raise ValueError("comando grande demais para conferir a tempo")
                 for nome in listas:
                     setattr(self, nome, [])
                 try:
