@@ -57,7 +57,8 @@ def _branch(valor):
     if (
         not RE_BRANCH.fullmatch(valor)
         or "//" in valor
-        or valor.endswith(("/", ".", ".lock"))
+        or valor.endswith(("/", "."))
+        or any(p.startswith(".") or p.endswith(".lock") for p in valor.split("/"))
         or valor.startswith("refs/")
         or valor == "HEAD"
     ):
