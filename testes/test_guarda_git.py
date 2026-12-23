@@ -643,8 +643,44 @@ class GuardaGit(unittest.TestCase):
         # Cada `if` dobra os caminhos possíveis; o hook não pode estourar o tempo dele.
         ifs = "\n".join(f"if x; then git switch b{i}; fi" for i in range(60))
         inicio = time.monotonic()
-        self.assertPergunta(f"{ifs}\ngit push", "caminhos possíveis demais")
-        self.assertLess(time.monotonic() - inicio, 15)
+        self.assertPergunta(f"{ifs}\ngit push", "não dá para saber")
+        self.assertPassa(f"{ifs}\ngit push origin feat/x")
+        self.assertLess(time.monotonic() - inicio, 20)
+        pilha = "\n".join(f"git switch -c b{i}\ngit push -u origin b{i}" for i in range(12))
+        self.assertPassa(pilha)
+        self.assertPassa("\n".join(f"git switch -c b{i}\ngit push" for i in range(6)))
+
+    def test_substituicao_no_fim_do_laco_e_conferida(self):
+        laco = 'while read -r l; do echo "$l"; done '
+        for comando in (
+            laco + "< <(git push origin main 2>&1)",
+            laco + '<<< "$(git push origin main)"',
+            laco + "<<FIM\n$(git push origin main)\nFIM",
+            "{ echo a; } > >(git push origin main)",
+        ):
+            with self.subTest(comando=comando):
+                self.assertPergunta(comando, "`main`")
+        self.assertPassa(laco + "< <(git branch)")
+        self.assertPassa(laco + "< <(git push origin feat/x)")
+        negado = rodar_hook(
+            laco + "< <(git push origin feat/x)", self.repo, agente="fluxo:revisor"
+        )
+        self.assertEqual(negado["permissionDecision"], "deny")
+
+    def test_negacao_de_subshell_e_return_de_funcao(self):
+        falhou = "; then echo não; exit 1; fi\ngit push"
+        self.assertPergunta(f"if ! (cd . && git switch main){falhou}")
+        self.assertPergunta("f() { git switch main || return 1; git push; }")
+        self.no_branch("main")
+        x = "feat/conta-01-x"
+        self.assertPassa(f"if ! (cd . && git switch {x}){falhou}")
+        self.assertPassa(f"f() {{ git switch {x} || return 1; git push; }}")
+        self.assertPergunta(f"f() {{ git switch {x} || return 1; }}; git push", "`main`")
+
+    def test_o_motivo_diz_quando_depende_da_troca_de_branch(self):
+        self.assertPergunta("git switch main; git push", "encadeie com `&&`")
+        motivo = rodar_hook("git switch main && git push", self.repo)
+        self.assertNotIn("encadeie", motivo["permissionDecisionReason"])
 
     def test_consulta_em_heredoc_e_chaves_do_gh_sao_lidas(self):
         consulta = "gh api graphql -f query=\"$(cat <<'EOF'\n%s\nEOF\n)\""
@@ -659,6 +695,7 @@ class GuardaGit(unittest.TestCase):
         for comando in (
             "grep x y; git commit -m 'fix: x' -m 'Co-Authored-By: C <c@c>'",
             "printf 'Co-Authored-By: C <c@c>' > m; git commit -F m",
+            "grep 'Co-Authored-By: C <c@c>' a > m; git commit -F m",
         ):
             with self.subTest(comando=comando):
                 self.assertEqual(rodar_hook(comando, self.repo)["permissionDecision"], "deny")
