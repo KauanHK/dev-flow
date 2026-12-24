@@ -38,9 +38,9 @@ em que eles parariam para perguntar, ou em que o relatório do passo 8 deixaria 
 para o usuário decidir, vira um item de "fica para depois", com o motivo e o que o
 destrava:
 
-- **Árvore suja** (passo 1). Não acontece no clone do `entregador`. Se
-  `git status --porcelain` mostrar algo fora de `.fluxo/entrega/`, o plano sai sem
-  ações, com o motivo no `resumo`.
+- **Árvore suja** (passo 1). Não acontece no clone do `entregador`. Se o
+  `git status` do passo 1 mostrar algo, o plano sai sem ações, com o motivo no
+  `resumo`.
 - **Sem `.claude/fluxo.yml`** (passo 1). Não rode o `iniciar`: o plano sai sem
   ações e diz que falta a configuração. A base e a produção do `estado` são a branch
   padrão do `origin` (`git symbolic-ref --short refs/remotes/origin/HEAD`, sem o
@@ -50,14 +50,17 @@ destrava:
 - **Jira que não dá para ler** (passo 1 e 2.2): sem a ferramenta do Jira ou com
   erro na leitura, nenhuma ação `jira`; os cards ficam para depois, com o motivo.
 - **Filho órfão** (2.1): o pai fechou sem merge. Fica para depois.
+- **`+` em dúvida antes do último `-`** ao achar o corte (2.1): o filho fica para
+  depois, com os commits em dúvida no motivo.
 - **Conflito no rebase** (2.1 e passo 4): o filho que precisa de rebase passa pela
   conferência abaixo. Com conflito, qualquer conflito, nenhuma ação para ele.
 - **Branch local divergente** (passo 4, item 1): a branch local do filho tem commits
   que não estão em `origin`, ou está numa worktree com mudança não commitada.
   Nenhuma ação para ele.
 - **Netos** (passo 4, item 5): o commit novo do filho só existe depois do rebase do
-  modo executar, e o plano não tem como apontar para ele. O neto fica para depois,
-  para a próxima rodada no terminal.
+  modo executar, e o plano não tem como apontar para ele. O neto fica para depois: na
+  próxima rodada, com o filho já refeito em `origin`, ele aparece em "Pai aberto e
+  refeito" (2.1) e entra como `force_push`, sem `redirecionar_pr`.
 - **Branch de longa duração** que a config não declara e **branch de integração
   sem PR** (2.1): ficam para depois, com a sugestão do `SKILL.md`.
 - **Card com mais de uma transição de conclusão** (2.2): sem
@@ -72,7 +75,8 @@ destrava:
 
 O conteúdo perdido (2.1) entra em `acoes` como `recuperar_pr`: a aprovação do plano
 no Telegram é a confirmação que o passo 3 pediria. Vários PRs perdidos na mesma
-pilha viram uma ação só, com o `numero` do mais alto deles.
+pilha viram uma ação só, com o `numero` do mais alto deles e o `pai` do corte do mais
+baixo. Um PR em recuperação (2.1) não vira ação: o merge dele fica para depois.
 
 Para a ação `jira`, o passo 2.2 lê as transições do card com
 `listJiraIssueTransitions` (pelo `executeRead`) e guarda o id da única transição cuja
@@ -84,17 +88,28 @@ arquivo. Major só quando vem no argumento.
 
 ### Conferir o rebase
 
-Para cada filho que precisa de `rebase --onto` (2.1), confira se ele aplica sem
-conflito, numa branch descartável, e volte:
+Para cada filho que precisa de `rebase --onto` (2.1), e para cada `recuperar_pr` com
+`pai`, confira se ele aplica sem conflito e sem perder nada, numa branch descartável,
+e volte. Na recuperação, a branch nasce do `headRefOid`, com os merges dos PRs do
+meio (passo 4 do `SKILL.md`):
 
 ```bash
 git branch -D fluxo-plano-conferir          # só se ficou de uma rodada anterior
 git switch -c fluxo-plano-conferir origin/<branch>
-git rebase --onto origin/<nova base> <headRefOid do pai>
+git rev-parse HEAD                          # a <ponta>
+git rebase --onto origin/<nova base> <corte>
 git rebase --abort                          # só se parou em conflito
+git log --oneline origin/<nova base>..HEAD  # sem conflito: os commits do filho
+git rev-list --merges origin/<nova base>..<ponta>            # com algum, também:
+git merge-tree --write-tree origin/<nova base> <ponta>       # a árvore esperada
+git diff --stat <árvore esperada> HEAD                       # vazio: nada se perdeu
 git switch <branch de partida>              # ou git switch --detach <commit>
 git branch -D fluxo-plano-conferir
 ```
+
+É a conferência "Conferir o rebase" do passo 4 do `SKILL.md`. Se ela falha (sobra
+vazia ou sem um commit do filho, diferença, conflito no `merge-tree`), nenhuma ação
+para ele, e o caso vai para "fica para depois".
 
 O resultado da conferência não vai para o plano: o modo executar refaz o rebase (o
 `entregador` refaz até o clone), e o commit novo tem outro hash. Vão para o plano a
@@ -151,16 +166,17 @@ Cada ação tem o `tipo` e todos os campos da linha dele, e nenhum outro:
 
 | `tipo` | Campos | O que é |
 |---|---|---|
-| `force_push` | `branch`, `de`, `sobre`, `pai`, `pr` | filho que precisa de rebase (2.1). `de` é `git rev-parse origin/<branch>`, `sobre` é `git rev-parse origin/<nova base>`, `pai` é o `headRefOid` do pai direto, `pr` é o número do filho |
+| `force_push` | `branch`, `de`, `sobre`, `pai`, `pr` | filho que precisa de rebase (2.1). `de` é `git rev-parse origin/<branch>`, `sobre` é `git rev-parse origin/<nova base>` (ou `origin/<pai>`, com o pai aberto e refeito), `pai` é o corte com o pai direto (2.1), `pr` é o número do filho |
 | `redirecionar_pr` | `numero`, `para` | troca da base do PR para `para`. Com rebase, vem logo depois do `force_push` do mesmo PR; o filho que o GitHub já redirecionou só tem o `force_push` |
-| `recuperar_pr` | `numero`, `branch_nova`, `pai` | conteúdo perdido (2.1): `branch_nova` é `<branch>-2` (ou `-3`…, a primeira que não existe em `origin`), `pai` é o `headRefOid` do pai que teve squash, ou `null` sem rebase |
+| `recuperar_pr` | `numero`, `branch_nova`, `pai` | conteúdo perdido (2.1): `branch_nova` é `<branch>-2` (ou `-3`…, a primeira que não existe em `origin`), `pai` é o corte com o pai (2.1; de vários perdidos, com o pai do mais baixo), ou `null` sem rebase |
 | `jira` | `chave`, `transicao`, `comentario` | card ou épico que vai para concluído (2.2): `transicao` é o id da transição, como texto; `comentario` é o do passo 5 |
 | `changelog` | `versao`, `assunto`, `entrada` | a entrada do passo 6, inteira em `entrada` |
 | `pr_release` | `de`, `para`, `titulo`, `corpo` | o PR do passo 7, de `git.base` para `git.producao`, com o título e o corpo de lá; se o PR já existe, o executar só atualiza o corpo |
 
 - SHA sempre com os 40 hexadecimais do `git rev-parse`, nunca abreviado.
 - `pr` e `numero` são inteiros; `chave` é como `DES-82`; `versao` é como `v3.3.0`.
-- Nome de branch sem espaço nem `..`.
+- Nome de branch só com letras sem acento, números, `.`, `_`, `/` e `-`, sem `..`, e
+  sem `-` ou `/` no começo. Uma branch com outro nome fica para depois.
 
 ### O resumo
 
@@ -251,7 +267,7 @@ diz isso.
 O passo 1 vale; o passo 2 não roda. Guarde a branch de partida, como no modo plano.
 
 - **Sem `.claude/fluxo.yml`**, **`gh auth status` que falha** ou **árvore suja**
-  (`git status --porcelain` com algo fora de `.fluxo/entrega/`): relatório
+  (o `git status` do passo 1 mostra algo): relatório
   `falhou`, com o motivo, sem publicar nada. Não rode o `iniciar`.
 - **Jira** (só com ações `jira`): o `cloudId` como o passo 1 diz. Sem a ferramenta
   do Jira na sessão, ou com erro nela, as ações `jira` falham com esse motivo, e as
@@ -278,12 +294,12 @@ Com o estado igual, confira as condições de cada ação, ainda sem publicar na
 - o PR de cada `redirecionar_pr` (`numero`) e de cada `force_push` (`pr`) está
   aberto (`gh pr view <n> --json state,baseRefName,headRefName,url`), e o do
   `force_push` tem a `branch` da ação como `headRefName`;
-- o card de cada `jira` não está concluído: um JQL só,
-  `key in (<chaves>) AND statusCategory = Done`, como no passo 2.2.
+- o card de cada `jira`: um JQL só, `key in (<chaves>) AND statusCategory = Done`,
+  como no passo 2.2. O que já está concluído, porque alguém o moveu depois do plano,
+  conta como feito, sem transição nem comentário.
 
 Uma condição que falha não é divergência: essa ação falha com o motivo ("#45 foi
-fechado", "DES-82 já está concluído"), as que dependem dela não rodam, e as outras
-seguem.
+fechado"), as que dependem dela não rodam, e as outras seguem.
 
 ### Executar
 
@@ -302,7 +318,9 @@ A que depende de uma ação que falhou não roda e vai para o `resumo` com o mot
 1. A branch local: sem ela, `git switch -c <branch> origin/<branch>`. Se ela já
    existe e a ponta não é o `de`, ou está numa worktree, a ação falha.
 2. `git rebase --onto <sobre> <pai> <branch>`. Conflito, qualquer conflito:
-   `git rebase --abort`, sem push, e a ação falha.
+   `git rebase --abort`, sem push, e a ação falha. Depois "Conferir o rebase" (passo
+   4 do `SKILL.md`), com o `sobre` e o `de`: se ela falha, a ação também falha, sem
+   push.
 3. O push, sozinho, num comando só, no diretório do clone:
 
    ```bash
@@ -325,19 +343,25 @@ Com a base já em `para`, não há o que fazer, e a ação conta como feita.
 **`recuperar_pr`** (passo 4, "Recuperar conteúdo perdido"):
 
 1. Título, corpo e branch do PR: `gh pr view <numero> --json
-   title,headRefName,baseRefName,body`. A branch dele: a de `origin`, se ainda
-   existe; senão, `git fetch origin pull/<numero>/head:<branch>`.
+   title,headRefName,headRefOid,baseRefName,isCrossRepository,body`. De um fork, a
+   ação falha. O conteúdo dele: `git fetch origin pull/<numero>/head`.
 2. `branch_nova` não pode existir em `origin`
    (`git ls-remote --heads origin <branch_nova>` vazio); se existir, a ação falha,
    sem escolher outro nome.
-3. `git switch -c <branch_nova> <branch>` e, com `pai`,
-   `git rebase --onto origin/<estado.base> <pai> <branch_nova>`. Com `pai` nulo,
-   sem rebase. Conflito: `git rebase --abort`, volte para a branch de partida,
-   apague a branch nova local, e a ação falha.
-4. `git push origin <branch_nova>:<branch_nova>` e `gh pr create --base
-   <estado.base> --head <branch_nova>`, com o título do PR original e o corpo do
-   passo 4, mais a linha `Jira: <CHAVE>` se o PR original tem card ("Spec de um
-   PR", no passo 2).
+3. `git switch -c <branch_nova> <headRefOid>`, o merge de cada PR do item 4 que essa
+   ponta não contém (passo 4 do `SKILL.md`) e, com `pai`,
+   `git rebase --onto origin/<estado.base> <pai> <branch_nova>` e "Conferir o rebase"
+   (passo 4 do `SKILL.md`). Com `pai` nulo, sem rebase. Conflito, no merge ou no
+   rebase, ou conferência que falha: `--abort`, volte para a branch de
+   partida, apague a branch nova local, e a ação falha.
+4. `git push origin <branch_nova>:<branch_nova>` e
+   `gh pr create --base <estado.base> --head <branch_nova>`, com o título do PR
+   original e o corpo do passo 4, mais a linha `Jira: <CHAVE>` se o PR original tem
+   card ("Spec de um PR", no passo 2). O corpo tem uma linha `Recupera: #N` para cada
+   PR que ele traz: o `numero` e, descendo pela base de cada um, os PRs com merge
+   cuja branch é essa base. Pare no primeiro que já chegou a `origin/<estado.base>`
+   ("Chegou a uma branch", no passo 2), que não entra, ou quando nenhum PR tem essa
+   branch. Ache essa lista antes do item 3.
 
 **`jira`** (passo 5): pelo mesmo meio do passo 5, com os dados da ação. Confira
 que a `transicao` está entre as do card (`listJiraIssueTransitions`, pelo

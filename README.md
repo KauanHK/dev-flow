@@ -132,7 +132,9 @@ card com mais de uma transição de conclusão, fica para depois, sem ação.
 Depois que você aprova o plano fora do terminal (no Telegram, pelo `entregador`),
 `/fluxo:entregar --executar .fluxo/entrega/plano.json` publica, com
 `FLUXO_PLANO_APROVADO` apontando para esse arquivo e `FLUXO_PLANO_SHA256` com o
-SHA-256 dele no ambiente. Sem a variável, com outro arquivo ou com um plano que o
+SHA-256 dele no ambiente. A sessão precisa poder rodar `git`, `gh`, `printenv` e
+`python3` (o `plano.py`) sem perguntar, e editar arquivos: com `claude -p`, ponha-os
+nas permissões dela. Sem a variável, com outro arquivo ou com um plano que o
 `plano.py` recusa, grava um relatório `falhou` e não publica nada. Com eles, confere
 que a base, a produção e a ponta de cada branch do force push ainda são as do plano
 (senão, grava `divergiu` e não publica nada) e faz as ações da lista, uma por vez,

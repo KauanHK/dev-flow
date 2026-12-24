@@ -28,6 +28,9 @@ SITUACOES = ("concluido", "divergiu", "falhou")
 RE_SHA = re.compile(r"[0-9a-f]{40}")
 RE_REPOSITORIO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 RE_CHAVE = re.compile(r"[A-Z][A-Z0-9_]*-[0-9]+")
+# O mesmo nome simples que o `nome_de_branch_seguro` do guarda-git aceita: ele vai
+# para a linha de comando do git, do `gh` e do hook.
+RE_BRANCH = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._/-]*")
 RE_VERSAO = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+")
 
 
@@ -51,6 +54,18 @@ def _branch(valor):
         return f"nome de branch com espaço: {valor!r}"
     if ".." in valor:
         return f"nome de branch com '..': {valor!r}"
+    if (
+        not RE_BRANCH.fullmatch(valor)
+        or "//" in valor
+        or valor.endswith(("/", "."))
+        or any(p.startswith(".") or p.endswith(".lock") for p in valor.split("/"))
+        or valor.startswith("refs/")
+        or valor == "HEAD"
+    ):
+        return (
+            "nome de branch só pode ter letras sem acento, números, '.', '_', '/' e '-', "
+            f"sem começar por '-' ou 'refs/': {valor!r}"
+        )
     return None
 
 
@@ -147,7 +162,7 @@ def _acao(indice, acao):
     if not isinstance(acao, dict):
         return [f"{onde}: deve ser um objeto"]
     tipo = acao.get("tipo")
-    if tipo not in ACOES:
+    if not isinstance(tipo, str) or tipo not in ACOES:
         return [f"{onde}.tipo: tipo de ação desconhecido: {tipo!r}"]
     campos = ACOES[tipo]
     erros = []
@@ -162,6 +177,17 @@ def _acao(indice, acao):
         if nome != "tipo" and nome not in campos:
             erros.append(f"{onde}.{nome}: campo a mais em {tipo}")
     return erros
+
+
+def _resumo(dados):
+    """Erros do `resumo`, que nos dois arquivos vai para o Telegram."""
+    if "resumo" not in dados:
+        return ["resumo: falta o campo"]
+    if not isinstance(dados["resumo"], str):
+        return ["resumo: deve ser texto"]
+    if len(dados["resumo"]) > RESUMO_MAX:
+        return [f"resumo: tem {len(dados['resumo'])} caracteres, o máximo é {RESUMO_MAX}"]
+    return []
 
 
 def validar_plano(dados):
@@ -196,14 +222,7 @@ def validar_plano(dados):
             if erro:
                 erros.append(f"estado.{nome}: {erro}")
 
-    if "resumo" not in dados:
-        erros.append("resumo: falta o campo")
-    elif not isinstance(dados["resumo"], str):
-        erros.append("resumo: deve ser texto")
-    elif len(dados["resumo"]) > RESUMO_MAX:
-        erros.append(
-            f"resumo: tem {len(dados['resumo'])} caracteres, o máximo é {RESUMO_MAX}"
-        )
+    erros += _resumo(dados)
 
     if "acoes" not in dados:
         erros.append("acoes: falta o campo")
@@ -229,10 +248,7 @@ def validar_relatorio(dados):
             f"situacao: deve ser {', '.join(SITUACOES)}; veio {dados['situacao']!r}"
         )
 
-    if "resumo" not in dados:
-        erros.append("resumo: falta o campo")
-    elif not isinstance(dados["resumo"], str):
-        erros.append("resumo: deve ser texto")
+    erros += _resumo(dados)
 
     if "links" not in dados:
         erros.append("links: falta o campo")

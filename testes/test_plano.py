@@ -144,6 +144,21 @@ class ValidarPlano(Base):
                 self.assertEqual(len(erros), 1)
                 self.assertTrue(erros[0].startswith("acoes[0].branch:"))
 
+    def test_recusa_branch_que_o_hook_nao_aceita(self):
+        for nome in ("-x", "a;b", "$(x)", "a`b", "a//b", "a/", "a.lock", "a.lock/b", "feat/.x", "refs/heads/a",
+                     "HEAD", "ação", "a'b", "/a"):
+            with self.subTest(nome=nome):
+                dados = copy.deepcopy(EXEMPLO)
+                dados["acoes"][0]["branch"] = nome
+                self.assertRegex("\n".join(plano.validar_plano(dados)), r"acoes\[0\]\.branch")
+
+    def test_recusa_tipo_que_nao_e_texto(self):
+        for tipo in (["jira"], {"a": 1}, None, 1):
+            with self.subTest(tipo=tipo):
+                dados = copy.deepcopy(EXEMPLO)
+                dados["acoes"][0]["tipo"] = tipo
+                self.assertIn("desconhecido", "\n".join(plano.validar_plano(dados)))
+
     def test_recusa_repositorio_fora_de_dono_nome(self):
         for valor in ("moda-em-foco-crm", "a/b/c", "dono/ nome"):
             with self.subTest(valor=valor):
@@ -189,6 +204,10 @@ class ValidarRelatorio(Base):
                     (resultado.returncode, resultado.stdout, resultado.stderr),
                     (0, "", ""))
                 self.assertEqual(plano.ler_relatorio(caminho), self.relatorio(situacao))
+
+    def test_recusa_resumo_longo(self):
+        dados = {"situacao": "concluido", "resumo": "x" * 3001, "links": []}
+        self.assertIn("máximo é 3000", "\n".join(plano.validar_relatorio(dados)))
 
     def test_recusa_outra_situacao(self):
         caminho = gravar(self.pasta, self.relatorio("concluído"), "relatorio.json")

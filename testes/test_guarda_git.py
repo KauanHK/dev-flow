@@ -1170,7 +1170,7 @@ class PlanoAprovado(unittest.TestCase):
                 self.assertPergunta(comando, env, "force push")
 
     def test_push_fora_do_plano_pergunta(self):
-        env = self.com_plano(force_push(), force_push("dev"), force_push("-x"))
+        env = self.com_plano(force_push(), force_push("dev"))
         for comando, trecho in (
             # lease com outro `de`
             (f"git push --force-with-lease=feat/x-02:{OUTRO_DE} origin feat/x-02:feat/x-02", "force push"),
@@ -1647,6 +1647,7 @@ class PlanoAprovado(unittest.TestCase):
             json.dumps(dict(plano(force_push()), versao=2)),
             json.dumps(plano(force_push(de="abc123"))),
             json.dumps(plano(dict(force_push(), extra=1))),
+            json.dumps(plano(force_push("-x"))),
             json.dumps({k: v for k, v in plano(force_push()).items() if k != "estado"}),
             "",
         ]
