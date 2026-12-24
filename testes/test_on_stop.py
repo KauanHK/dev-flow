@@ -123,6 +123,20 @@ class OnStop(unittest.TestCase):
         self.git("update-ref", "refs/remotes/origin/outra", "HEAD")
         self.assertEqual(self.parar().returncode, 2)
 
+    def test_o_modelo_do_iniciar_e_o_mesmo_hook(self):
+        modelo = os.path.join(
+            RAIZ_REPO, "plugins", "fluxo", "skills", "iniciar", "modelos", "on-stop.sh"
+        )
+        with open(modelo, encoding="utf-8") as arquivo:
+            texto = arquivo.read()
+        with open(HOOK, encoding="utf-8") as arquivo:
+            daqui = arquivo.read()
+        texto = texto.replace("check-<repo>", "dev-flow-check")
+        texto = texto.replace('"origin/<git.base>"', "origin/main").replace(
+            "já está na base", "já está na `main`"
+        )
+        self.assertEqual(texto, daqui)
+
     def test_o_settings_aponta_para_o_hook(self):
         caminho = os.path.join(RAIZ_REPO, ".claude", "settings.json")
         with open(caminho, encoding="utf-8") as arquivo:
