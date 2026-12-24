@@ -1,5 +1,5 @@
 ---
-descricao: Como escrever o texto da interface: idioma, verbos, opções, erros e formatos.
+descricao: "Como escrever o texto da interface: idioma, verbos, opções, erros e formatos."
 paths:
   - "<frontend>/**"
 ---

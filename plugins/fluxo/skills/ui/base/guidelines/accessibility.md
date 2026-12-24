@@ -1,5 +1,5 @@
 ---
-descricao: O mínimo de acessibilidade de toda tela: foco, teclado, rótulo, contraste e cor.
+descricao: "O mínimo de acessibilidade de toda tela: foco, teclado, rótulo, contraste e cor."
 paths:
   - "<frontend>/**"
 ---

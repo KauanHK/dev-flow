@@ -1,5 +1,5 @@
 ---
-descricao: <uma frase: a tela ou o fluxo que o pattern resolve>
+descricao: "<uma frase: a tela ou o fluxo que o pattern resolve>"
 usa: []   # docs que ele usa, sem .md: [components/<Nome>]
 ---
 

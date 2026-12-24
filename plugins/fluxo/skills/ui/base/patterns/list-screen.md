@@ -1,5 +1,5 @@
 ---
-descricao: Tela que lista registros, com filtros, paginação e os estados da busca.
+descricao: "Tela que lista registros, com filtros, paginação e os estados da busca."
 usa: []
 ---
 

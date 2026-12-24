@@ -1,5 +1,5 @@
 ---
-descricao: Como a interface reage ao usuário: ações indisponíveis, fechar, confirmar e retornar.
+descricao: "Como a interface reage ao usuário: ações indisponíveis, fechar, confirmar e retornar."
 paths:
   - "<frontend>/**"
 ---

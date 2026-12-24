@@ -1,5 +1,5 @@
 ---
-descricao: <uma frase: o que a guideline cobre e quando ela vale>
+descricao: "<uma frase: o que a guideline cobre e quando ela vale>"
 paths:
   - "<glob dos arquivos de interface a que a regra se aplica>"
 ---
