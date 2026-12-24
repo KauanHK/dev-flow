@@ -71,15 +71,17 @@ entrega, relatório) é lançado no épico pelo `/fluxo:apontar-horas` e entra n
 orçamento, numa linha à parte da quebra.
 
 - **Prévio**, o real até agora: `python3
-  ${CLAUDE_PLUGIN_ROOT}/skills/apontar-horas/horas.py planejamento <tema>`. O
+  "${CLAUDE_PLUGIN_ROOT}/skills/apontar-horas/horas.py" planejamento <tema>`. O
   `total_min` soma o registro de horas (lançado e pendente) e o que foi medido hoje
   e ainda não foi apontado. Dias em que o `/fluxo:apontar-horas` não rodou não
   entram: diga isso se o intake foi em outro dia e o registro não tem nada dele.
 - **O resto** (specs, Jira, change requests, entrega) é uma porcentagem da
-  `quebra_h`. Nos `horas.md` fechados com `planejamento_real_h`, a razão histórica é
-  a soma de `planejamento_real_h − planejamento_previo_h` sobre a soma de
-  `estimado_h`. Proponha essa razão; sem histórico, diga isso e proponha 10, 15 ou
-  20%. O número é decisão do usuário (`AskUserQuestion`).
+  `quebra_h`. Nos `horas.md` fechados com `planejamento_real_h` **e**
+  `planejamento_previo_h`, a razão histórica é a soma de `planejamento_real_h −
+  planejamento_previo_h` sobre a soma de `estimado_total_h` (num arquivo antigo, sem
+  essa chave, `estimado_h`). Sem o prévio, o planejamento inteiro contaria como o que
+  veio depois da estimativa: deixe o arquivo fora. Proponha essa razão; sem
+  histórico, diga isso e proponha 10, 15 ou 20%. O número é decisão do usuário (`AskUserQuestion`).
 - `planejamento_previo_h` guarda o prévio em horas, `planejamento_pct` a
   porcentagem escolhida (`0.15`) e `planejamento_h` o prévio mais `quebra_h` ×
   porcentagem, arredondado para cima na meia hora. A calibração não se aplica a

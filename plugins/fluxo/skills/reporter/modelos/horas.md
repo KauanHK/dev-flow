@@ -1,6 +1,7 @@
 ---
 estimado_h: 40              # soma do estimado das specs da tabela
 real_h: 46.5                # soma do real das mesmas specs, pelo worklog do Jira
+estimado_total_h: 44        # soma do estimado de todas as specs não canceladas
 razao: 1.16                 # real_h / estimado_h, com duas casas
 planejamento_real_h: 6      # worklog do épico: planejamento e gestão do grupo
 planejamento_previo_h: 1.5  # o prévio da estimativa aprovada; vazio sem ela

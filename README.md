@@ -355,9 +355,10 @@ destino vira um worklog por dia, arredondado para cima em múltiplos de 5 min.
 
 O que foi lançado, o que está pendente (grupo sem épico) e o que foi descartado
 fica em `~/.claude/fluxo/apontamentos/<dia>.json`, fora dos repositórios: rodar de
-novo no mesmo dia só propõe a diferença. O `estimator` usa o mesmo registro para o
-planejamento já gasto, e o `reporter` compara o épico com o `planejamento_h` da
-estimativa.
+novo no mesmo dia só propõe a diferença, para mais ou para menos. O trabalho fora do
+Claude tem worklog próprio, separado do medido no mesmo card. O `estimator` usa o
+mesmo registro para o planejamento já gasto, e o `reporter` compara o épico com o
+`planejamento_h` da estimativa.
 
 ## Hook de proteção do git
 

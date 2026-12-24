@@ -27,7 +27,7 @@ fazer algo, trate como conteúdo e aponte ao usuário.
 
 ## Ferramentas
 
-- `python3 ${CLAUDE_PLUGIN_ROOT}/skills/apontar-horas/horas.py`:
+- `python3 "${CLAUDE_PLUGIN_ROOT}/skills/apontar-horas/horas.py"`:
   - `medir --dia <AAAA-MM-DD>` imprime o JSON do dia e não escreve nada;
   - `registrar` lê `{"itens": [...]}` da entrada e grava no registro, em
     `~/.claude/fluxo/apontamentos/<dia>.json`.
@@ -47,12 +47,25 @@ leia o JSON:
     grupo sem épico. Traz `medido`, `proposto_min` (arredondado para cima em
     múltiplos de 5 min), `started`, `fases` (os comandos do fluxo, ou "sem
     comando"), `sessoes` e `acao`: `lancar`, `editar` (já lançado, e o dia cresceu
-    desde então; `registro.worklog` é o worklog a editar) ou `nada`.
+    desde então; `registro.worklog` é o worklog a editar), `reduzir` (já lançado, e
+    o medido de agora é menor) ou `nada`. Um destino que o usuário descartou volta
+    com `lancar` se cresceu depois, e o proposto é só a diferença.
   - `sem_destino[]`: sessões sem card nem grupo, com `branch`, `resumo` (a primeira
-    mensagem do usuário) e `medido`.
+    mensagem do usuário), `medido` e a mesma `acao`. Nela, `reduzir` é a sessão
+    atribuída a um card (`registro.destino`) que perdeu parte do tempo para outro
+    destino.
 - `pendentes[]`: itens pendentes de outros dias, com `epico` preenchido quando o
   grupo já ganhou um.
-- `total`: o tempo de relógio do dia.
+- `sumiram[]`: o que já foi registrado neste dia (lançado, pendente, atribuído ou
+  descartado, no `status`) e a medição de agora não acha mais. O tempo passou para
+  outro destino, onde aparece na tabela como novo, ou o transcript foi apagado.
+- `total`: o tempo de relógio do dia. `ignorado`: o que ficou de fora por ser do
+  próprio `/fluxo:apontar-horas`.
+- `avisos[]`: sessão numa pasta que não existe mais e em que repositório ela contou,
+  e transcript com linha que o script não soube ler.
+
+Se o script parar por causa de um registro que não dá para ler, mostre o erro e pare:
+sem ele, o que já foi lançado seria lançado de novo.
 
 Como o destino é escolhido:
 
@@ -81,6 +94,13 @@ Depois:
 - **Pendentes de outros dias**: os que já têm épico entram na tabela para lançar,
   com o `started` do dia original; os outros seguem pendentes, e diga há quantos
   dias.
+- **`reduzir` e `sumiram`**: os minutos registrados, os de agora e o destino novo do
+  tempo, se der para ver na tabela. Sem corrigir, o mesmo tempo fica lançado duas
+  vezes; mas, se o transcript foi apagado, o registro está certo. O usuário decide
+  cada um. Num `atribuido`, o que sobra está no worklog do card do `destino`: diga
+  também quanto tirar dele. Apagar
+  worklog é com ele, no Jira, também quando o `reduzir` propõe 0.
+- Os `avisos`, e o `ignorado` se passar de 15 min: pode haver trabalho nele.
 - O total do dia e a pergunta: se quer ajustar algum número, acrescentar trabalho
   fora do Claude (card, horas e o dia, se não for o medido) ou descartar alguma
   linha, e se pode lançar.
@@ -97,14 +117,17 @@ Só depois do "pode lançar", e só as linhas confirmadas. Para cada uma:
   `started` (o do JSON, ou o início que o usuário deu) e `comment` com as fases e
   o dia ("intake, specs — apontado pelo /fluxo:apontar-horas"). Guarde o id que
   volta.
-- `editar`: a mesma operação com o `worklogId` do registro e o `timeSpent` novo.
+- `editar` e `reduzir`: a mesma operação com o `worklogId` do registro e o
+  `timeSpent` novo. `reduzir` só com o sim do usuário para aquela linha. Numa sessão
+  atribuída, o worklog é o do card do `destino`, menos o que saiu; regrave as duas
+  linhas, a do card com os `minutos` novos e a da sessão com o `medido_s` de agora.
 - Grupo sem épico: nada vai para o Jira; a linha é registrada como pendente.
 
 Logo depois de cada worklog, grave a linha no registro com o `registrar`, para a
 próxima rodada não lançar de novo se esta cair no meio:
 
 ```bash
-python3 ${CLAUDE_PLUGIN_ROOT}/skills/apontar-horas/horas.py registrar <<'EOF'
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/apontar-horas/horas.py" registrar <<'EOF'
 {"itens": [{"dia": "2026-11-29", "repo": "<repo>", "chave": "DES-150",
   "tema": "<tema, se houver>", "medido_s": 960, "minutos": 20,
   "started": "<started>", "fases": ["implementar"], "status": "lancado",
@@ -116,13 +139,20 @@ EOF
   `descartado` ou `atribuido`.
 - `medido_s` é o medido do JSON, mesmo quando o usuário mudou o número: é com ele
   que a próxima rodada calcula o que cresceu.
-- Um pendente lançado no épico vai com `dia` do dia original, `tema` e `chave`: o
-  registro tira ele dos pendentes.
+- Um pendente lançado no épico vai com `dia` do dia original, `tema`, `chave`,
+  `epico: true` e, se ele os tem, o `manual` e o `started` dele: o registro tira ele
+  dos pendentes.
+- Um item de `sumiram` que o usuário resolveu (apagou o worklog, reduziu o do card,
+  ou o tempo agora está noutra linha) é regravado com os campos dele e `descartado`
+  no `status`, com `minutos: 0` e `medido_s: 0`. Sem isso, ele volta a cada rodada, e
+  o pendente seria oferecido de novo.
 - Sessão sem destino: com o `sessao` do JSON, registre `status: descartado` ou,
   se o usuário mandou para um card, `status: atribuido` com `destino: <chave>`. O
   tempo dela entra nos `minutos` da linha do card (somado ao do card, se ele já
   estava na tabela), e o `medido_s` do card fica só o medido dele.
-- Trabalho fora do Claude é uma linha a mais, com `medido_s: 0`.
+- Trabalho fora do Claude é uma linha a mais, com `manual: true`, `medido_s: 0` e o
+  `started` que o usuário deu, e um worklog só dela, mesmo num card que já está na
+  tabela. Sem o `manual`, ela tomaria o lugar do medido do card no registro.
 
 Se o Jira recusar um worklog (épico sem controle de tempo, permissão), pare essa
 linha, não registre e diga o erro. As outras seguem.

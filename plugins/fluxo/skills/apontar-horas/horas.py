@@ -24,7 +24,8 @@ O destino de cada janela sai do comando do fluxo ativo na sessão e da branch:
   (`jira:` da visão geral). Grupo sem épico fica pendente, pelo tema.
 - `implementar`: os cards das specs cujas branches a sessão usou, em partes iguais.
 - `iniciar`: sem destino.
-- `apontar-horas`: não conta.
+- `apontar-horas`: não conta, até o último `registrar` dele. O que vem depois na
+  mesma sessão é trabalho comum. O tempo que ficou de fora sai em `ignorado`.
 - Sem comando, ou `revisar`: o card da branch (`<PROJ>-<n>` no nome ou o `id` de
   uma spec), senão o grupo cujos arquivos a sessão editou, senão sem destino.
 
@@ -32,7 +33,9 @@ O destino de cada janela sai do comando do fluxo ativo na sessão e da branch:
 dele (`<registro>/<dia>.json`), trocando o item de mesma identidade. O registro
 guarda o que foi lançado (com o `worklog`), o que está pendente, o que foi
 descartado e a sessão sem destino que foi atribuída a um card, para a próxima
-rodada não lançar de novo.
+rodada não lançar de novo. O trabalho fora do Claude entra com `manual: true`, numa
+linha própria: ele não se confunde com o medido do mesmo card. Um registro que não
+dá para ler para o script: tratá-lo como vazio lançaria tudo de novo.
 
 `planejamento` soma as horas de planejamento de um grupo (as do épico e as
 pendentes do tema): o registro de todos os dias mais o que o `dia` mediu e ainda
@@ -49,9 +52,16 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from collections import Counter, defaultdict
+from contextlib import contextmanager
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
+
+try:
+    import fcntl
+except ImportError:  # Windows: sem trava entre dois `registrar` simultâneos
+    fcntl = None
 
 FUSO = ZoneInfo("America/Sao_Paulo")
 LEITURA = 15 * 60
@@ -72,6 +82,7 @@ BRANCH_EM_COMANDO = re.compile(
     r"\b(?:feat|fix|refactor|perf|docs|test|chore|build|ci|style)/[A-Za-z0-9._-]+"
 )
 ID_NA_BRANCH = re.compile(r"^[a-z]+/([a-z0-9]+-\d{2})(?:-|$)")
+REGISTRAR = re.compile(r"horas\.py[\"']?\s+registrar\b")
 FERRAMENTAS_DE_ESCRITA = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 
 
@@ -143,6 +154,7 @@ class Repo:
             else None
         )
         self._indice = None
+        self._temas = {}
 
     def indice(self):
         """Épico de cada tema e, por `id` e por chave, a spec de cada grupo."""
@@ -166,26 +178,79 @@ class Repo:
         return self._indice
 
     def tema_existe(self, tema):
-        return bool(tema) and os.path.isdir(os.path.join(self.specs_dir, tema))
+        if tema not in self._temas:
+            self._temas[tema] = bool(tema) and os.path.isdir(
+                os.path.join(self.specs_dir, tema)
+            )
+        return self._temas[tema]
 
     def epico(self, tema):
         return self.indice()[0].get(tema, "")
+
+    def do_epico(self, item):
+        """Se a `chave` do item é o épico do `tema` dele, e não o card de uma spec.
+
+        Sem o épico na visão geral (o PR com as chaves ainda não teve merge), as
+        chaves dos cards também não estão nela, e nada aqui distingue um do outro: só
+        vale o `epico` que quem registra põe no item.
+        """
+        chave, tema = (item.get("chave") or "").upper(), item.get("tema")
+        if not chave or not tema:
+            return False
+        return bool(item.get("epico")) or chave == self.epico(tema).upper()
 
 
 _repos = {}
 
 
-def achar_repo(cwd):
-    """O `Repo` do diretório da sessão; numa worktree, o da worktree principal."""
+def raiz_git(diretorio):
+    """Raiz da worktree principal do repositório do diretório, ou None."""
+    comum = git(diretorio, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    if comum.endswith("/.git"):
+        return os.path.dirname(comum)
+    return git(diretorio, "rev-parse", "--show-toplevel") or None
+
+
+def raiz_da_pasta_apagada(pasta, outros):
+    """O repositório de uma pasta que não existe mais, como a worktree de uma spec.
+
+    A worktree fica ao lado do repositório, com o nome dele no começo
+    (`../<repo>-<id>`). Sem um vizinho assim, vale o repositório de outra pasta da
+    mesma sessão.
+    """
+    if not os.path.isabs(pasta):
+        return None
+    while not os.path.isdir(os.path.dirname(pasta)):
+        pasta = os.path.dirname(pasta)
+    pai, nome = os.path.split(pasta)
+    partes = nome.split("-")
+    for n in range(len(partes) - 1, 0, -1):
+        vizinho = os.path.join(pai, "-".join(partes[:n]))
+        if os.path.exists(os.path.join(vizinho, ".git")):
+            return raiz_git(vizinho)
+    for outro in (pai, *outros):  # `pai`: uma subpasta do repositório, apagada
+        raiz = raiz_git(outro) if os.path.isdir(outro) else None
+        if raiz:
+            return raiz
+    return None
+
+
+def achar_repo(cwd, outros=(), avisos=None):
+    """O `Repo` do diretório da sessão; numa worktree, o da worktree principal.
+
+    `outros` são as outras pastas da sessão, para quando a pasta não existe mais.
+    """
     if not cwd:
         return None
     base = cwd.split("/.claude/worktrees/")[0]
     if base not in _repos:
-        raiz = None
         if os.path.isdir(base):
-            comum = git(base, "rev-parse", "--path-format=absolute", "--git-common-dir")
-            raiz = os.path.dirname(comum) if comum.endswith("/.git") else None
-            raiz = raiz or git(base, "rev-parse", "--show-toplevel") or None
+            raiz = raiz_git(base)
+        else:
+            raiz = raiz_da_pasta_apagada(base, outros)
+            if avisos is not None:
+                onde = f"contei em `{raiz}`" if raiz else "e não achei o repositório dela"
+                avisos.append(f"a pasta `{base}` não existe mais: {onde}")
         _repos[base] = Repo(raiz or base)
     return _repos[base]
 
@@ -201,7 +266,9 @@ def texto_do_conteudo(conteudo):
     if isinstance(conteudo, str):
         return conteudo
     return "\n".join(
-        bloco.get("text", "") for bloco in conteudo or [] if isinstance(bloco, dict)
+        bloco["text"]
+        for bloco in conteudo or []
+        if isinstance(bloco, dict) and isinstance(bloco.get("text"), str)
     )
 
 
@@ -209,62 +276,85 @@ def humano(registro):
     """Se a linha do transcript é uma ação da pessoa."""
     if registro.get("type") != "user" or registro.get("isMeta"):
         return False
-    conteudo = registro.get("message", {}).get("content")
+    if registro.get("isCompactSummary"):
+        return False
+    origem = registro.get("origin")
+    if isinstance(origem, dict) and origem.get("kind", "human") != "human":
+        return False  # outra sessão, um subagente, uma notificação
+    conteudo = (registro.get("message") or {}).get("content")
     if isinstance(conteudo, str):
         return not conteudo.lstrip().startswith(NAO_HUMANO)
     blocos = [b for b in conteudo or [] if isinstance(b, dict)]
-    if any(b.get("type") == "text" for b in blocos):
+    textos = [str(b.get("text") or "") for b in blocos if b.get("type") == "text"]
+    if any(not texto.lstrip().startswith(NAO_HUMANO) for texto in textos):
         return True
     resultado = registro.get("toolUseResult")
     if isinstance(resultado, dict) and "answers" in resultado:
         return True  # resposta a uma pergunta do Claude
-    for bloco in blocos:
-        if bloco.get("type") == "tool_result" and RECUSA in texto_do_conteudo(
-            bloco.get("content")
-        ):
-            return True  # recusa de uma ferramenta
-    return False
+    return any(
+        bloco.get("type") == "tool_result"
+        and bloco.get("is_error")
+        and texto_do_conteudo(bloco.get("content")).lstrip().startswith(RECUSA)
+        for bloco in blocos
+    )  # recusa de uma ferramenta; a frase no meio de uma saída não é
 
 
-def ler_sessao(caminho):
-    """Eventos da sessão principal, em ordem, com o que interessa de cada um."""
+def ler_evento(registro):
+    """O que interessa de uma linha do transcript, ou None se ela não é um evento."""
+    if (
+        registro.get("type") not in ("user", "assistant")
+        or registro.get("isSidechain")
+        or not registro.get("timestamp")
+    ):
+        return None
+    evento = {
+        "t": instante(registro["timestamp"]),
+        "humano": humano(registro),
+        "cwd": registro.get("cwd") or "",
+        "branch": registro.get("gitBranch") or "",
+        "texto": "",
+        "escritos": [],
+        "comandos": [],
+    }
+    conteudo = (registro.get("message") or {}).get("content")
+    if evento["humano"]:
+        evento["texto"] = texto_do_conteudo(conteudo)
+    if registro["type"] == "assistant" and isinstance(conteudo, list):
+        for bloco in conteudo:
+            if not isinstance(bloco, dict) or bloco.get("type") != "tool_use":
+                continue
+            entrada = bloco.get("input") or {}
+            if bloco.get("name") in FERRAMENTAS_DE_ESCRITA:
+                evento["escritos"].append(
+                    str(entrada.get("file_path") or entrada.get("notebook_path") or "")
+                )
+            elif bloco.get("name") == "Bash":
+                evento["comandos"].append(str(entrada.get("command") or ""))
+    return evento
+
+
+def ler_sessao(caminho, avisos=None):
+    """Eventos da sessão principal, em ordem, com o que interessa de cada um.
+
+    O formato do transcript não é documentado e muda: a linha que não dá para ler é
+    pulada, e um aviso diz quantas.
+    """
     eventos = []
+    puladas = 0
     with open(caminho, encoding="utf-8", errors="replace") as arquivo:
         for linha in arquivo:
+            if not linha.strip():
+                continue
             try:
-                registro = json.loads(linha)
-            except ValueError:
+                evento = ler_evento(json.loads(linha))
+            except (ValueError, TypeError, AttributeError, OverflowError, RecursionError):
+                # A última linha de uma sessão aberta pode estar pela metade.
+                puladas += linha.endswith("\n")
                 continue
-            if (
-                registro.get("type") not in ("user", "assistant")
-                or registro.get("isSidechain")
-                or "timestamp" not in registro
-            ):
-                continue
-            evento = {
-                "t": instante(registro["timestamp"]),
-                "humano": humano(registro),
-                "cwd": registro.get("cwd", ""),
-                "branch": registro.get("gitBranch", ""),
-                "texto": "",
-                "escritos": [],
-                "comandos": [],
-            }
-            conteudo = registro.get("message", {}).get("content")
-            if evento["humano"]:
-                evento["texto"] = texto_do_conteudo(conteudo)
-            if registro["type"] == "assistant" and isinstance(conteudo, list):
-                for bloco in conteudo:
-                    if not isinstance(bloco, dict) or bloco.get("type") != "tool_use":
-                        continue
-                    entrada = bloco.get("input") or {}
-                    if bloco.get("name") in FERRAMENTAS_DE_ESCRITA:
-                        evento["escritos"].append(
-                            entrada.get("file_path") or entrada.get("notebook_path") or ""
-                        )
-                    elif bloco.get("name") == "Bash":
-                        evento["comandos"].append(entrada.get("command", ""))
-            eventos.append(evento)
+            if evento:
+                eventos.append(evento)
+    if puladas and avisos is not None:
+        avisos.append(f"{puladas} linha(s) que não sei ler em `{caminho}`")
     eventos.sort(key=lambda e: e["t"])
     return eventos
 
@@ -287,15 +377,43 @@ def janelas_da_sessao(eventos):
 
 
 def segmentos(eventos):
-    """Índice do evento → segmento: a sessão é cortada a cada comando do fluxo."""
-    atual = {"comando": None, "args": "", "eventos": []}
-    lista = [atual]
+    """Índice do evento → segmento: a sessão é cortada a cada comando do fluxo.
+
+    O segmento do `apontar-horas` acaba na primeira mensagem depois do turno que rodou
+    o `registrar`: dali em diante a sessão segue com outro trabalho. Se a pessoa pede
+    outro lançamento sem repetir o comando, só o turno com o `registrar` novo fica de
+    fora; o trabalho entre os dois já pode ter sido lançado e continua contando.
+    """
+    humanos = [i for i, e in enumerate(eventos) if e["humano"]]
+    fim_do_turno = dict(zip(humanos, [*humanos[1:], len(eventos)]))
+
+    def registra(i):
+        turno = eventos[i : fim_do_turno[i]]
+        return any(REGISTRAR.search(c) for e in turno for c in e["comandos"])
+
+    def novo(comando=None, args=""):
+        return {"comando": comando, "args": args, "eventos": []}
+
+    atual = novo()
+    retomar = None  # o segmento que segue depois de um turno só de `registrar`
+    registrou = False
     por_evento = []
-    for evento in eventos:
-        achado = COMANDO.search(evento["texto"]) if evento["humano"] else None
-        if achado:
-            atual = {"comando": achado.group(1), "args": achado.group(2), "eventos": []}
-            lista.append(atual)
+    for i, evento in enumerate(eventos):
+        if evento["humano"]:
+            achado = COMANDO.search(evento["texto"])
+            if achado:
+                atual, retomar = novo(achado.group(1), achado.group(2)), None
+                registrou = atual["comando"] in IGNORAR and registra(i)
+            else:
+                if retomar:
+                    atual, retomar = retomar, None
+                elif atual["comando"] in IGNORAR and registrou:
+                    atual, registrou = novo(), False
+                if registra(i):
+                    if atual["comando"] in IGNORAR:
+                        registrou = True
+                    else:
+                        atual, retomar = novo("apontar-horas"), atual
         atual["eventos"].append(evento)
         por_evento.append(atual)
     return por_evento
@@ -371,6 +489,14 @@ def cards_do_segmento(repo, segmento, tema):
     return sorted(cards)
 
 
+def lembrar(segmento, nome, repo, conta):
+    """O resultado de `conta()`, feita uma vez por segmento e repositório."""
+    feitas = segmento.setdefault("feitas", {})
+    if (nome, repo.raiz) not in feitas:
+        feitas[nome, repo.raiz] = conta()
+    return feitas[nome, repo.raiz]
+
+
 def destinos(repo, segmento, evento):
     """Lista de destinos (repartidos igualmente) de uma janela; vazia = não conta."""
     comando = segmento["comando"]
@@ -378,11 +504,13 @@ def destinos(repo, segmento, evento):
         return []
     if comando in SEM_DESTINO or not repo.config:
         return [{"sem_destino": True}]
-    tema = tema_do_segmento(repo, segmento)
+    tema = lembrar(segmento, "tema", repo, lambda: tema_do_segmento(repo, segmento))
     if comando in PLANEJAMENTO and tema:
         return [destino_do_tema(repo, tema)]
     if comando == "implementar":
-        cards = cards_do_segmento(repo, segmento, tema)
+        cards = lembrar(
+            segmento, "cards", repo, lambda: cards_do_segmento(repo, segmento, tema)
+        )
         if cards:
             return [{"chave": c, "tema": repo.indice()[2].get(c, tema)} for c in cards]
         if tema:
@@ -435,6 +563,9 @@ def resumo(segmento):
 
 
 def identidade(item):
+    if item.get("manual"):
+        alvo = item.get("chave", "").upper() or f"tema:{item.get('tema', '')}"
+        return f"{item['repo']}|{alvo}|manual:{item.get('started', '')}"
     if item.get("chave"):
         return f"{item['repo']}|{item['chave'].upper()}"
     if item.get("pendente"):
@@ -445,43 +576,55 @@ def identidade(item):
 def medir(dia, projetos, registro_dir):
     inicio_dia, fim_dia = limites_do_dia(dia)
     janelas = []  # (inicio, fim, sessao, repo, [destinos], segmento, evento)
+    avisos = []
+    ignorado = 0.0
     for caminho in glob.glob(os.path.join(projetos, "*", "*.jsonl")):
         try:
             if os.path.getmtime(caminho) < inicio_dia:
                 continue
         except OSError:
             continue
-        eventos = ler_sessao(caminho)
+        try:
+            eventos = ler_sessao(caminho, avisos)
+        except OSError as erro:
+            avisos.append(f"não consegui ler `{caminho}`: {erro.strerror}")
+            continue
         if not eventos or eventos[0]["t"] >= fim_dia:
             continue
         sessao = os.path.splitext(os.path.basename(caminho))[0]
         por_evento = segmentos(eventos)
+        pastas = list(dict.fromkeys(e["cwd"] for e in eventos if e["cwd"]))
         for inicio, fim, i in janelas_da_sessao(eventos):
             evento = eventos[i]
             # A janela conta inteira no dia da mensagem que a abriu, sem corte na
             # meia-noite: os minutos que passam dela ficam com esse dia.
             if not inicio_dia <= evento["t"] < fim_dia or fim <= inicio:
                 continue
-            repo = achar_repo(evento["cwd"])
+            repo = achar_repo(evento["cwd"], pastas, avisos)
             if repo is None:
                 continue
             alvos = destinos(repo, por_evento[i], evento)
             if alvos:
                 janelas.append((inicio, fim, sessao, repo, alvos, por_evento[i], evento))
+            else:
+                ignorado += fim - inicio
 
     # Varredura: cada trecho de tempo é dividido entre as sessões ativas nele.
     pontos = sorted({p for j in janelas for p in j[:2]})
+    abrem = sorted(range(len(janelas)), key=lambda k: janelas[k][0], reverse=True)
     acumulado = defaultdict(float)  # índice da janela → segundos
+    ativas = []
     total = 0.0
     for a, b in zip(pontos, pontos[1:]):
-        ativas = [k for k, j in enumerate(janelas) if j[0] <= a and j[1] >= b]
+        while abrem and janelas[abrem[-1]][0] <= a:
+            ativas.append(abrem.pop())
+        ativas = [k for k in ativas if janelas[k][1] >= b]
         if not ativas:
             continue
         total += b - a
-        sessoes = {janelas[k][2] for k in ativas}
+        por_sessao = Counter(janelas[k][2] for k in ativas)
         for k in ativas:
-            por_sessao = sum(1 for m in ativas if janelas[m][2] == janelas[k][2])
-            acumulado[k] += (b - a) / len(sessoes) / por_sessao
+            acumulado[k] += (b - a) / len(por_sessao) / por_sessao[janelas[k][2]]
 
     itens = {}
     for k, (inicio, fim, sessao, repo, alvos, segmento, evento) in enumerate(janelas):
@@ -529,12 +672,14 @@ def medir(dia, projetos, registro_dir):
             **{c: v for c, v in item.items() if c not in ("started_s", "fases", "sessoes")},
             "medido_s": medido,
             "medido": formatar_horas(medido),
-            "started": formatar_started(item["started_s"]),
+            # Os minutos de leitura antes da meia-noite contam neste dia, e o worklog
+            # também começa nele.
+            "started": formatar_started(max(item["started_s"], inicio_dia)),
             "fases": sorted(item["fases"]),
             "sessoes": sorted(item["sessoes"]),
         }
         anterior = registro.get(chave)
-        if anterior is None and item.get("chave") and item.get("tema"):
+        if anterior is None and repo.do_epico(item):
             # o grupo ganhou épico depois de o tempo ficar pendente hoje
             anterior = registro.get(identidade({**item, "chave": "", "pendente": True}))
         saida.update(proposta(medido, anterior))
@@ -546,37 +691,79 @@ def medir(dia, projetos, registro_dir):
         "janela": {"leitura_min": LEITURA // 60, "resposta_min": RESPOSTA // 60},
         "total_s": round(total),
         "total": formatar_horas(total),
+        "ignorado": formatar_horas(ignorado),
         "repos": list(repos.values()),
+        "sumiram": sumiram(registro, itens),
         "pendentes": pendentes_antigos(registro_dir, dia),
+        "avisos": list(dict.fromkeys(avisos)),
     }
 
 
+def sumiram(registro, itens):
+    """O que foi registrado neste dia e a medição de agora não acha mais.
+
+    O tempo passou para outro destino (a sessão editou outro grupo, a branch mudou),
+    onde volta como novo, ou o transcript foi apagado: só a pessoa sabe o que sobra.
+    Vale para o lançado e também para o pendente, o atribuído a um card e o
+    descartado, cujo tempo seria oferecido de novo sem ninguém notar.
+    """
+    saida = []
+    for chave, item in registro.items():
+        if item.get("manual") or item.get("medido_s", 0) < MINIMO or chave in itens:
+            continue
+        if item.get("pendente"):
+            # O grupo ganhou épico: o pendente é o mesmo destino, com outra chave.
+            epico = _repo_por_raiz(item["repo"]).epico(item.get("tema", ""))
+            if epico and identidade({"repo": item["repo"], "chave": epico}) in itens:
+                continue
+        saida.append(item)
+    return saida
+
+
 def proposta(medido, anterior):
-    """O que fazer com o destino, dado o que o registro já tem dele."""
+    """O que fazer com o destino, dado o que o registro já tem dele.
+
+    `minutos` − o arredondado do `medido_s` registrado é o ajuste que a pessoa fez. O
+    proposto é sempre o medido de agora, arredondado uma vez só, mais esse ajuste.
+    """
     if not anterior:
         return {"proposto_min": arredondar(medido), "acao": "lancar", "registro": None}
     status = anterior.get("status")
+    registrado = anterior.get("medido_s", 0)
+    minutos = anterior.get("minutos", 0)
+    delta = medido - registrado
+    proposto = max(arredondar(medido) + minutos - arredondar(registrado), 0)
     if status == "lancado":
-        delta = medido - anterior.get("medido_s", 0)
-        if delta >= 60:
-            return {
-                "proposto_min": anterior.get("minutos", 0) + arredondar(delta),
-                "acao": "editar",
-                "registro": anterior,
-            }
-        return {"proposto_min": anterior.get("minutos", 0), "acao": "nada", "registro": anterior}
+        acao = "nada"
+        if delta >= MINIMO and proposto > minutos:
+            acao = "editar"
+        elif delta <= -MINIMO and proposto < minutos:
+            acao = "reduzir"
+        return {
+            "proposto_min": minutos if acao == "nada" else proposto,
+            "acao": acao,
+            "registro": anterior,
+        }
+    if status == "atribuido" and delta <= -MINIMO:
+        # Parte do tempo mudou de destino, onde volta como novo; o worklog do card que a
+        # recebeu ainda tem tudo.
+        return {"proposto_min": arredondar(medido), "acao": "reduzir", "registro": anterior}
     if status in ("descartado", "atribuido"):
-        return {"proposto_min": 0, "acao": "nada", "registro": anterior}
-    # pendente: o número volta a ser o medido, mais o ajuste que a pessoa fez
-    ajuste = anterior.get("minutos", 0) - arredondar(anterior.get("medido_s", 0))
-    return {"proposto_min": arredondar(medido) + ajuste, "acao": "lancar", "registro": anterior}
+        # Só o que veio depois da decisão da pessoa volta a ser proposto.
+        cresceu = delta >= MINIMO
+        return {
+            "proposto_min": arredondar(delta) if cresceu else 0,
+            "acao": "lancar" if cresceu else "nada",
+            "registro": anterior,
+        }
+    return {"proposto_min": proposto, "acao": "lancar", "registro": anterior}
 
 
 def _repo_por_raiz(raiz):
     for repo in _repos.values():
         if repo.raiz == raiz:
             return repo
-    return Repo(raiz)
+    return _repos.setdefault(raiz, Repo(raiz))
 
 
 # ---------------------------------------------------------------- registro
@@ -586,63 +773,126 @@ def caminho_registro(registro_dir, dia):
     return os.path.join(registro_dir, f"{dia.isoformat()}.json")
 
 
-def ler_registro(registro_dir, dia):
+def ler_itens(caminho):
+    """Os itens de um arquivo do registro; o que não existe não tem nenhum."""
     try:
-        with open(caminho_registro(registro_dir, dia), encoding="utf-8") as arquivo:
-            dados = json.load(arquivo)
-    except (OSError, ValueError):
-        return {}
-    return {identidade(item): item for item in dados.get("itens", [])}
+        with open(caminho, encoding="utf-8") as arquivo:
+            itens = json.load(arquivo)["itens"]
+        for item in itens:
+            identidade(item)
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as erro:
+        raise SystemExit(
+            f"não consegui ler o registro {caminho} ({type(erro).__name__}: {erro}). "
+            "Corrija ou mova o arquivo: sem ele, o que já foi lançado seria lançado de novo."
+        ) from erro
+    return itens
+
+
+def ler_registro(registro_dir, dia):
+    return {identidade(item): item for item in ler_itens(caminho_registro(registro_dir, dia))}
+
+
+def dias_registrados(registro_dir):
+    """`(dia, itens)` de cada arquivo do registro, em ordem."""
+    for caminho in sorted(glob.glob(os.path.join(registro_dir, "*.json"))):
+        nome = os.path.splitext(os.path.basename(caminho))[0]
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", nome):
+            yield nome, ler_itens(caminho)
 
 
 def pendentes_antigos(registro_dir, dia):
-    """Itens pendentes de outros dias, com o épico se o grupo já tiver um."""
+    """Itens pendentes de outros dias, com o épico se o grupo já tiver um.
+
+    Do próprio dia, só o trabalho fora do Claude: o resto a medição já traz.
+    """
     saida = []
-    for caminho in sorted(glob.glob(os.path.join(registro_dir, "*.json"))):
-        nome = os.path.splitext(os.path.basename(caminho))[0]
-        if nome == dia.isoformat():
-            continue
-        try:
-            with open(caminho, encoding="utf-8") as arquivo:
-                itens = json.load(arquivo).get("itens", [])
-        except (OSError, ValueError):
-            continue
+    for nome, itens in dias_registrados(registro_dir):
         for item in itens:
             if item.get("status") != "pendente" or not item.get("pendente"):
                 continue
-            repo = Repo(item["repo"])
+            if nome == dia.isoformat() and not item.get("manual"):
+                continue
+            repo = _repo_por_raiz(item["repo"])
             saida.append({**item, "dia": nome, "epico": repo.epico(item.get("tema", ""))})
     return saida
+
+
+@contextmanager
+def trava(registro_dir):
+    """Um `registrar` de cada vez: dois juntos perderiam o item de um deles."""
+    with open(os.path.join(registro_dir, ".trava"), "w") as arquivo:
+        if fcntl:
+            fcntl.flock(arquivo, fcntl.LOCK_EX)
+        yield
+
+
+def conferir_item(item, dia):
+    """Para antes de gravar um item que a próxima rodada não saberia ler."""
+    if not isinstance(item, dict):
+        raise SystemExit("item inválido: " + json.dumps(item, ensure_ascii=False))
+    texto = json.dumps(item, ensure_ascii=False)
+    if not dia:
+        raise SystemExit("item sem dia: " + texto)
+    try:
+        date.fromisoformat(dia)
+    except (TypeError, ValueError):
+        raise SystemExit("dia inválido: " + texto) from None
+    if item.get("status") not in ("lancado", "pendente", "descartado", "atribuido"):
+        raise SystemExit("status inválido: " + texto)
+    if not item.get("repo"):
+        raise SystemExit("item sem repo: " + texto)
+    if not (item.get("chave") or item.get("sessao") or (item.get("pendente") and item.get("tema"))):
+        raise SystemExit("item sem chave, tema pendente ou sessao: " + texto)
+    for campo in ("minutos", "medido_s"):
+        valor = item.get(campo, 0)
+        if isinstance(valor, bool) or not isinstance(valor, (int, float)) or valor < 0:
+            raise SystemExit(f"`{campo}` inválido: " + texto)
 
 
 def registrar(registro_dir, entrada):
     os.makedirs(registro_dir, exist_ok=True)
     por_dia = defaultdict(list)
     for item in entrada.get("itens", []):
-        dia = item.get("dia") or entrada.get("dia")
-        if not dia:
-            raise SystemExit("item sem dia: " + json.dumps(item, ensure_ascii=False))
-        if item.get("status") not in ("lancado", "pendente", "descartado", "atribuido"):
-            raise SystemExit("status inválido: " + json.dumps(item, ensure_ascii=False))
+        dia = (item.get("dia") if isinstance(item, dict) else None) or entrada.get("dia")
+        conferir_item(item, dia)
         por_dia[dia].append(item)
     gravados = []
-    for dia, itens in sorted(por_dia.items()):
-        caminho = caminho_registro(registro_dir, date.fromisoformat(dia))
-        atual = ler_registro(registro_dir, date.fromisoformat(dia))
-        for item in itens:
-            item = {c: v for c, v in item.items() if c != "dia"}
-            item["atualizado_em"] = datetime.now(FUSO).isoformat(timespec="seconds")
-            if item.get("chave") and item.get("tema"):
-                # o pendente do tema, lançado no épico, deixa de ser pendente
-                atual.pop(identidade({**item, "chave": "", "pendente": True}), None)
-            atual[identidade(item)] = item
-        temporario = caminho + ".tmp"
-        with open(temporario, "w", encoding="utf-8") as arquivo:
-            json.dump({"dia": dia, "itens": list(atual.values())}, arquivo,
-                      ensure_ascii=False, indent=2)
-        os.replace(temporario, caminho)
-        gravados.append(caminho)
+    with trava(registro_dir):
+        for dia, itens in sorted(por_dia.items()):
+            caminho = caminho_registro(registro_dir, date.fromisoformat(dia))
+            atual = ler_registro(registro_dir, date.fromisoformat(dia))
+            for item in itens:
+                item = {c: v for c, v in item.items() if c != "dia"}
+                item["atualizado_em"] = datetime.now(FUSO).isoformat(timespec="seconds")
+                if not item.get("manual") and not item.get("medido_s"):
+                    # Um pendente de fora do Claude, lançado sem o `manual`, ficaria
+                    # pendente e tomaria o lugar do medido do épico.
+                    pendente = {**item, "chave": "", "pendente": True, "manual": True}
+                    if identidade(pendente) in atual:
+                        item["manual"] = True
+                # Um `sumiram` resolvido (zerado) não diz nada do pendente do tema.
+                resolvido = item["status"] == "descartado" and not item.get("medido_s")
+                if not resolvido and _repo_por_raiz(item["repo"]).do_epico(item):
+                    # o pendente do tema, lançado no épico, deixa de ser pendente
+                    atual.pop(identidade({**item, "chave": "", "pendente": True}), None)
+                atual[identidade(item)] = item
+            gravar(caminho, {"dia": dia, "itens": list(atual.values())})
+            gravados.append(caminho)
     return gravados
+
+
+def gravar(caminho, dados):
+    """Grava num temporário e troca: uma queda no meio não deixa o arquivo pela metade."""
+    descritor, temporario = tempfile.mkstemp(dir=os.path.dirname(caminho), suffix=".tmp")
+    try:
+        with open(descritor, "w", encoding="utf-8") as arquivo:
+            json.dump(dados, arquivo, ensure_ascii=False, indent=2)
+        os.replace(temporario, caminho)
+    except BaseException:
+        os.unlink(temporario)
+        raise
 
 
 def planejamento(cwd, tema, dia, projetos, registro_dir):
@@ -661,13 +911,7 @@ def planejamento(cwd, tema, dia, projetos, registro_dir):
         return bool(item.get("pendente")) or (epico and item.get("chave", "").upper() == epico)
 
     itens = []
-    for caminho in sorted(glob.glob(os.path.join(registro_dir, "*.json"))):
-        nome = os.path.splitext(os.path.basename(caminho))[0]
-        try:
-            with open(caminho, encoding="utf-8") as arquivo:
-                registrados = json.load(arquivo).get("itens", [])
-        except (OSError, ValueError):
-            continue
+    for nome, registrados in dias_registrados(registro_dir):
         for item in registrados:
             if do_planejamento(item) and item.get("status") in ("lancado", "pendente"):
                 itens.append({"dia": nome, "status": item["status"],
@@ -676,7 +920,9 @@ def planejamento(cwd, tema, dia, projetos, registro_dir):
     for bloco in medir(dia, projetos, registro_dir)["repos"]:
         for destino in bloco["destinos"]:
             if do_planejamento({**destino, "repo": bloco["repo"]}):
-                registrado = (destino.get("registro") or {}).get("minutos", 0)
+                registro = destino.get("registro") or {}
+                somado = registro.get("status") in ("lancado", "pendente")
+                registrado = registro.get("minutos", 0) if somado else 0
                 hoje += max(destino["proposto_min"] - registrado, 0)
     lancado = sum(i["minutos"] for i in itens if i["status"] == "lancado")
     pendente = sum(i["minutos"] for i in itens if i["status"] == "pendente")
