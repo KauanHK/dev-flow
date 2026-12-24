@@ -27,67 +27,44 @@ jobs:
     permissions:
       contents: write
     steps:
-      # O `claude plugin tag --push` e o `git describe` precisam do histórico e das
-      # tags. O checkout não deixa a credencial no `.git/config`: ela entra só no
+      # O `claude plugin tag --push` e o `scripts/release.py` precisam do histórico e
+      # das tags. O checkout não deixa a credencial no `.git/config`: ela entra só no
       # passo do push (abaixo), por variáveis de ambiente do git.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Lê a versão e confere se a tag já existe
-        id: tag
+      # Todas as versões da linha principal depois da última release, e não só a do
+      # HEAD: dois merges num push, uma rodada cancelada por outra na fila do
+      # `concurrency` ou uma que falhou no meio deixariam versões para trás.
+      - name: Lista as versões sem release e escreve as notas
+        id: versoes
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          versao="$(jq -r '.version' plugins/fluxo/.claude-plugin/plugin.json)"
-          if ! printf '%s' "$versao" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$'; then
-            echo "::error::version inválido no plugin.json: $versao"
-            exit 1
-          fi
-          tag="fluxo--v$versao"
-          if [ -n "$(git ls-remote --tags origin "refs/tags/$tag")" ]; then
-            echo "A tag $tag já existe; nada a fazer."
-            echo "nova=false" >> "$GITHUB_OUTPUT"
-          else
+          gh release list --limit 1000 --json tagName --jq '.[].tagName' \
+            > "$RUNNER_TEMP/publicadas.txt"
+          python3 scripts/release.py "$RUNNER_TEMP/release" \
+            --publicadas "$RUNNER_TEMP/publicadas.txt"
+          if [ -s "$RUNNER_TEMP/release/versoes.txt" ]; then
             echo "nova=true" >> "$GITHUB_OUTPUT"
-          fi
-          echo "versao=$versao" >> "$GITHUB_OUTPUT"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-      - name: Escreve as notas da release
-        if: steps.tag.outputs.nova == 'true'
-        run: |
-          notas="$RUNNER_TEMP/notas.md"
-          if anterior="$(git describe --tags --match 'fluxo--v*' --abbrev=0 HEAD^ 2>/dev/null)"; then
-            echo "Commits desde \`$anterior\`." > "$notas"
-            for commit in $(git rev-list --no-merges --reverse "$anterior..HEAD"); do
-              {
-                printf '\n### %s\n' "$(git show -s --format=%s "$commit")"
-                corpo="$(git show -s --format=%b "$commit")"
-                if [ -n "$corpo" ]; then
-                  printf '\n%s\n' "$corpo"
-                fi
-              } >> "$notas"
-            done
           else
-            {
-              echo "Primeira versão com release."
-              echo
-              echo "O histórico até aqui: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commits/$(git rev-parse HEAD)"
-            } > "$notas"
+            echo "nova=false" >> "$GITHUB_OUTPUT"
           fi
-          cat "$notas"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: steps.tag.outputs.nova == 'true'
+        if: steps.versoes.outputs.nova == 'true'
         with:
           node-version: "26"
       # A mesma versão do `ci.yml`: as duas sobem juntas.
       - name: Instala o Claude CLI (versão fixa)
-        if: steps.tag.outputs.nova == 'true'
+        if: steps.versoes.outputs.nova == 'true'
         # Sem package.json nem lockfile no repositório: a versão exata é o que fixa.
         run: npm i -g @anthropic-ai/claude-code@2.1.337 # zizmor: ignore[adhoc-packages]
       # A credencial vale só neste passo e neste processo (`GIT_CONFIG_*` é lido pelo
       # git, e pelo `claude`, que o chama), no mesmo cabeçalho que o checkout usaria;
       # nada fica gravado no repositório para os passos seguintes.
-      - name: Cria a tag e a envia
-        if: steps.tag.outputs.nova == 'true'
+      - name: Cria a tag e a release de cada versão
+        if: steps.versoes.outputs.nova == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -98,13 +75,22 @@ jobs:
           export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $credencial"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          claude plugin tag plugins/fluxo --push -m "fluxo %s"
-      - name: Cria a release
-        if: steps.tag.outputs.nova == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.tag.outputs.tag }}
-          VERSAO: ${{ steps.tag.outputs.versao }}
-        run: |
-          gh release create "$TAG" --verify-tag --title "fluxo v$VERSAO" \
-            --notes-file "$RUNNER_TEMP/notas.md"
+          release="$RUNNER_TEMP/release"
+          # Da mais antiga à mais nova, a release logo depois da tag. Uma falha para a
+          # rodada em vermelho, e a próxima segue daqui: seguir em frente deixaria a
+          # versão sem release para sempre. O `< /dev/null` impede que os comandos leiam
+          # as linhas do laço.
+          while read -r commit versao; do
+            tag="fluxo--v$versao"
+            if marcado="$(git rev-parse --verify --quiet "refs/tags/$tag^{commit}")"; then
+              if [ "$marcado" != "$commit" ]; then
+                echo "::warning::a tag $tag já existe e não aponta para $commit; pulei"
+                continue
+              fi
+            else
+              git checkout --quiet --detach "$commit"
+              claude plugin tag plugins/fluxo --push -m "fluxo %s" < /dev/null
+            fi
+            gh release create "$tag" --verify-tag --title "fluxo v$versao" \
+              --notes-file "$release/notas-$versao.md" < /dev/null
+          done < "$release/versoes.txt"

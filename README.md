@@ -26,14 +26,14 @@ Tudo roda na máquina do dev; para rotinas na cloud, veja "Na cloud".
 No Claude Code:
 
 ```
-/plugin marketplace add /home/kauan/Documentos/claude/agent
+/plugin marketplace add KauanHK/dev-flow
 /plugin install fluxo@kauan-plugins
 ```
 
 Para testar uma mudança no plugin sem reinstalar, abra uma sessão com
-`claude --plugin-dir /home/kauan/Documentos/claude/agent/plugins/fluxo`. Uma
-instalação feita pelo `/plugin` é uma cópia: depois de editar as skills, suba o
-`version` em `plugin.json` e atualize pelo `/plugin`.
+`claude --plugin-dir <clone>/plugins/fluxo`. Uma instalação feita pelo
+`/plugin` é uma cópia: depois de editar as skills, suba o `version` em `plugin.json`
+e atualize pelo `/plugin`.
 
 ## Usar
 
@@ -115,8 +115,8 @@ claude plugin install fluxo@kauan-plugins --scope user
 ```
 
 O resultado do setup fica em cache por alguns dias, então uma versão nova do
-plugin pode demorar a chegar. `implementar`, `jira` e `entregar` só rodam
-por comando: o prompt da rotina começa com o comando, e um prompt roda um comando só.
+plugin pode demorar a chegar. O prompt da rotina começa com o comando
+(`/fluxo:implementar …`), e um prompt roda um comando só.
 Passe nos argumentos o que a skill perguntaria (no `/fluxo:implementar`, a entrega,
 a aprovação do plano e, para o merge automático, `--merge <branch>`, que nunca vale
 para a produção); no `/fluxo:jira`, use
@@ -509,11 +509,11 @@ terceiros ficam fixadas por SHA, com a versão num comentário):
   do diretório de plugins: licença e ícone), sem login.
 
 `scripts/checar.py` reúne as checagens do repositório, só com a biblioteca padrão do
-Python. O subcomando `stdlib` lê os imports de `plugins/fluxo/hooks/*.py`,
+Python. O subcomando `stdlib` lê os imports de `plugins/fluxo/hooks/**/*.py`,
 `plugins/fluxo/skills/**/*.py` e `scripts/*.py` e erra no módulo que não é da
-biblioteca padrão; nos `.mjs` e `.js` de `plugins/fluxo/`, erra no import que não é
-`node:*` nem relativo. Cada erro sai como `erro: caminho:linha: …` e o código de
-saída é 1.
+biblioteca padrão; nos `.mjs`, `.cjs` e `.js` de `plugins/fluxo/`, erra no import que
+não é `node:*` nem relativo. Cada erro sai como `erro: caminho:linha: …` e o código
+de saída é 1.
 
 `.github/workflows/convencoes.yml` roda nos pull requests (`opened`, `synchronize`,
 `reopened` e `edited`, para reagir ao título editado), contra a base do PR, seja a
@@ -532,8 +532,8 @@ saída é 1.
 - `commits`: cada título é `<tipo>(<escopo>)?: <descrição>` com `[<CHAVE>]` opcional
   no fim, e `tipo` em `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `ci` ou
   `perf` (`wip` passa com aviso, por causa da parada do `/fluxo:implementar`). Nenhum
-  commit leva `Co-Authored-By: Nome <e-mail>`, "Generated with Claude Code" nem as
-  outras formas que o hook nega.
+  commit, nem os de merge, leva `Co-Authored-By: Nome <e-mail>`, "Generated with
+  Claude Code" nem as outras formas que o hook nega.
 - `titulo`: o mesmo formato no título do PR e a mesma proibição no corpo, menos o
   rodapé que a sessão do Claude Code na web põe sozinha no fim dele. O título e
   o corpo chegam ao script por `env:` e por arquivo, nunca interpolados no `run:`.
@@ -554,13 +554,14 @@ quatro subcomandos do `checar.py` (nos `.md` de `plugins/fluxo/`, no `README.md`
   código existem (só os que terminam em `.md`, `.py`, `.mjs`, `.json`, `.yml` ou `/`
   e não têm `<`, `*`, `{` nem espaço). `${CLAUDE_PLUGIN_ROOT}/…`, `skills/…`,
   `agents/…`, `padroes/…` e `hooks/…` valem a partir de `plugins/fluxo/`;
-  `plugins/…`, `testes/…`, `scripts/…`, `docs/…` e `.claude/…`, da raiz; `modelos/…`,
-  da pasta da skill; `../…`, do arquivo. Os caminhos do projeto consumidor, como
+  `plugins/…`, `testes/…`, `scripts/…`, `docs/…`, `.claude/…`, `.claude-plugin/…` e
+  `.github/…`, da raiz; `modelos/…`, da pasta da skill; `../…` e todo link, do
+  arquivo. Os caminhos do projeto consumidor, como
   `.claude/rules/…`, ficam numa lista de exceções no script. Erro.
 - `operacoes`: os nomes de operação do Atlassian MCP entre crases (`getJiraIssue`,
   `executeRead` etc.) estão em `scripts/operacoes-atlassian.txt`, um nome por linha,
-  com comentários `#`. Operação nova entra na lista depois de confirmada pelo
-  `discover`; o check não chama o servidor. Erro.
+  com comentários `#`. O `README.md` fica de fora deste. Operação nova entra na lista
+  depois de confirmada pelo `discover`; o check não chama o servidor. Erro.
 - `estilo`: só avisa, nunca reprova. Linhas de prosa acima de 85 colunas (fora de
   frontmatter, blocos de código, tabelas e linhas com URL) e dez palavras sem acento
   (`nao`, `voce`, `codigo`, `sessao`, `funcao`, `especificacao`, `numero`, `ja`,
@@ -578,15 +579,19 @@ só no job `release`). Roda no push na `main` que muda o
 `plugins/fluxo/.claude-plugin/plugin.json` (um push que não mexe nele não dispara) e
 à mão:
 
-- **Tags.** Lê o `version` do `plugin.json`. Se a tag `fluxo--v<version>` já existe
-  no GitHub (`git ls-remote --tags`), termina verde sem fazer nada. Senão, o
-  `claude plugin tag plugins/fluxo --push` confere que o `plugin.json` e a entrada
-  do `.claude-plugin/marketplace.json` concordam, cria a tag anotada
-  `fluxo--v<version>` e a envia (a identidade git é a do `github-actions[bot]`), e o
-  `gh release create` abre a release "fluxo v<version>". As notas são os corpos dos
-  commits sem merge desde a tag `fluxo--v*` anterior, cada um sob o título dele. A
-  primeira release, sem tag anterior, diz "Primeira versão com release" e linka o
-  histórico; não há tags retroativas das versões antigas.
+- **Tags.** `scripts/release.py` lista os commits da linha principal que sobem o
+  `version` depois da última release `fluxo--v*`: dois merges num push, ou uma rodada
+  que a fila do `concurrency` descartou, dão uma release para cada versão. Sem versão
+  nova, termina verde sem fazer nada. Para cada uma, o
+  `claude plugin tag plugins/fluxo --push` confere que o `plugin.json` e a entrada do
+  `.claude-plugin/marketplace.json` concordam, cria a tag anotada `fluxo--v<version>`
+  e a envia (a identidade git é a do `github-actions[bot]`), e o `gh release create`
+  abre a release "fluxo v<version>". As notas são os corpos dos commits sem merge
+  desde a versão anterior, cada um sob o título dele. Se uma tag ou uma release
+  falha, a rodada para em vermelho, e a próxima segue dali. A versão do meio cujo
+  `marketplace.json` diverge, ou cuja tag já existe noutro commit, é pulada com
+  aviso. Sem release anterior, só a versão do `HEAD` sai, com "Primeira versão com
+  release" e o link do histórico.
 - **Versão fixa.** Adicione o marketplace na tag e instale dele, e o plugin fica
   naquela versão:
 
@@ -598,11 +603,11 @@ só no job `release`). Roda no push na `main` que muda o
   Sem o `#<tag>`, vale a `main`. As versões e as notas estão na página de releases
   do repositório.
 - **À mão.** Em "Actions" → "Release" → "Run workflow" na `main` (ou
-  `gh workflow run release.yml --ref main`). Na versão que já tem tag, não cria nada.
-  O workflow só roda na `main`; em outra branch, o job é pulado. Se a tag subir e a
-  release falhar, a nova rodada não repara (a tag já existe): crie a release à mão
-  com `gh release create` ou apague a tag remota (`git push origin :refs/tags/<tag>`)
-  e rode de novo.
+  `gh workflow run release.yml --ref main`). É também o conserto de uma rodada que
+  falhou: cria só o que falta, inclusive a release de uma tag que já subiu. Se o
+  GitHub recusar a tag de um commit antigo, envie-a da sua máquina
+  (`git push origin <commit>:refs/tags/fluxo--v<version>`) e rode de novo. O workflow
+  só roda na `main`; em outra branch, o job é pulado.
 
 Os workflows e as actions também são conferidos e mantidos, sem LLM e sem secret
 além do `GITHUB_TOKEN` (`contents: read`, actions fixadas por SHA):
@@ -653,13 +658,15 @@ ao que o script gera.
 
 Para a `main` exigir esses checks, o dono aplica a proteção uma vez, depois do merge
 (os nomes são os que o GitHub mostra; `enforce_admins: false` deixa o dono dar push
-direto numa emergência):
+direto numa emergência). Com `strict: true`, o PR só entra com a `main` atual dentro
+dele: sem isso, dois PRs com o mesmo bump passam nos checks e entram os dois, e o
+segundo fica sem release:
 
 ```bash
 gh api -X PUT repos/{owner}/{repo}/branches/main/protection --input - <<'JSON'
 {
   "required_status_checks": {
-    "strict": false,
+    "strict": true,
     "contexts": [
       "testes (ubuntu-latest, py3.11, node22)",
       "testes (ubuntu-latest, py3.14, node26)",
