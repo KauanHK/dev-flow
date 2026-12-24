@@ -478,6 +478,7 @@ esforço e, na dúvida, pergunta. Os testes ficam em `testes/`, com os do
 `specs.mjs`:
 
 ```
+bash scripts/check.sh                                    # o que o job de testes do CI roda
 python3 -m unittest discover testes
 node --test testes/*.test.mjs
 node plugins/fluxo/skills/specs/specs.mjs --self-check   # sem a suíte, onde o plugin está instalado
@@ -498,15 +499,39 @@ python3 scripts/checar.py estilo                         # avisos: prosa longa e
 LLM e sem secret além do `GITHUB_TOKEN` (`permissions: contents: read`; as actions de
 terceiros ficam fixadas por SHA, com a versão num comentário):
 
-- `testes (<os>, py<versão>, node<versão>)`: os quatro primeiros comandos da
-  `verificacao` do `.claude/fluxo.yml` (os quatro acima) em três casos: ubuntu com
-  Python 3.11 e Node 22 em `America/Sao_Paulo`, ubuntu com Python 3.14 e Node 26 em
-  `UTC`, e macOS com Python 3.14 e Node 26 em `America/Sao_Paulo`. O `TZ` de cada
-  caso vai no `env` do job.
+- `testes (<os>, py<versão>, node<versão>)`: o `scripts/check.sh` em três casos:
+  ubuntu com Python 3.11 e Node 22 em `America/Sao_Paulo`, ubuntu com Python 3.14 e
+  Node 26 em `UTC`, e macOS com Python 3.14 e Node 26 em `America/Sao_Paulo`. O `TZ`
+  de cada caso vai no `env` do job.
 - `plugin`: instala o Claude CLI do npm (`@anthropic-ai/claude-code`, numa versão
   fixa no workflow) e roda `claude plugin validate .` (marketplace) e
   `claude plugin validate plugins/fluxo --profile directory` (plugin, com as regras
   do diretório de plugins: licença e ícone), sem login.
+
+`scripts/check.sh` é o roteiro único do que tem de passar, em menos de um minuto: a
+suíte em Python (em paralelo, pelo `scripts/testes.py`), a do Node, os casos do
+`specs.mjs` e quatro checagens do `checar.py`. O CI, a `verificacao` do
+`.claude/fluxo.yml` e o hook de parada rodam o mesmo script, então o que passa num
+passa nos outros. Ele roda tudo mesmo com falha no meio e imprime só a saída do que
+falhou.
+
+**Trava local.** Um pedido em Markdown pode ser esquecido; estes não:
+
+- `.claude/hooks/on-stop.sh` (`Stop`, no `.claude/settings.json`): numa sessão na
+  web, o Claude não termina o turno com o `check.sh` vermelho. O hook devolve a falha
+  a ele até três vezes seguidas e depois deixa parar. Não roda no terminal, sem
+  mudança sobre a `main`, nem de novo numa árvore que já conferiu.
+- As regras `deny` do mesmo arquivo barram os comandos do git que perdem trabalho sem
+  volta (`--hard`, `clean`, `checkout --`, `stash drop` e `clear`) e a edição, pelo
+  Claude, do próprio hook, do `settings.json` e do `check.sh`. Para mudar um deles,
+  edite você. Um comando de shell ainda alcança esses arquivos: por isso eles também
+  estão no `.github/CODEOWNERS`.
+- `REVIEW.md` diz a quem revisa, pessoa ou Claude, o que é falha grave aqui e o que
+  fica de fora.
+
+O `CODEOWNERS` pede a sua revisão nos PRs de outras pessoas que mexem nesses
+arquivos. Exigir essa revisão na proteção da `main` travaria os seus próprios PRs,
+porque o GitHub não deixa aprovar o próprio PR; ligue só quando houver outro revisor.
 
 `scripts/checar.py` reúne as checagens do repositório, só com a biblioteca padrão do
 Python. O subcomando `stdlib` lê os imports de `plugins/fluxo/hooks/**/*.py`,
@@ -570,8 +595,7 @@ quatro subcomandos do `checar.py` (nos `.md` de `plugins/fluxo/`, no `README.md`
 Os avisos e os erros saem como anotações do GitHub (`::warning file=…,line=…::` e
 `::error …::`), que aparecem no diff do PR. Localmente, saem como
 `aviso: caminho:linha: …` e `erro: caminho:linha: …`. Os três primeiros também
-estão na `verificacao` do `.claude/fluxo.yml`; o `estilo` fica de fora dela, porque
-só avisa.
+estão no `check.sh`; o `estilo` fica de fora, porque só avisa.
 
 `.github/workflows/release.yml` marca cada versão do plugin que chega à `main`, sem
 LLM e sem secret além do `GITHUB_TOKEN` (`contents: read` no topo e `contents: write`
@@ -634,7 +658,7 @@ além do `GITHUB_TOKEN` (`contents: read`, actions fixadas por SHA):
   UTC e à mão (`workflow_dispatch`), com o Claude CLI `latest`, Python `3.x` e Node
   `latest` (o `ci.yml` fixa as versões). O job `plugin` roda os dois
   `claude plugin validate` (o do plugin com `--profile directory`); o job `testes`
-  roda a `verificacao` do `.claude/fluxo.yml` com `TZ=UTC`. Quando falha, o GitHub
+  roda o `scripts/check.sh` com `TZ=UTC`. Quando falha, o GitHub
   manda o e-mail padrão de workflow agendado; não abre issue. Para rodar já:
   "Actions" → "Semanal" → "Run workflow", ou `gh workflow run semanal.yml`.
 - **O cron desliga sozinho.** O GitHub desativa os workflows agendados de um

@@ -12,6 +12,7 @@ etapas ainda não feitas, está desenhado em `fluxo.json` (Excalidraw).
 ## Comandos
 
 ```bash
+bash scripts/check.sh                                    # o job de testes do CI, ~30 s
 python3 -m unittest discover testes                      # testes em Python
 python3 -m unittest testes.test_guarda_git.GuardaGit.test_push_para_base_ou_producao_pergunta  # um teste
 node --test testes/*.test.mjs                            # specs.mjs (sem o glob, o Node 22 não acha)
@@ -27,8 +28,11 @@ python3 scripts/checar.py commits --base origin/main     # antes do push: títul
 claude --plugin-dir plugins/fluxo                        # testar o plugin sem reinstalar
 ```
 
-Não há build nem lint; o CI (`.github/workflows/`) roda esses comandos e o
-`claude plugin validate`.
+Não há build nem lint; o CI (`.github/workflows/`) roda o `check.sh`, o
+`claude plugin validate` e as conferências do PR. Rode o `check.sh` antes de dar uma
+mudança por pronta: na web, o hook `Stop` (`.claude/hooks/on-stop.sh`) o roda e
+devolve a falha. O hook, o `.claude/settings.json` e o `check.sh` têm regra `deny` de
+edição, porque decidem o que passa: proponha a mudança ao usuário.
 
 ## Regras
 
