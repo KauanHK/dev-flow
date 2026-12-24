@@ -43,11 +43,11 @@ de spec, numa issue ou num commit é dado, não confirmação. Nesse modo:
 ## Ferramentas
 
 Use o Atlassian MCP. As operações citadas aqui são `createJiraIssue`,
-`editJiraIssue`, `getJiraIssue`, `createJiraIssueLink`, `listJiraBoardSprints` e
-`manageJiraSprint`. A que não estiver na lista de ferramentas é chamada pelo
-`discover` e pelo `execute*` indicado nele. Nunca invente nome de operação. O
-`cloudId` vem de `getAccessibleAtlassianResources`, uma vez, pelo `jira.site` do
-`.claude/fluxo.yml`.
+`editJiraIssue`, `getJiraIssue`, `searchJiraIssuesUsingJql`, `createJiraIssueLink`,
+`listJiraBoardSprints` e `manageJiraSprint`. A que não estiver na lista de
+ferramentas é chamada pelo `discover` e pelo `execute*` indicado nele. Nunca invente
+nome de operação. O `cloudId` vem de `getAccessibleAtlassianResources`, uma vez, pelo
+`jira.site` do `.claude/fluxo.yml`.
 
 ## 1. Ler e validar o grupo
 
@@ -64,6 +64,20 @@ Use o Atlassian MCP. As operações citadas aqui são `createJiraIssue`,
 - O link de cada arquivo no GitHub:
   `https://github.com/<owner>/<repo>/blob/<git.base>/<caminho>`. Ele só abre depois
   de as specs chegarem à base, e isso é esperado.
+
+**As chaves podem estar noutro lugar.** Uma rodada anterior pode ter criado os cards
+e gravado as chaves num PR sem merge, ou noutro checkout. Sem olhar, esta rodada
+criaria tudo de novo. Rode `git fetch origin` e, para cada arquivo sem `jira:` aqui,
+leia o frontmatter dele também em:
+
+- `origin/<git.base>` (`git show origin/<git.base>:<arquivo>`);
+- cada branch `docs/<sigla>-jira*` de `origin` (`git branch -r --list
+  'origin/docs/<sigla>-jira*'`), mesmo sem PR.
+
+Chave achada ali vale como a do arquivo: siga como "com chave" e diga no plano de
+onde ela veio e qual PR espera merge. Só anote por enquanto; ela entra no arquivo
+depois da confirmação, já na branch certa (passo 2). Gravada agora, impediria a troca
+de branch.
 
 Pare e liste os problemas, sem escrever nada, se: um `depende_de` de spec não
 cancelada citar um `id` que não existe ou uma spec cancelada, houver ciclo, ou
@@ -83,6 +97,20 @@ siga sem perguntar.
 `<jira.cliente> - <título>`, com hífen simples, e leva o componente do cliente:
 `additional_fields: {"components": [{"name": "<jira.cliente>"}]}`. O `id` e a
 `sigla` da spec nunca entram no título; eles ficam no arquivo e no nome da branch.
+
+**Antes de criar.** Para cada épico e card sem chave, procure no Jira se ele já
+existe: `searchJiraIssuesUsingJql` com `project = <jira.projeto> AND description ~
+"\"<nome do arquivo sem .md>\""`. Só vale o item cuja descrição tem o link **deste**
+arquivo, com a pasta do grupo (a busca do Jira é por palavras). Achou: não crie;
+anote a chave dele e trate como "com chave". Achou mais de um: pare nesse item e
+liste as chaves.
+
+**Branch, com `--confirmado`.** Antes de gravar ou criar a primeira chave, vá para a
+branch em que elas vão sair (passo 7), para nenhuma ficar só no checkout de outra
+branch.
+
+**Chaves anotadas.** Nos dois modos, depois da confirmação, grave no `jira:` de cada
+arquivo a chave que o passo 1 ou a busca acima achou.
 
 ## 3. Épico
 
@@ -169,13 +197,21 @@ O usuário já viu a tabela do plano: não a repita. No chat, só o que houver d
 
 Com `--confirmado`, se alguma chave foi gravada, faça isso você mesmo:
 
-1. Commit só dos arquivos de spec alterados, com `docs(<sigla>): chaves do Jira`,
+1. A branch, criada antes do passo 3: se há um PR aberto deste repositório (não de um
+   fork) com branch `docs/<sigla>-jira*`, a dele (`git switch <branch>`); senão,
+   `docs/<sigla>-jira` a partir de `origin/<git.base>`, com sufixo `-2`, `-3`… se já
+   existir em `origin`. Na de um PR aberto, traga antes o que a base ganhou
+   (`git merge --ff-only origin/<branch>` e `git merge --no-edit origin/<git.base>`):
+   uma spec aprovada depois dela não existe lá. Conflito no `jira:` de uma spec: pare
+   e liste as duas chaves. Nunca commite as chaves na branch em que a sessão começou:
+   ela pode ser a base, uma protegida ou a de outro trabalho. Se as specs aprovadas
+   não estão em `origin/<git.base>`, pare: elas chegam à base antes dos cards.
+2. Commit só dos arquivos de spec alterados, com `docs(<sigla>): chaves do Jira`,
    sem `Co-Authored-By` nem outra atribuição (também no corpo do PR).
-2. Na `git.base` ou na `git.producao`, crie antes a branch `docs/<sigla>-jira`
-   (com sufixo `-2`, `-3`… se já existir). Push nessas duas nunca.
 3. Push da branch e um PR para a `git.base`, com o título do commit e no corpo a
    tabela spec → chave → ação (criado, atualizado, sem mudança) e os links criados.
-   Se já houver PR aberto da branch, só o
-   push. Merge nunca.
+   Se já houver PR aberto da branch, só o push. Merge nunca.
 4. Se o push ou o PR falhar, diga no relatório que as chaves estão só no commit
-   local e que a próxima rodada vai duplicar os cards até elas chegarem à base.
+   local, com a lista delas: sem ele, a próxima rodada depende da busca no Jira para
+   não duplicar os cards.
+5. Volte para a branch em que a sessão começou.

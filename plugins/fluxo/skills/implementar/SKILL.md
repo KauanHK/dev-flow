@@ -76,6 +76,28 @@ Leia a visão geral do grupo **inteira**: decisões, regras que valem para todas
 specs e versões. Leia cada spec a entregar e as do `depende_de`, que podem estar
 em outro grupo (o check lista onde).
 
+**As specs estão na base?** As branches nascem de `origin/<git.base>` (passo 7), e os
+subagentes leem a spec de lá. Se `git diff --quiet origin/<git.base> -- <pasta do
+grupo>` acha diferença, veja de que lado está o que falta:
+
+- **A base está na frente** (`git log HEAD..origin/<git.base> -- <pasta do grupo>`
+  não vazio): o merge das specs foi feito no GitHub, e este checkout ficou para trás.
+  Vale a versão da base. Atualize e leia de novo: na `git.base`,
+  `git merge --ff-only origin/<git.base>`; noutra branch, com a árvore limpa,
+  `git switch --detach origin/<git.base>`.
+- **Aqui está na frente** (`git log origin/<git.base>..HEAD -- <pasta do grupo>` ou
+  `git status --porcelain -- <pasta do grupo>` não vazio): a aprovação ou a edição
+  ainda não chegou à base. Diga no plano o que mudou e ofereça fazer antes o merge do
+  PR das specs (recomendado) ou levar os arquivos do grupo no primeiro commit de cada
+  branch, `docs: specs do grupo [<REF>]`. Nesse caso, diga ao revisor, no prompt, que
+  o usuário escolheu isso.
+- **Os dois**: num repositório com squash, os commits daqui já podem estar na base
+  num só. Com a árvore limpa, se `git diff --quiet HEAD <commit> -- <pasta do grupo>`
+  dá 0 para algum `<commit>` de
+  `git log --format=%H origin/<git.base> -- <pasta do grupo>`, a base só está na
+  frente: siga o primeiro caso. Senão, pare e mostre: levar os arquivos daqui
+  desfaria o que a base ganhou, como uma aprovação ou uma chave do Jira.
+
 **Referência da spec.** Branch, commits e título do PR levam a chave do card
 (`jira:`), como `PES-123`. Spec sem `jira` usa o `id` no lugar, como `conta-01`. Na
 branch, a referência vai em minúsculas (`pes-123`); nos commits e no título, como
@@ -84,8 +106,12 @@ está, entre colchetes no final (`[PES-123]`).
 **Estado.** Para cada spec a entregar e cada dependência, procure a branch
 (`git branch -a --list '*/<referência em minúsculas>-*'`; spec que ganhou `jira`
 depois de começar pode estar numa branch com o `id`, então procure também
-`'*/<id>-*'`) e o PR dela (`gh pr list --head <branch> --state all`). Spec com
-merge feito já foi entregue: pule. Spec com PR aberto também, com duas ressalvas:
+`'*/<id>-*'`) e o PR dela (`gh pr list --head <branch> --state all --json
+number,state,baseRefName,headRefOid,mergeCommit,isCrossRepository`, sem os de fork,
+que têm `isCrossRepository: true`). Spec com merge feito já foi entregue: pule. PR
+fechado sem merge não é entrega: a spec segue como se não tivesse PR, retomando a
+branch, e o plano cita o #N numa linha, porque alguém pode tê-lo recusado. Spec com
+PR aberto também é pulada, com duas ressalvas:
 se uma dependência dela teve merge, refaça a base (passo 7) e pare nisso; se a
 entrada é só essa spec, pergunte no plano se é para retomar o trabalho.
 
@@ -267,6 +293,10 @@ sem `jira`, `feat/conta-01-trocar-senha`).
 - A branch já existe: é trabalho retomado. Entre nela e leia `git log <base>..HEAD`
   e os critérios já marcados antes de continuar; um commit `wip:` diz onde parou.
   O que já foi feito sai das etapas.
+  - A branch também está em `origin`: compare as duas (`git rev-list --left-right
+    --count <branch>...origin/<branch>`). Atrás: `git merge --ff-only
+    origin/<branch>`. As duas com commits próprios: pare essa spec e mostre os de
+    cada lado; seguir por cima perderia o trabalho de alguém no force push.
   - Branch numa worktree que ficou de outra execução (`git worktree list`): numa
     spec em paralelo, reaproveite a worktree; em sequência, tire a worktree como no
     `worktrees.md` e siga no checkout principal.
@@ -279,13 +309,27 @@ sem `jira`, `feat/conta-01-trocar-senha`).
 cujo PR já teve merge, ela ainda carrega os commits da dependência, que entraram
 na base com outro hash (squash ou rebase). Refaça a base antes de continuar:
 
-1. O último commit da dependência: `gh pr view <PR da dependência> --json
-   headRefOid`.
-2. `git rebase --onto origin/<git.base> <esse commit> <branch>`. Conflito que não
-   for mecânico: pare e mostre ao usuário.
-3. Se a branch já tem PR, `gh pr edit <n> --base <git.base>` e
-   `git push --force-with-lease`. O hook do fluxo pede confirmação do force push:
+1. Há um PR aberto com base nesta branch? Não refaça aqui: o filho ficaria com os
+   commits antigos. O `/fluxo:entregar` refaz a pilha de PRs inteira; diga isso e
+   pare essa spec. Filha que só existe aqui, sem PR, ele não vê: refaça-a você, no
+   item 5.
+2. O último commit da dependência que a branch carrega: `gh pr view <PR da
+   dependência> --json headRefOid`, `git fetch origin pull/<PR>/head` e
+   `git merge-base <headRefOid> <branch>`. Não é sempre o `headRefOid`: a dependência
+   pode ter andado depois que a branch nasceu. Se `git cherry <headRefOid> <branch>`
+   traz alguma linha com `-`, a dependência foi refeita: use o corte de "Refazer a
+   base", no `/fluxo:entregar`.
+3. `git rebase --onto origin/<git.base> <esse commit> <branch>`. Conflito que não for
+   mecânico: pare e mostre ao usuário. Antes do push, confira o que o rebase
+   descartou, como em "Conferir o rebase" do `/fluxo:entregar` (passo 4).
+4. Se a branch já tem PR, `gh pr edit <n> --base <git.base>` e
+   `git push --force-with-lease=<branch>:<commit de origin/<branch> antes do rebase>
+   origin <branch>`: com o valor, o que um colega empurrou no meio não se perde. O
+   hook do fluxo pede confirmação do force push:
    diga ao usuário que é a troca de base.
+5. As filhas locais, na ordem da pilha:
+   `git rebase --onto <branch> <ponta de <branch> antes do rebase> <filha>`, com a
+   conferência do item 3.
 
 Card do Jira, se a spec tiver `jira`: mova para `jira.status.em_andamento` (liste as
 transições do card e use a que leva a esse status). Sem transição disponível, avise
@@ -453,14 +497,21 @@ que já foi tentado e a decisão que falta. Se sobrar só `ajuste`, siga e regis
 Antes de entregar:
 
 ```bash
-git log --format=%B <base>..<branch> | grep -iE '^co-authored-by:|generated with'
+git log --format=%B <ref da base>..<branch> | grep -iE '^(co-authored-by|claude-session|assisted-by):|generated (with|by) .*claude code'
 ```
+
+A `<ref da base>` é a do passo 7 (`origin/<base>`, ou `<base>` se ela só existe
+aqui). A `<base>` local pode estar atrás, e o comando abaixo reescreveria commits
+que já são da base.
 
 Se aparecer algo numa branch ainda sem push, reescreva as mensagens:
 
 ```bash
-git rebase <base> --exec 'git commit --amend --no-edit -m "$(git log -1 --format=%B | grep -viE "^co-authored-by:|generated with")"'
+FILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch -f --msg-filter "grep -viE '^(co-authored-by|claude-session|assisted-by):|generated (with|by) .*claude code' | git stripspace" -- <ref da base>..<branch>
 ```
+
+Muda só a mensagem: o conteúdo de cada commit fica igual, inclusive o de um merge que
+resolveu conflito com o alvo, que um rebase refaria.
 
 Numa branch que já tem push, isso pede force push: pergunte antes.
 

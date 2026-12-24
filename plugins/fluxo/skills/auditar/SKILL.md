@@ -10,7 +10,7 @@ allowed-tools:
   - Bash(git branch -r --contains HEAD)
   - Bash(git ls-files *)
   - Bash(git log *)
-  - Bash(git diff *)
+  - Bash(git diff --name-only *)
   - Bash(git show *)
   - Bash(gh repo view *)
   - Bash(gh issue list *)
